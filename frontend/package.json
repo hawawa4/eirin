@@ -23,7 +23,7 @@
     "eslint": "^9.31.0",
     "eslint-config-prettier": "^10.1.5",
     "eslint-plugin-svelte": "^3.23.1",
-    "globals": "^16.3.0",
+    "globals": "^17.14.0",
     "jiti": "^2.4.2",
     "less": "^4.9.1",
     "prettier": "^3.9.10",
