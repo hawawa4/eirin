@@ -116,6 +116,15 @@ func (a *App) StartImport(sourceFolder string, extensions []string, deleteAfterC
 	if err != nil {
 		return fail(fmt.Errorf("querying hashes: %w", err))
 	}
+	// Subs deleted after being stacked count as already imported, so they
+	// aren't copied back from the telescope.
+	deletedSubs, err := a.store().GetDeletedSubHashes()
+	if err != nil {
+		return fail(fmt.Errorf("querying hashes: %w", err))
+	}
+	for h := range deletedSubs {
+		knownHashes[h] = true
+	}
 
 	go a.runImport(ctx, candidates, knownHashes, deleteAfterCopy)
 	return nil

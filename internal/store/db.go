@@ -175,4 +175,32 @@ var migrations = []migration{
 	{12, `ALTER TABLE frames ADD COLUMN public INTEGER NOT NULL DEFAULT 0`},
 	// migration 13: why Siril analysis definitively failed for a frame ('' = no failure)
 	{13, `ALTER TABLE frames ADD COLUMN analysis_error TEXT NOT NULL DEFAULT ''`},
+	// migration 14: project kind ('standard' or 'nightly' = per-night stacking)
+	{14, `ALTER TABLE projects ADD COLUMN kind TEXT NOT NULL DEFAULT 'standard'`},
+	// migration 15: last stacking form values used in the project (JSON, '' = defaults)
+	{15, `ALTER TABLE projects ADD COLUMN stack_options TEXT NOT NULL DEFAULT ''`},
+	// migration 16: per-night stacks made by a nightly project
+	{16, `
+		CREATE TABLE IF NOT EXISTS session_stacks (
+			id           INTEGER PRIMARY KEY AUTOINCREMENT,
+			project_id   INTEGER NOT NULL,
+			session_key  TEXT    NOT NULL,
+			stack_path   TEXT    NOT NULL,
+			stack_count  INTEGER NOT NULL DEFAULT 0,
+			livetime     REAL    NOT NULL DEFAULT 0,
+			subs_deleted INTEGER NOT NULL DEFAULT 0,
+			created_at   TEXT    NOT NULL
+		)
+	`},
+	{17, `CREATE INDEX IF NOT EXISTS idx_session_stacks_project ON session_stacks(project_id, session_key)`},
+	// migration 18: subs deleted after being stacked, so the importer never
+	// copies them back from the telescope (keyed by the 1 MiB prefix hash)
+	{18, `
+		CREATE TABLE IF NOT EXISTS deleted_subs (
+			file_hash  TEXT PRIMARY KEY NOT NULL,
+			nas_path   TEXT NOT NULL,
+			stack_path TEXT NOT NULL DEFAULT '',
+			deleted_at TEXT NOT NULL
+		)
+	`},
 }

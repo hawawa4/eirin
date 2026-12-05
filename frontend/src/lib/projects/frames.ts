@@ -3,10 +3,27 @@
 import type * as app from "$models/app";
 import { formatExpTime, plural } from "../utils";
 
-/** Frame types that have a folder in a Siril project (lights/ darks/ flats/ biases/). */
-export type ProjectFrameType = "light" | "dark" | "flat" | "bias";
+/**
+ * Frame types that have a folder in a Siril project (lights/ darks/ flats/
+ * biases/, and stacks/ for existing stacks, e.g. per-night stacks, to merge).
+ */
+export type ProjectFrameType = "light" | "dark" | "flat" | "bias" | "stacked";
 
-export const PROJECT_FRAME_TYPES: readonly ProjectFrameType[] = ["light", "dark", "flat", "bias"];
+export const PROJECT_FRAME_TYPES: readonly ProjectFrameType[] = [
+  "light",
+  "dark",
+  "flat",
+  "bias",
+  "stacked",
+];
+
+/** Project kinds: one stack of everything, or one stack per night. */
+export type ProjectKind = "standard" | "nightly";
+
+/** The frame types a project of this kind takes: a per-night project only takes lights. */
+export function frameTypesFor(kind: string | undefined): readonly ProjectFrameType[] {
+  return kind === "nightly" ? ["light"] : PROJECT_FRAME_TYPES;
+}
 
 /** Whether a frame of this type has a home in a Siril project (see internal/projectfs). */
 export function isProjectFrameType(t: string): t is ProjectFrameType {
@@ -18,6 +35,7 @@ export const PROJECT_TYPE_LABEL: Record<ProjectFrameType, { one: string; many: s
   dark: { one: "dark", many: "Darks" },
   flat: { one: "flat", many: "Flats" },
   bias: { one: "bias", many: "Biases" },
+  stacked: { one: "stack", many: "Stacks" },
 };
 
 /** The least a frame needs to be sorted into project sections. */
@@ -32,17 +50,20 @@ export interface FrameSection<F extends TypedFrame = app.LibraryFrame> {
   frames: F[];
 }
 
-/** Splits frames into the four project sections, plus "Other" for anything unexpected. */
-export function sectionsByType<F extends TypedFrame>(frames: F[]): FrameSection<F>[] {
+/** Splits frames into the project's sections, plus "Other" for anything unexpected. */
+export function sectionsByType<F extends TypedFrame>(
+  frames: F[],
+  types: readonly ProjectFrameType[] = PROJECT_FRAME_TYPES,
+): FrameSection<F>[] {
   const byType = new Map<string, F[]>();
-  for (const t of PROJECT_FRAME_TYPES) byType.set(t, []);
+  for (const t of types) byType.set(t, []);
   const other: F[] = [];
   for (const f of frames) {
     const list = byType.get(f.frameType);
     if (list) list.push(f);
     else other.push(f);
   }
-  const sections: FrameSection<F>[] = PROJECT_FRAME_TYPES.map((t) => ({
+  const sections: FrameSection<F>[] = types.map((t) => ({
     type: t,
     label: PROJECT_TYPE_LABEL[t].many,
     frames: byType.get(t) ?? [],
@@ -90,7 +111,7 @@ export function describeAddResult(r: app.AddFramesResult): string {
   else parts.push("No new frames added");
   if (r.alreadyPresent > 0) parts.push(`${r.alreadyPresent} already in the project`);
   const skipped = r.skipped?.length ?? 0;
-  if (skipped > 0) parts.push(`${skipped} skipped (only light, dark, flat and bias frames fit)`);
+  if (skipped > 0) parts.push(`${skipped} skipped (no place for that frame type in this project)`);
   return parts.join(" · ");
 }
 

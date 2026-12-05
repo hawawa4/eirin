@@ -1,7 +1,11 @@
 // Package projectfs manages the on-disk layout of Siril project folders:
 // frames are linked (or copied) from the NAS into Siril-conventional
-// subfolders — lights/, darks/, flats/, biases/ — and processed outputs live
+// subfolders — lights/, darks/, flats/, biases/, plus stacks/ for existing
+// stacks (e.g. per-night stacks) to merge — and processed outputs live
 // directly in the project root.
+//
+// A nightly (per-night stacking) project instead keeps its lights grouped by
+// session under nights/<session>/lights/, one folder per night to stack.
 package projectfs
 
 import (
@@ -24,10 +28,17 @@ const (
 	DirDarks  = "darks"
 	DirFlats  = "flats"
 	DirBiases = "biases"
+	DirStacks = "stacks"
+
+	// DirNights holds a nightly project's sessions: nights/<session>/lights/.
+	DirNights = "nights"
+	// DirWork is eirin's own work folder for stacking (inside a project or a
+	// session folder), kept apart from a process/ folder made by Siril itself.
+	DirWork = ".eirin"
 )
 
 // Subdirs lists every frame subfolder of a project, lights first.
-var Subdirs = []string{DirLights, DirDarks, DirFlats, DirBiases}
+var Subdirs = []string{DirLights, DirDarks, DirFlats, DirBiases, DirStacks}
 
 // Link modes accepted by AddFrame.
 const (
@@ -40,10 +51,12 @@ var subdirByType = map[string]string{
 	store.FrameTypeDark:  DirDarks,
 	store.FrameTypeFlat:  DirFlats,
 	store.FrameTypeBias:  DirBiases,
+	// Existing stacks (per-night stacks, or any stacked image) to merge.
+	store.FrameTypeStacked: DirStacks,
 }
 
 // SubdirFor returns the project subfolder for a frame type. ok is false for
-// types that don't belong in a Siril project (stacked, processed, image, "").
+// types that don't belong in a Siril project (processed, image, "").
 func SubdirFor(frameType string) (dir string, ok bool) {
 	dir, ok = subdirByType[frameType]
 	return dir, ok
@@ -88,6 +101,52 @@ func Create(folder string) error {
 		}
 	}
 	return nil
+}
+
+// CreateNightly makes a new nightly project folder, with an empty nights/.
+// Like Create, it fails if folder already exists.
+func CreateNightly(folder string) error {
+	if err := os.MkdirAll(filepath.Dir(folder), 0o750); err != nil {
+		return fmt.Errorf("creating projects folder: %w", err)
+	}
+	if err := os.Mkdir(folder, 0o750); err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("a folder named %q already exists in the projects folder — choose a different project name", filepath.Base(folder))
+		}
+		return fmt.Errorf("creating project folder: %w", err)
+	}
+	if err := os.Mkdir(filepath.Join(folder, DirNights), 0o750); err != nil {
+		return fmt.Errorf("creating %s/: %w", DirNights, err)
+	}
+	return nil
+}
+
+// SessionDir is the folder of one session of a nightly project.
+func SessionDir(projectFolder, sessionKey string) string {
+	return filepath.Join(projectFolder, DirNights, sessionKey)
+}
+
+// SessionLightsSubdir is the AddFrame subdir for a session's lights.
+func SessionLightsSubdir(sessionKey string) string {
+	return filepath.Join(DirNights, sessionKey, DirLights)
+}
+
+// ListSessions returns the session folders of a nightly project, sorted.
+func ListSessions(projectFolder string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(projectFolder, DirNights))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return []string{}, nil
+		}
+		return nil, err
+	}
+	out := []string{}
+	for _, e := range entries {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
 }
 
 // AddResult describes the outcome of AddFrame.
@@ -198,37 +257,60 @@ func sameCopy(dst string, lst os.FileInfo, src string, srcInfo os.FileInfo, srcH
 
 // Entry is one frame file found in a project's frame subfolders.
 type Entry struct {
-	Subdir     string // lights, darks, flats or biases
+	Subdir     string // lights, darks, flats, biases or stacks
+	Session    string // the session folder, for a nightly project's lights
 	Name       string // file name inside Subdir
 	Path       string // project-local path (symlink or copy)
 	SourcePath string // symlink target resolved to the NAS path; Path for copies or broken links
 }
 
-// ListFrames returns every file in the project's frame subfolders. Legacy
-// projects that kept darks/biases in lights/ are listed as-is; callers should
-// use the frame type from the DB, not Subdir, as the source of truth.
+// ListFrames returns every file in the project's frame subfolders, and the
+// lights of every session of a nightly project. Legacy projects that kept
+// darks/biases in lights/ are listed as-is; callers should use the frame type
+// from the DB, not Subdir, as the source of truth.
 func ListFrames(projectFolder string) ([]Entry, error) {
 	var out []Entry
 	for _, sub := range Subdirs {
-		dir := filepath.Join(projectFolder, sub)
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
+		var err error
+		if out, err = appendEntries(out, filepath.Join(projectFolder, sub), sub, ""); err != nil {
 			return out, err
 		}
-		for _, e := range entries {
-			if e.IsDir() {
-				continue
-			}
-			p := filepath.Join(dir, e.Name())
-			real, err := filepath.EvalSymlinks(p)
-			if err != nil {
-				real = p
-			}
-			out = append(out, Entry{Subdir: sub, Name: e.Name(), Path: p, SourcePath: real})
+	}
+	sessions, err := ListSessions(projectFolder)
+	if err != nil {
+		return out, err
+	}
+	for _, s := range sessions {
+		if out, err = appendEntries(out, filepath.Join(SessionDir(projectFolder, s), DirLights), DirLights, s); err != nil {
+			return out, err
 		}
+	}
+	return out, nil
+}
+
+// ListSessionFrames returns the lights of one session of a nightly project.
+func ListSessionFrames(projectFolder, sessionKey string) ([]Entry, error) {
+	return appendEntries(nil, filepath.Join(SessionDir(projectFolder, sessionKey), DirLights), DirLights, sessionKey)
+}
+
+func appendEntries(out []Entry, dir, sub, session string) ([]Entry, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return out, nil
+		}
+		return out, err
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			real = p
+		}
+		out = append(out, Entry{Subdir: sub, Session: session, Name: e.Name(), Path: p, SourcePath: real})
 	}
 	return out, nil
 }

@@ -30,7 +30,7 @@ func TestSubdirFor(t *testing.T) {
 		{store.FrameTypeDark, DirDarks, true},
 		{store.FrameTypeFlat, DirFlats, true},
 		{store.FrameTypeBias, DirBiases, true},
-		{store.FrameTypeStacked, "", false},
+		{store.FrameTypeStacked, DirStacks, true},
 		{store.FrameTypeProcessed, "", false},
 		{store.FrameTypeImage, "", false},
 		{"", "", false},
@@ -315,5 +315,63 @@ func TestCopyNoOverwrite(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(dst); string(got) != "old" {
 		t.Error("destination overwritten")
+	}
+}
+
+func TestNightlySessions(t *testing.T) {
+	root := t.TempDir()
+	folder := filepath.Join(root, "projects", "M100_nights")
+	if err := CreateNightly(folder); err != nil {
+		t.Fatal(err)
+	}
+	if err := CreateNightly(folder); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("second CreateNightly err = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(folder, DirLights)); err == nil {
+		t.Error("a nightly project has no top-level lights/")
+	}
+	nas := filepath.Join(root, "nas")
+	a := filepath.Join(nas, "Light_a.fit")
+	b := filepath.Join(nas, "Light_b.fit")
+	writeFile(t, a, "a")
+	writeFile(t, b, "b")
+	if _, err := AddFrame(folder, SessionLightsSubdir("2026-06-05_M_100_S50_IRCUT"), a, ModeSymlink); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddFrame(folder, SessionLightsSubdir("2026-06-11_M_100_S50_IRCUT"), b, ModeSymlink); err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := ListSessions(folder)
+	if err != nil || len(sessions) != 2 || sessions[0] != "2026-06-05_M_100_S50_IRCUT" {
+		t.Fatalf("sessions = %v, %v", sessions, err)
+	}
+	all, err := ListFrames(folder)
+	if err != nil || len(all) != 2 {
+		t.Fatalf("ListFrames = %v, %v", all, err)
+	}
+	for _, e := range all {
+		if e.Subdir != DirLights || e.Session == "" {
+			t.Errorf("entry %+v should be a session light", e)
+		}
+	}
+	one, err := ListSessionFrames(folder, "2026-06-11_M_100_S50_IRCUT")
+	if err != nil || len(one) != 1 || one[0].SourcePath != b {
+		t.Errorf("ListSessionFrames = %+v, %v", one, err)
+	}
+	if failed, err := RemoveFrames(folder, []string{a}); err != nil || failed != 0 {
+		t.Fatalf("RemoveFrames: %d, %v", failed, err)
+	}
+	if left, _ := ListFrames(folder); len(left) != 1 {
+		t.Errorf("after remove: %+v", left)
+	}
+	if _, err := os.Stat(a); err != nil {
+		t.Error("the NAS file must stay")
+	}
+}
+
+func TestListSessionsMissingFolder(t *testing.T) {
+	s, err := ListSessions(t.TempDir())
+	if err != nil || len(s) != 0 {
+		t.Errorf("got %v, %v", s, err)
 	}
 }

@@ -128,6 +128,8 @@ func (s *Store) PruneToFinals() error {
 		{`DELETE FROM frames WHERE frame_type NOT IN (?, ?, ?) OR rejected <> 0 OR public = 0`,
 			[]any{FrameTypeStacked, FrameTypeProcessed, FrameTypeImage}},
 		{`DELETE FROM projects`, nil},
+		{`DELETE FROM session_stacks`, nil},
+		{`DELETE FROM deleted_subs`, nil},
 		{`DELETE FROM preferences WHERE key <> ?`, []any{KeyRootFolder}},
 	}
 	for _, st := range stmts {

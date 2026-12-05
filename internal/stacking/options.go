@@ -1,0 +1,139 @@
+// Package stacking stacks Seestar subs with Siril's command-line interface,
+// without opening Siril: a port of the steps of the Naztronomy "Smart
+// Telescope Preprocessing" script (link → debayer → [background extraction] →
+// plate-solve registration → apply registration with frame filters → stack),
+// driven step by step through siril -s so each step reports progress and can
+// be cancelled. It also merges stacks (e.g. per-night stacks) into one,
+// weighting each by the number of subs that went into it (STACKCNT).
+//
+// Only Seestar data is supported: no calibration frames, no drizzle.
+package stacking
+
+import "math"
+
+// Weighting methods for the stack (Siril's -weight=).
+const (
+	WeightNone    = ""
+	WeightNoise   = "noise"
+	WeightNbStars = "nbstars"
+	WeightWFWHM   = "wfwhm"
+)
+
+// SPCC filter choices.
+const (
+	SPCCFilterAuto      = "auto"      // from the FILTER header: LP → Seestar LP, else broadband
+	SPCCFilterBroadband = "broadband" // UV/IR block (Seestar IRCUT)
+	SPCCFilterLP        = "lp"        // ZWO Seestar LP
+)
+
+// TelescopeAuto detects the Seestar model from the frames' headers.
+const TelescopeAuto = "auto"
+
+// Options are the stacking form's values. A nightly (per-night) stack uses
+// only the frame filters, weighting, clean-up, DeleteSubs and Destination:
+// it is "just the stack" (full framing, no background extraction, no
+// feathering, no SPCC); see ForNight.
+type Options struct {
+	// Frame filters (seqapplyreg -filter-*): each keeps the best N% of frames
+	// by that criterion; 100 keeps all.
+	FilterFrames     bool    `json:"filterFrames"`
+	FilterRoundness  float64 `json:"filterRoundness"`
+	FilterWFWHM      float64 `json:"filterWfwhm"`
+	FilterBackground float64 `json:"filterBackground"`
+	FilterStarCount  float64 `json:"filterStarCount"`
+
+	// Weighting is one of the Weight* constants ("" = no weighting).
+	Weighting string `json:"weighting"`
+
+	Feather       bool `json:"feather"`
+	FeatherAmount int  `json:"featherAmount"`
+
+	// RestrictFraming keeps the output canvas to the reference frame
+	// (-framing=current) instead of the union of all frames (-framing=max).
+	RestrictFraming bool `json:"restrictFraming"`
+
+	// BackgroundExtraction runs seqsubsky on every frame before registration.
+	BackgroundExtraction bool `json:"backgroundExtraction"`
+
+	// SPCC colour-calibrates the result (plate solve + spcc); the
+	// uncalibrated stack is kept too.
+	SPCC       bool   `json:"spcc"`
+	SPCCFilter string `json:"spccFilter"`
+	// Telescope is TelescopeAuto or a model ("S30", "S30 Pro", "S50", "S50 Pro").
+	Telescope string `json:"telescope"`
+
+	// CleanUp deletes the intermediate files once the stack is saved.
+	CleanUp bool `json:"cleanUp"`
+
+	// Nightly projects only.
+	// DeleteSubs deletes each night's subs from the library once its stack
+	// has been saved to the library.
+	DeleteSubs bool `json:"deleteSubs"`
+	// Destination is the library folder the per-night stacks are copied to.
+	Destination string `json:"destination"`
+}
+
+// DefaultOptions returns the form's initial values.
+func DefaultOptions() Options {
+	return Options{
+		FilterFrames:     true,
+		FilterRoundness:  97,
+		FilterWFWHM:      97,
+		FilterBackground: 97,
+		FilterStarCount:  100,
+		Weighting:        WeightNoise,
+		Feather:          false,
+		FeatherAmount:    20,
+		RestrictFraming:  false,
+		SPCC:             false,
+		SPCCFilter:       SPCCFilterAuto,
+		Telescope:        TelescopeAuto,
+		CleanUp:          true,
+	}
+}
+
+// Normalize clamps out-of-range values and replaces unknown choices with
+// their defaults.
+func (o Options) Normalize() Options {
+	clampPct := func(v float64) float64 {
+		if math.IsNaN(v) || v <= 0 || v > 100 {
+			return 100
+		}
+		return math.Round(v*100) / 100
+	}
+	o.FilterRoundness = clampPct(o.FilterRoundness)
+	o.FilterWFWHM = clampPct(o.FilterWFWHM)
+	o.FilterBackground = clampPct(o.FilterBackground)
+	o.FilterStarCount = clampPct(o.FilterStarCount)
+	switch o.Weighting {
+	case WeightNone, WeightNoise, WeightNbStars, WeightWFWHM:
+	default:
+		o.Weighting = WeightNoise
+	}
+	if o.FeatherAmount < 5 {
+		o.FeatherAmount = 5
+	}
+	if o.FeatherAmount > 2000 {
+		o.FeatherAmount = 2000
+	}
+	switch o.SPCCFilter {
+	case SPCCFilterAuto, SPCCFilterBroadband, SPCCFilterLP:
+	default:
+		o.SPCCFilter = SPCCFilterAuto
+	}
+	if o.Telescope != TelescopeAuto && !IsKnownModel(o.Telescope) {
+		o.Telescope = TelescopeAuto
+	}
+	return o
+}
+
+// ForNight returns the options a per-night stack actually uses: the stack
+// only, with full framing and nothing applied on top.
+func (o Options) ForNight() Options {
+	o = o.Normalize()
+	o.Feather = false
+	o.RestrictFraming = false
+	o.BackgroundExtraction = false
+	o.SPCC = false
+	return o
+}

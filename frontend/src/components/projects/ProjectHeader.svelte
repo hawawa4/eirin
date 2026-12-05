@@ -7,9 +7,14 @@
   interface Props {
     project: app.Project;
     sirilAvailable: boolean;
+    /** A stack is running: no new one can start. */
+    stackBusy?: boolean;
     onremove: () => void;
+    /** Opens the stacking form (standard projects). */
+    onstack?: () => void;
   }
-  let { project, sirilAvailable, onremove }: Props = $props();
+  let { project, sirilAvailable, stackBusy = false, onremove, onstack }: Props = $props();
+  let nightly = $derived(project.kind === "nightly");
 
   let launching = $state(false);
 
@@ -35,7 +40,12 @@
 
 <div class="detail-header">
   <div class="detail-meta">
-    <h2 class="detail-name">{project.name}</h2>
+    <h2 class="detail-name">
+      {project.name}
+      {#if nightly}<span class="kind-badge" title="Each night is stacked on its own"
+          >Per-night stacking</span
+        >{/if}
+    </h2>
     {#if project.description}<p class="detail-desc">{project.description}</p>{/if}
     <PathChip path={project.folder} />
   </div>
@@ -45,15 +55,28 @@
       onclick={openFolder}
       title="Show the project folder in your file manager">Open folder</button
     >
-    <span
-      title={sirilAvailable
-        ? "Launch Siril in this project's folder"
-        : "Siril not found — configure it in Settings"}
-    >
-      <button class="btn-primary" disabled={!sirilAvailable || launching} onclick={openInSiril}>
-        {launching ? "Launching…" : "Open in Siril"}
-      </button>
-    </span>
+    {#if !nightly}
+      <span
+        title={sirilAvailable
+          ? "Launch Siril in this project's folder, with all its frames"
+          : "Siril not found — configure it in Settings"}
+      >
+        <button class="btn-secondary" disabled={!sirilAvailable || launching} onclick={openInSiril}>
+          {launching ? "Launching…" : "Open project in Siril"}
+        </button>
+      </span>
+      <span
+        title={!sirilAvailable
+          ? "Siril not found — configure it in Settings"
+          : stackBusy
+            ? "A stack is already running"
+            : "Stack the project with Siril, without opening it"}
+      >
+        <button class="btn-primary" disabled={!sirilAvailable || stackBusy} onclick={onstack}
+          >Stack…</button
+        >
+      </span>
+    {/if}
     <button
       class="btn-ghost danger"
       onclick={onremove}
@@ -86,6 +109,16 @@
     font-weight: 600;
     color: var(--text-primary);
     margin: 0;
+  }
+  .kind-badge {
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 1px 7px;
+    margin-left: 8px;
+    vertical-align: middle;
   }
   .detail-desc {
     font-size: var(--fs-md);

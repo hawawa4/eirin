@@ -24,6 +24,11 @@
     void attempt(() => RevealPath(path), "Couldn't show the file");
   }
 
+  function openInSiril(f: app.ProjectOutputFile) {
+    toast.info("Opening in Siril…");
+    void attempt(() => OpenWithSiril(f.path), "Couldn't open the file in Siril");
+  }
+
   function openMenu(f: app.ProjectOutputFile, x: number, y: number) {
     menu = {
       x,
@@ -34,10 +39,7 @@
           label: "Open with Siril",
           primary: true,
           disabledReason: sirilAvailable ? undefined : "Siril not found — configure it in Settings",
-          run: () => {
-            toast.info("Opening in Siril…");
-            void attempt(() => OpenWithSiril(f.path), "Couldn't open the file in Siril");
-          },
+          run: () => openInSiril(f),
         },
         { label: "Show in folder", run: () => reveal(f.path) },
         { label: "Copy path", run: () => void copyPath(f.path) },
@@ -50,7 +52,7 @@
 
 <section class="outputs">
   <div class="outputs-hdr">
-    <span class="title">Outputs</span>
+    <span class="title">Stacked files</span>
     {#if loaded && !error}<span class="count">{files.length}</span>{/if}
     <span class="pulse-dot" title="Watching the project folder for new files"></span>
     <span class="spacer"></span>
@@ -71,8 +73,8 @@
       <p class="hint">Checking for output files…</p>
     {:else if files.length === 0}
       <p class="hint">
-        No output files yet. Process the frames in Siril and save the results in
-        <code>{folder}</code> — they appear here automatically.
+        No stacked files yet. Use <strong>Stack…</strong> above, or process the frames in Siril and
+        save the results in <code>{folder}</code>: they appear here automatically.
       </p>
     {:else}
       {#if error}<p class="hint error">Couldn't refresh: {error}</p>{/if}
@@ -82,6 +84,7 @@
             <th>Filename</th>
             <th class="col-size">Size</th>
             <th class="col-date">Modified</th>
+            <th class="col-act"></th>
           </tr>
         </thead>
         <tbody>
@@ -101,6 +104,16 @@
               </td>
               <td class="col-size dim-cell">{formatBytes(f.size)}</td>
               <td class="col-date dim-cell">{f.modTime.slice(0, 10)}</td>
+              <td class="col-act">
+                <button
+                  class="btn-secondary tiny"
+                  disabled={!sirilAvailable}
+                  title={sirilAvailable
+                    ? "Open just this image in Siril"
+                    : "Siril not found — configure it in Settings"}
+                  onclick={() => openInSiril(f)}>Open in Siril</button
+                >
+              </td>
             </tr>
           {/each}
         </tbody>
@@ -229,5 +242,15 @@
   .col-date {
     width: 110px;
     font-variant-numeric: tabular-nums;
+  }
+  .col-act {
+    width: 1%;
+    white-space: nowrap;
+    text-align: right;
+  }
+  .tiny {
+    font-size: var(--fs-xs);
+    padding: 2px 8px;
+    margin-right: 0;
   }
 </style>

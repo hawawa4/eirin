@@ -77,10 +77,10 @@ func TestAddFramesToProjectRoutesByFrameType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Added != 4 || len(res.Skipped) != 2 {
-		t.Errorf("result = %+v, want 4 added / 2 skipped", res)
+	if res.Added != 5 || len(res.Skipped) != 1 {
+		t.Errorf("result = %+v, want 5 added / 1 skipped", res)
 	}
-	for name, sub := range map[string]string{"sub1.fit": "lights", "d.fit": "darks", "f.fit": "flats", "b.fit": "biases"} {
+	for name, sub := range map[string]string{"sub1.fit": "lights", "d.fit": "darks", "f.fit": "flats", "b.fit": "biases", "stack.fit": "stacks"} {
 		if _, err := os.Lstat(filepath.Join(proj, sub, name)); err != nil {
 			t.Errorf("%s not in %s/", name, sub)
 		}
@@ -90,8 +90,8 @@ func TestAddFramesToProjectRoutesByFrameType(t *testing.T) {
 	if err := a.AddFramesToProject(proj, paths, "symlink"); err != nil {
 		t.Errorf("re-add: %v", err)
 	}
-	if err := a.AddFramesToProject(proj, []string{filepath.Join(nas, "stack.fit")}, "symlink"); err == nil {
-		t.Error("adding only a stacked frame should fail")
+	if err := a.AddFramesToProject(proj, []string{filepath.Join(nas, "render.png")}, "symlink"); err == nil {
+		t.Error("adding only an image should fail")
 	}
 	if err := a.AddFramesToProject(proj, paths, "bogus"); err == nil {
 		t.Error("bad mode should fail")
@@ -165,7 +165,7 @@ func TestCreateProjectFolderCollision(t *testing.T) {
 	if err := a.store().Set(store.KeyProjectsFolder, pf); err != nil {
 		t.Fatal(err)
 	}
-	p, err := a.CreateProject("M31 Ha", "")
+	p, err := a.CreateProject("M31 Ha", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestCreateProjectFolderCollision(t *testing.T) {
 			t.Errorf("%s/ missing", d)
 		}
 	}
-	if _, err := a.CreateProject("M31_Ha", ""); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if _, err := a.CreateProject("M31_Ha", "", ""); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Errorf("colliding project err = %v", err)
 	}
 	if list, _ := a.ListProjects(); len(list) != 1 {
@@ -190,7 +190,7 @@ func TestDeleteProjectFolderOption(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	keep, err := a.CreateProject("Keep", "")
+	keep, err := a.CreateProject("Keep", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestDeleteProjectFolderOption(t *testing.T) {
 		t.Errorf("folder should stay when deleteFolder is false: %v", err)
 	}
 
-	gone, err := a.CreateProject("Gone", "")
+	gone, err := a.CreateProject("Gone", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +223,7 @@ func TestDeleteProjectRefusesFolderOutsideProjectsRoot(t *testing.T) {
 	if err := a.store().Set(store.KeyProjectsFolder, pf); err != nil {
 		t.Fatal(err)
 	}
-	p, err := a.CreateProject("Moved", "")
+	p, err := a.CreateProject("Moved", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,5 +349,69 @@ func TestGetProjectOutputFilesFrameType(t *testing.T) {
 		if f.FrameType != want[f.Name] {
 			t.Errorf("%s: frameType = %q, want %q", f.Name, f.FrameType, want[f.Name])
 		}
+	}
+}
+
+func TestNightlyProjectGroupsLightsBySession(t *testing.T) {
+	skipInServer(t)
+	a := newTestApp(t)
+	must(t, a.store().Set(store.KeyProjectsFolder, t.TempDir()))
+	p, err := a.CreateProject("M100 nights", "", store.ProjectKindNightly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Kind != store.ProjectKindNightly {
+		t.Errorf("kind = %q", p.Kind)
+	}
+	if _, err := os.Stat(filepath.Join(p.Folder, "nights")); err != nil {
+		t.Error("nights/ missing")
+	}
+	if _, err := a.CreateProject("x", "", "weird"); err == nil {
+		t.Error("unknown kind should fail")
+	}
+
+	nas := t.TempDir()
+	add := func(name, dateObs, filter, ft string) string {
+		path := filepath.Join(nas, name)
+		writeTestFile(t, path, name)
+		must(t, a.store().UpsertFrame(path, store.Frame{FrameType: ft, DateObs: dateObs, Object: "M 100", Telescope: "S50_e4256f5d", Filter: filter, ExpTime: 20}))
+		return path
+	}
+	// The first two are one night either side of midnight (local noon cutoff,
+	// whatever the machine's zone: 11h apart, both evening-ish UTC).
+	paths := []string{
+		add("a.fit", "2026-06-05T19:00:00", "IRCUT", store.FrameTypeLight),
+		add("b.fit", "2026-06-05T19:30:00", "IRCUT", store.FrameTypeLight),
+		add("c.fit", "2026-06-11T19:00:00", "IRCUT", store.FrameTypeLight),
+		add("d.fit", "2026-06-11T19:10:00", "LP", store.FrameTypeLight),
+		add("dark.fit", "2026-06-11T19:00:00", "", store.FrameTypeDark),
+	}
+	res, err := a.AddFramesToProjectDetailed(p.Folder, paths, "symlink")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Added != 4 || len(res.Skipped) != 1 {
+		t.Errorf("result = %+v, want 4 added / 1 skipped (the dark)", res)
+	}
+	sessions, err := a.GetNightSessions(p.Folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 3 {
+		t.Fatalf("sessions = %+v, want 3 (night × filter)", sessions)
+	}
+	byKey := map[string]NightSession{}
+	for _, s := range sessions {
+		byKey[s.Key] = s
+	}
+	first := sessions[len(sessions)-1] // oldest night last
+	if first.Subs != 2 || first.Exposure != 40 || first.Object != "M 100" || first.Telescope != "S50" || first.Stack != nil {
+		t.Errorf("first session = %+v", first)
+	}
+	if frames, _ := a.GetProjectLibraryFrames(p.Folder); len(frames) != 4 {
+		t.Errorf("project frames = %d, want 4", len(frames))
+	}
+	if err := a.AddFramesToProject(p.Folder, []string{filepath.Join(nas, "dark.fit")}, "symlink"); err == nil || !strings.Contains(err.Error(), "per-night") {
+		t.Errorf("dark only: err = %v", err)
 	}
 }

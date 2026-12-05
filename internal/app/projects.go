@@ -13,6 +13,7 @@ import (
 	"github.com/hawawa4/eirin/internal/importer"
 	"github.com/hawawa4/eirin/internal/indexer"
 	"github.com/hawawa4/eirin/internal/projectfs"
+	"github.com/hawawa4/eirin/internal/stacking"
 	"github.com/hawawa4/eirin/internal/store"
 )
 
@@ -23,6 +24,24 @@ type Project struct {
 	Description string `json:"description"`
 	Folder      string `json:"folder"`
 	CreatedAt   string `json:"createdAt"`
+	// Kind is "standard" (stack everything into one picture) or "nightly"
+	// (per-night stacking: one stack per session, then the subs can go).
+	Kind string `json:"kind"`
+}
+
+func projectFromRow(r store.ProjectRow) Project {
+	kind := r.Kind
+	if kind == "" {
+		kind = store.ProjectKindStandard
+	}
+	return Project{
+		ID:          r.ID,
+		Name:        r.Name,
+		Description: r.Description,
+		Folder:      r.Folder,
+		CreatedAt:   r.CreatedAt,
+		Kind:        kind,
+	}
 }
 
 // GetProjectsFolder returns the configured projects root folder.
@@ -59,43 +78,54 @@ func (a *App) ListProjects() ([]Project, error) {
 	}
 	projects := make([]Project, len(rows))
 	for i, r := range rows {
-		projects[i] = Project{
-			ID:          r.ID,
-			Name:        r.Name,
-			Description: r.Description,
-			Folder:      r.Folder,
-			CreatedAt:   r.CreatedAt,
-		}
+		projects[i] = projectFromRow(r)
 	}
 	return projects, nil
 }
 
-// CreateProject creates a new project: DB record + folder with lights/,
-// darks/, flats/ and biases/ subfolders. It fails if the sanitized folder
-// already exists on disk (e.g. "M31 Ha" and "M31_Ha" map to the same folder).
-func (a *App) CreateProject(name, description string) (Project, error) {
+// CreateProject creates a new project: DB record + folder. A "standard"
+// project (kind "" or "standard") gets lights/, darks/, flats/, biases/ and
+// stacks/ subfolders; a "nightly" (per-night stacking) project gets nights/,
+// where its lights are grouped by session as they are added. It fails if
+// the sanitized folder already exists on disk (e.g. "M31 Ha" and "M31_Ha"
+// map to the same folder).
+func (a *App) CreateProject(name, description, kind string) (Project, error) {
 	if err := a.requireWritable(); err != nil {
 		return Project{}, err
+	}
+	if kind == "" {
+		kind = store.ProjectKindStandard
+	}
+	if !store.ValidProjectKind(kind) {
+		return Project{}, fmt.Errorf("unknown project kind %q", kind)
 	}
 	pf := a.store().Load().ProjectsFolder
 	if pf == "" {
 		return Project{}, fmt.Errorf("projects folder not configured — set it in Settings first")
 	}
 	folder := filepath.Join(pf, sanitizeFolderName(name))
-	if err := projectfs.Create(folder); err != nil {
+	create := projectfs.Create
+	if kind == store.ProjectKindNightly {
+		create = projectfs.CreateNightly
+	}
+	if err := create(folder); err != nil {
 		return Project{}, err
 	}
-	row, err := a.store().CreateProject(name, description, folder)
+	row, err := a.store().CreateProject(name, description, folder, kind)
 	if err != nil {
 		return Project{}, err
 	}
-	return Project{
-		ID:          row.ID,
-		Name:        row.Name,
-		Description: row.Description,
-		Folder:      row.Folder,
-		CreatedAt:   row.CreatedAt,
-	}, nil
+	return projectFromRow(row), nil
+}
+
+// projectKind returns the kind of the project in folder ("standard" for an
+// unknown folder).
+func (a *App) projectKind(folder string) string {
+	p, ok, err := a.store().GetProjectByFolder(folder)
+	if err != nil || !ok || p.Kind == "" {
+		return store.ProjectKindStandard
+	}
+	return p.Kind
 }
 
 // DeleteProject removes the project from the database and, with deleteFolder,
@@ -129,13 +159,15 @@ func (a *App) DeleteProject(id int64, deleteFolder bool) error {
 type AddFramesResult struct {
 	Added          int `json:"added"`          // new entries created
 	AlreadyPresent int `json:"alreadyPresent"` // same source already in the project (no-op)
-	// Skipped lists NAS paths not added because their frame type (stacked,
-	// processed, image, unknown) has no place in a Siril project.
+	// Skipped lists NAS paths not added because their frame type has no
+	// place in the project (processed, image, unknown; in a nightly project,
+	// anything but lights).
 	Skipped []string `json:"skipped"`
 }
 
 // AddFramesToProject symlinks or copies NAS frames into the project, routing
-// each into lights/, darks/, flats/ or biases/ by its frame type. mode must be
+// each into lights/, darks/, flats/, biases/ or stacks/ by its frame type (in
+// a nightly project, lights go to their session's folder). mode must be
 // "symlink" or "copy". Frames of other types are skipped (and logged); an
 // error is returned only if frames were requested but none could be placed.
 // See AddFramesToProjectDetailed for per-call counts.
@@ -148,7 +180,10 @@ func (a *App) AddFramesToProject(projectFolder string, nasPaths []string, mode s
 		return err
 	}
 	if len(res.Skipped) > 0 && res.Added == 0 && res.AlreadyPresent == 0 {
-		return fmt.Errorf("none of the selected frames can be added: only light, dark, flat and bias frames belong in a project (%d skipped)", len(res.Skipped))
+		if a.projectKind(projectFolder) == store.ProjectKindNightly {
+			return fmt.Errorf("none of the selected frames can be added: a per-night project only takes light frames (%d skipped)", len(res.Skipped))
+		}
+		return fmt.Errorf("none of the selected frames can be added: only light, dark, flat, bias and stacked frames belong in a project (%d skipped)", len(res.Skipped))
 	}
 	return nil
 }
@@ -168,12 +203,25 @@ func (a *App) AddFramesToProjectDetailed(projectFolder string, nasPaths []string
 	if err != nil {
 		return res, fmt.Errorf("looking up frame types: %w", err)
 	}
+	nightly := a.projectKind(projectFolder) == store.ProjectKindNightly
 	for _, src := range nasPaths {
 		frameType := store.ClassifyFrameType(src) // fallback for frames not yet indexed
-		if f, ok := frames[src]; ok {
+		f, known := frames[src]
+		if known {
 			frameType = f.FrameType
 		}
 		sub, ok := projectfs.SubdirFor(frameType)
+		if nightly {
+			// Lights only, each into its session (night/object/telescope/filter).
+			ok = frameType == store.FrameTypeLight
+			if ok {
+				var dateObs, object, telescope, filter string
+				if known {
+					dateObs, object, telescope, filter = f.DateObs, f.Object, f.Telescope, f.Filter
+				}
+				sub = projectfs.SessionLightsSubdir(stacking.SessionOf(dateObs, object, telescope, filter, time.Local).Key())
+			}
+		}
 		if !ok {
 			slog.Info("add to project: skipping unsupported frame type", "path", src, "frameType", frameType)
 			res.Skipped = append(res.Skipped, src)
@@ -351,7 +399,8 @@ func (a *App) validateOutputDest(destFolder string) error {
 }
 
 // projectLightMeta returns object/telescope/instrument/filter from the first
-// light frame of the project (in any frame subfolder) that is in the DB.
+// light frame of the project (in any frame subfolder) that is in the DB, or
+// failing that from its first stack (a project merging only stacks).
 func (a *App) projectLightMeta(projectFolder string) store.DirMeta {
 	entries, _ := projectfs.ListFrames(projectFolder)
 	paths := make([]string, len(entries))
@@ -362,9 +411,11 @@ func (a *App) projectLightMeta(projectFolder string) store.DirMeta {
 	if err != nil {
 		return store.DirMeta{}
 	}
-	for _, e := range entries {
-		if f, ok := frames[e.SourcePath]; ok && f.FrameType == store.FrameTypeLight {
-			return store.DirMeta{Object: f.Object, Telescope: f.Telescope, Instrument: f.Instrument, Filter: f.Filter}
+	for _, want := range []string{store.FrameTypeLight, store.FrameTypeStacked} {
+		for _, e := range entries {
+			if f, ok := frames[e.SourcePath]; ok && f.FrameType == want {
+				return store.DirMeta{Object: f.Object, Telescope: f.Telescope, Instrument: f.Instrument, Filter: f.Filter}
+			}
 		}
 	}
 	return store.DirMeta{}

@@ -11,8 +11,8 @@
   import Modal from "../Modal.svelte";
   import FrameTable from "../FrameTable.svelte";
   import {
-    PROJECT_FRAME_TYPES,
     PROJECT_TYPE_LABEL,
+    frameTypesFor,
     calibrationGroupKey,
     groupCalibration,
     type PickerGroup,
@@ -192,7 +192,7 @@
   {#if step === "groups"}
     <form id="picker-groups-form" class="step" onsubmit={goToFrames}>
       <div class="type-row" role="group" aria-label="Frame type">
-        {#each PROJECT_FRAME_TYPES as t (t)}
+        {#each frameTypesFor(project.kind) as t (t)}
           <button
             type="button"
             class="tool-btn"
@@ -204,12 +204,16 @@
       </div>
       <p class="step-hint">
         {type === "light"
-          ? "Choose the objects to pick light frames from."
-          : type === "dark"
-            ? "Darks are grouped by exposure and gain — pick the ones matching your lights."
-            : type === "flat"
-              ? "Flats are grouped by filter."
-              : "Biases are grouped by gain."}
+          ? project.kind === "nightly"
+            ? "Choose the objects to pick light frames from. They are grouped by night (and telescope and filter) as they are added."
+            : "Choose the objects to pick light frames from."
+          : type === "stacked"
+            ? "Stacks are grouped by object. Stacking the project merges them, each weighted by how many subs went into it."
+            : type === "dark"
+              ? "Darks are grouped by exposure and gain — pick the ones matching your lights."
+              : type === "flat"
+                ? "Flats are grouped by filter."
+                : "Biases are grouped by gain."}
       </p>
 
       <div class="group-toolbar">

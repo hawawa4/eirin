@@ -4,9 +4,11 @@
     ListProjects,
     GetProjectLibraryFrames,
     GetProjectOutputFiles,
+    GetNightSessions,
     RemoveFramesFromProject,
     OpenFolder,
   } from "$app";
+  import { Events } from "@wailsio/runtime";
   import type * as app from "$models/app";
   import { ui } from "../lib/uiState.svelte";
   import { toast } from "../lib/toast.svelte";
@@ -21,6 +23,14 @@
   import AddFramesModal from "./projects/AddFramesModal.svelte";
   import SaveOutputsModal from "./projects/SaveOutputsModal.svelte";
   import FrameContextMenu, { type FrameMenuTarget } from "./projects/FrameContextMenu.svelte";
+  import NightSessions from "./projects/NightSessions.svelte";
+  import StackForm from "./projects/StackForm.svelte";
+  import StackProgress from "./projects/StackProgress.svelte";
+  import {
+    ensureStackingListener,
+    isRunning,
+    stackingState,
+  } from "../lib/projects/stacking.svelte";
 
   interface Props {
     rootFolder: string;
@@ -115,15 +125,22 @@
       frames = [];
       framesError = "";
     }
+    if (selected?.id !== p.id) {
+      sessions = [];
+      sessionsError = "";
+    }
     selected = p;
     frameMenu = null;
     ui.lastProjectId = p.id;
+    void reloadSessions();
     return reloadFrames();
   }
 
   function clearSelection() {
     framesReq++;
+    sessionsReq++;
     selected = null;
+    sessions = [];
     frames = [];
     framesError = "";
     framesLoading = false;
@@ -149,6 +166,77 @@
   }
 
   let projectFramePaths = $derived(new Set(frames.map((f) => f.nasPath)));
+
+  // ── Nightly projects: sessions ────────────────────────────────────────────
+  let sessions = $state<app.NightSession[]>([]);
+  let sessionsLoading = $state(false);
+  let sessionsError = $state("");
+  let sessionsReq = 0;
+
+  async function reloadSessions(): Promise<void> {
+    const proj = selected;
+    if (!proj || proj.kind !== "nightly") return;
+    const req = ++sessionsReq;
+    sessionsLoading = true;
+    sessionsError = "";
+    try {
+      const list = await GetNightSessions(proj.folder);
+      if (req !== sessionsReq) return;
+      sessions = list ?? [];
+    } catch (e) {
+      if (req !== sessionsReq) return;
+      sessionsError = String(e);
+    } finally {
+      if (req === sessionsReq) sessionsLoading = false;
+    }
+  }
+
+  // ── Stacking ──────────────────────────────────────────────────────────────
+  ensureStackingListener();
+  let showStackForm = $state(false);
+  let stackSessions = $state<app.NightSession[]>([]);
+  let stackStatus = $derived(stackingState.status);
+  let stackBusy = $derived(isRunning(stackStatus));
+  /** The job's status, when it belongs to the selected project and isn't dismissed. */
+  let projectStack = $derived(
+    stackStatus &&
+      selected &&
+      stackStatus.projectFolder === selected.folder &&
+      !stackingState.dismissed
+      ? stackStatus
+      : null,
+  );
+
+  // Refresh frames and nights as nights finish (subs may be deleted) and at the end.
+  let lastResults = -1;
+  let lastPhase = "";
+  $effect(() => {
+    const s = stackStatus;
+    if (!s || !selected || s.projectFolder !== selected.folder) return;
+    const n = s.results.length;
+    if (n !== lastResults || s.phase !== lastPhase) {
+      const changed = lastResults !== -1 || lastPhase !== "";
+      lastResults = n;
+      lastPhase = s.phase;
+      if (changed) {
+        untrack(() => {
+          void reloadSessions();
+          void reloadFrames();
+        });
+      }
+    }
+  });
+
+  $effect(() => {
+    return Events.On("library:updated", () => {
+      if (active !== false) void reloadSessions();
+    });
+  });
+
+  function openStackForm(chosen: app.NightSession[] = []) {
+    stackSessions = chosen;
+    showStackForm = true;
+  }
 
   async function removeFrames(paths: string[]) {
     const proj = selected;
@@ -238,6 +326,7 @@
     if (result.added > 0) toast.success(msg);
     else toast.info(msg);
     void reloadFrames();
+    void reloadSessions();
   }
 </script>
 
@@ -272,13 +361,32 @@
       <ProjectHeader
         project={selected}
         {sirilAvailable}
+        {stackBusy}
         onremove={() => (removeTarget = selected)}
+        onstack={() => openStackForm()}
       />
 
       <!-- The one scroll area for the project: frames, then outputs. -->
       <div class="detail-body">
+        {#if projectStack}
+          <StackProgress status={projectStack} {sirilAvailable} />
+        {/if}
+        {#if selected.kind === "nightly"}
+          <NightSessions
+            projectId={selected.id}
+            {sessions}
+            loading={sessionsLoading}
+            error={sessionsError}
+            {sirilAvailable}
+            busy={stackBusy}
+            onretry={() => void reloadSessions()}
+            onadd={() => (pickerType = "light")}
+            onstack={(chosen) => openStackForm(chosen)}
+          />
+        {/if}
         <ProjectFrames
           projectId={selected.id}
+          kind={selected.kind}
           {frames}
           loading={framesLoading}
           error={framesError}
@@ -288,14 +396,16 @@
           onframecontextmenu={(e, frame, paths) =>
             (frameMenu = { x: e.clientX, y: e.clientY, frame, paths })}
         />
-        <ProjectOutputs
-          folder={selected.folder}
-          files={outputs}
-          loaded={outputsLoaded}
-          error={outputsError}
-          onsave={() => (showSave = true)}
-          {sirilAvailable}
-        />
+        {#if selected.kind !== "nightly"}
+          <ProjectOutputs
+            folder={selected.folder}
+            files={outputs}
+            loaded={outputsLoaded}
+            error={outputsError}
+            onsave={() => (showSave = true)}
+            {sirilAvailable}
+          />
+        {/if}
       </div>
     {/if}
   </main>
@@ -334,6 +444,16 @@
     onremove={removeFrames}
     ondeleted={() => void reloadFrames()}
     {onopeninlibrary}
+  />
+{/if}
+
+{#if showStackForm && selected}
+  <StackForm
+    project={selected}
+    {rootFolder}
+    sessions={stackSessions}
+    onclose={() => (showStackForm = false)}
+    onstarted={() => (showStackForm = false)}
   />
 {/if}
 

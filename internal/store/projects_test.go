@@ -16,7 +16,7 @@ func TestListProjectsEmpty(t *testing.T) {
 func TestCreateProject(t *testing.T) {
 	s := newTestStore(t)
 
-	row, err := s.CreateProject("Deep Sky Survey", "Ha + OIII", "/projects/deep-sky")
+	row, err := s.CreateProject("Deep Sky Survey", "Ha + OIII", "/projects/deep-sky", "")
 	if err != nil {
 		t.Fatalf("CreateProject: %v", err)
 	}
@@ -40,10 +40,10 @@ func TestCreateProject(t *testing.T) {
 func TestListProjectsAfterCreate(t *testing.T) {
 	s := newTestStore(t)
 
-	if _, err := s.CreateProject("P1", "", "/p1"); err != nil {
+	if _, err := s.CreateProject("P1", "", "/p1", ""); err != nil {
 		t.Fatalf("CreateProject P1: %v", err)
 	}
-	if _, err := s.CreateProject("P2", "", "/p2"); err != nil {
+	if _, err := s.CreateProject("P2", "", "/p2", ""); err != nil {
 		t.Fatalf("CreateProject P2: %v", err)
 	}
 
@@ -68,7 +68,7 @@ func TestListProjectsAfterCreate(t *testing.T) {
 func TestDeleteProject(t *testing.T) {
 	s := newTestStore(t)
 
-	row, _ := s.CreateProject("To Delete", "", "/delete-me")
+	row, _ := s.CreateProject("To Delete", "", "/delete-me", "")
 	if err := s.DeleteProject(row.ID); err != nil {
 		t.Fatalf("DeleteProject: %v", err)
 	}
@@ -90,10 +90,46 @@ func TestDeleteProjectUnknownIDIsNoop(t *testing.T) {
 func TestCreateProjectDuplicateFolderFails(t *testing.T) {
 	s := newTestStore(t)
 
-	if _, err := s.CreateProject("P1", "", "/projects/same"); err != nil {
+	if _, err := s.CreateProject("P1", "", "/projects/same", ""); err != nil {
 		t.Fatalf("first create: %v", err)
 	}
-	if _, err := s.CreateProject("P2", "", "/projects/same"); err == nil {
+	if _, err := s.CreateProject("P2", "", "/projects/same", ""); err == nil {
 		t.Error("expected error for duplicate folder constraint, got nil")
+	}
+}
+
+func TestProjectKindAndStackOptions(t *testing.T) {
+	s := newTestStore(t)
+	std, err := s.CreateProject("Std", "", "/p/std", "")
+	if err != nil || std.Kind != ProjectKindStandard {
+		t.Fatalf("std = %+v, %v", std, err)
+	}
+	n, err := s.CreateProject("Nights", "", "/p/nights", ProjectKindNightly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	must(t, s.SetProjectStackOptions(n.ID, `{"cleanUp":true}`))
+	got, ok, err := s.GetProjectByFolder("/p/nights")
+	if err != nil || !ok || got.Kind != ProjectKindNightly || got.StackOptions != `{"cleanUp":true}` {
+		t.Errorf("GetProjectByFolder = %+v, %v, %v", got, ok, err)
+	}
+	if _, ok, err := s.GetProjectByFolder("/nope"); ok || err != nil {
+		t.Errorf("missing folder: ok=%v err=%v", ok, err)
+	}
+	if !ValidProjectKind("nightly") || ValidProjectKind("weird") {
+		t.Error("ValidProjectKind")
+	}
+}
+
+func TestDeleteProjectDropsSessionStacks(t *testing.T) {
+	s := newTestStore(t)
+	p, _ := s.CreateProject("N", "", "/p/n", ProjectKindNightly)
+	if _, err := s.AddSessionStack(SessionStackRow{ProjectID: p.ID, SessionKey: "k", StackPath: "/nas/s.fit"}); err != nil {
+		t.Fatal(err)
+	}
+	must(t, s.DeleteProject(p.ID))
+	rows, err := s.ListSessionStacks(p.ID)
+	if err != nil || len(rows) != 0 {
+		t.Errorf("rows = %v, %v", rows, err)
 	}
 }

@@ -3,6 +3,7 @@
   import type * as app from "$models/app";
   import {
     sectionsByType,
+    frameTypesFor,
     PROJECT_TYPE_LABEL,
     type ProjectFrameType,
   } from "../../lib/projects/frames";
@@ -10,6 +11,8 @@
 
   interface Props {
     projectId: number;
+    /** Project kind: a per-night project only has lights. */
+    kind?: string;
     frames: app.LibraryFrame[];
     loading: boolean;
     error: string;
@@ -18,10 +21,19 @@
     onremove: (paths: string[]) => Promise<void>;
     onframecontextmenu: (e: MouseEvent, frame: app.LibraryFrame, paths: string[]) => void;
   }
-  let { projectId, frames, loading, error, onretry, onadd, onremove, onframecontextmenu }: Props =
-    $props();
+  let {
+    projectId,
+    kind = "standard",
+    frames,
+    loading,
+    error,
+    onretry,
+    onadd,
+    onremove,
+    onframecontextmenu,
+  }: Props = $props();
 
-  let sections = $derived(sectionsByType(frames));
+  let sections = $derived(sectionsByType(frames, frameTypesFor(kind)));
   const collapsed = new SvelteSet<string>();
 
   function toggle(type: string) {

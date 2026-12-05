@@ -23,6 +23,8 @@ export {
     ImportProgress,
     LibraryFrame,
     LightCoverage,
+    NightSession,
+    NightStack,
     PagedLightFrames,
     ProcessedFootprint,
     Project,
@@ -30,6 +32,11 @@ export {
     SirilInfo,
     SkyPoint,
     SnapshotStatus,
+    StackInput,
+    StackPlan,
+    StackingOptions,
+    StackingResult,
+    StackingStatus,
     SuggestResult,
     UpdateInfo
 } from "./models.js";

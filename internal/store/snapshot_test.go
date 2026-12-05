@@ -133,8 +133,11 @@ func TestPruneToFinals(t *testing.T) {
 	must(t, s.SetFramesPublic([]string{"/nas/rejected.fits"}, true))
 	must(t, s.RejectFrame("/nas/rejected.fits", ""))
 	must(t, s.UpsertFrame("/nas/unmarked.png", Frame{FrameType: FrameTypeImage}))
-	_, err := s.CreateProject("p", "", "/projects/p")
+	proj, err := s.CreateProject("p", "", "/projects/p", "")
 	must(t, err)
+	_, err = s.AddSessionStack(SessionStackRow{ProjectID: proj.ID, SessionKey: "k", StackPath: "/nas/s.fit"})
+	must(t, err)
+	must(t, s.AddDeletedSubs([]DeletedSub{{FileHash: "h", NasPath: "/nas/sub.fit"}}))
 	must(t, s.Set(KeyRootFolder, "/nas"))
 	must(t, s.Set(KeySirilPath, "/usr/bin/siril"))
 
@@ -160,6 +163,12 @@ func TestPruneToFinals(t *testing.T) {
 	must(t, err)
 	if len(projects) != 0 {
 		t.Errorf("projects kept: %v", projects)
+	}
+	if rows, _ := s.ListSessionStacks(proj.ID); len(rows) != 0 {
+		t.Errorf("session stacks kept: %v", rows)
+	}
+	if h, _ := s.GetDeletedSubHashes(); len(h) != 0 {
+		t.Errorf("deleted subs kept: %v", h)
 	}
 	p := s.Load()
 	if p.RootFolder != "/nas" || p.SirilPath != "" {

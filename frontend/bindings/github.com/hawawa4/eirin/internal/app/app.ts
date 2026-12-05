@@ -19,6 +19,9 @@ import * as importer$0 from "../importer/models.js";
 import * as siril$0 from "../siril/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as stacking$0 from "../stacking/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as store$0 from "../store/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -27,7 +30,8 @@ import * as $models from "./models.js";
 
 /**
  * AddFramesToProject symlinks or copies NAS frames into the project, routing
- * each into lights/, darks/, flats/ or biases/ by its frame type. mode must be
+ * each into lights/, darks/, flats/, biases/ or stacks/ by its frame type (in
+ * a nightly project, lights go to their session's folder). mode must be
  * "symlink" or "copy". Frames of other types are skipped (and logged); an
  * error is returned only if frames were requested but none could be placed.
  * See AddFramesToProjectDetailed for per-call counts.
@@ -127,6 +131,14 @@ export function CancelIndex(): $CancellablePromise<void> {
 }
 
 /**
+ * CancelStacking stops the running stack: Siril is killed and the current
+ * step abandoned. Nothing in the library is touched by a cancelled step.
+ */
+export function CancelStacking(): $CancellablePromise<void> {
+    return $Call.ByID(3086854160);
+}
+
+/**
  * CheckForUpdate asks GitHub for the latest release. It only runs when the
  * user asks for it from Settings; nothing checks in the background.
  */
@@ -146,12 +158,15 @@ export function CheckSiril(): $CancellablePromise<$models.SirilInfo> {
 }
 
 /**
- * CreateProject creates a new project: DB record + folder with lights/,
- * darks/, flats/ and biases/ subfolders. It fails if the sanitized folder
- * already exists on disk (e.g. "M31 Ha" and "M31_Ha" map to the same folder).
+ * CreateProject creates a new project: DB record + folder. A "standard"
+ * project (kind "" or "standard") gets lights/, darks/, flats/, biases/ and
+ * stacks/ subfolders; a "nightly" (per-night stacking) project gets nights/,
+ * where its lights are grouped by session as they are added. It fails if
+ * the sanitized folder already exists on disk (e.g. "M31 Ha" and "M31_Ha"
+ * map to the same folder).
  */
-export function CreateProject(name: string, description: string): $CancellablePromise<$models.Project> {
-    return $Call.ByID(463487031, name, description).then(($result: any) => {
+export function CreateProject(name: string, description: string, kind: string): $CancellablePromise<$models.Project> {
+    return $Call.ByID(463487031, name, description, kind).then(($result: any) => {
         return $$createType3($result);
     });
 }
@@ -298,6 +313,16 @@ export function GetLightObjects(rootPath: string): $CancellablePromise<string[]>
 }
 
 /**
+ * GetNightSessions lists a nightly project's sessions, newest night first,
+ * with their subs and stack (if any).
+ */
+export function GetNightSessions(projectFolder: string): $CancellablePromise<$models.NightSession[]> {
+    return $Call.ByID(3772035853, projectFolder).then(($result: any) => {
+        return $$createType20($result);
+    });
+}
+
+/**
  * GetProjectFrames lists the file names present in the project's frame
  * subfolders (lights/, darks/, flats/, biases/).
  */
@@ -327,7 +352,7 @@ export function GetProjectLibraryFrames(projectFolder: string): $CancellableProm
  */
 export function GetProjectOutputFiles(projectFolder: string): $CancellablePromise<$models.ProjectOutputFile[]> {
     return $Call.ByID(3884401349, projectFolder).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType22($result);
     });
 }
 
@@ -344,7 +369,38 @@ export function GetProjectsFolder(): $CancellablePromise<string> {
  */
 export function GetSnapshotStatus(): $CancellablePromise<$models.SnapshotStatus> {
     return $Call.ByID(1964565836).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType23($result);
+    });
+}
+
+/**
+ * GetStackPlan reports a standard project's stacking inputs: how many lights,
+ * and the stacks to merge with their weights.
+ */
+export function GetStackPlan(projectFolder: string): $CancellablePromise<$models.StackPlan> {
+    return $Call.ByID(3417844565, projectFolder).then(($result: any) => {
+        return $$createType24($result);
+    });
+}
+
+/**
+ * GetStackingOptions returns the stacking form values last used in the
+ * project, or the defaults. A nightly project's destination defaults to
+ * <library root>/individual_stacks.
+ */
+export function GetStackingOptions(projectFolder: string): $CancellablePromise<$models.StackingOptions> {
+    return $Call.ByID(3858065676, projectFolder).then(($result: any) => {
+        return $$createType25($result);
+    });
+}
+
+/**
+ * GetStackingStatus returns the stacking job's latest state (phase "idle" if
+ * nothing has run since startup).
+ */
+export function GetStackingStatus(): $CancellablePromise<$models.StackingStatus> {
+    return $Call.ByID(1324966444).then(($result: any) => {
+        return $$createType26($result);
     });
 }
 
@@ -373,7 +429,7 @@ export function HardDeleteFile(path: string): $CancellablePromise<void> {
  */
 export function ImportOutputFiles(filePaths: string[], destFolder: string): $CancellablePromise<$models.ImportOutputsResult> {
     return $Call.ByID(3674431189, filePaths, destFolder).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType27($result);
     });
 }
 
@@ -389,7 +445,7 @@ export function InstallUpdate(): $CancellablePromise<void> {
 
 export function ListDirectory(path: string): $CancellablePromise<$models.FileEntry[]> {
     return $Call.ByID(1182641653, path).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType29($result);
     });
 }
 
@@ -400,7 +456,7 @@ export function ListDirectory(path: string): $CancellablePromise<$models.FileEnt
  */
 export function ListDirectoryEnriched(path: string): $CancellablePromise<$models.EnrichedFileEntry[]> {
     return $Call.ByID(2240621337, path).then(($result: any) => {
-        return $$createType26($result);
+        return $$createType31($result);
     });
 }
 
@@ -409,7 +465,7 @@ export function ListDirectoryEnriched(path: string): $CancellablePromise<$models
  */
 export function ListProjects(): $CancellablePromise<$models.Project[]> {
     return $Call.ByID(217387348).then(($result: any) => {
-        return $$createType27($result);
+        return $$createType32($result);
     });
 }
 
@@ -418,7 +474,7 @@ export function ListProjects(): $CancellablePromise<$models.Project[]> {
  */
 export function LoadPrefs(): $CancellablePromise<store$0.Prefs> {
     return $Call.ByID(361579588).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType33($result);
     });
 }
 
@@ -462,7 +518,7 @@ export function PublishSnapshot(): $CancellablePromise<void> {
 
 export function ReadFITSHeader(path: string): $CancellablePromise<fits$0.FITSHeader | null> {
     return $Call.ByID(1775527807, path).then(($result: any) => {
-        return $$createType30($result);
+        return $$createType35($result);
     });
 }
 
@@ -515,7 +571,7 @@ export function RevealPath(path: string): $CancellablePromise<void> {
  */
 export function ScanImportCandidates(sourceFolder: string, extensions: string[]): $CancellablePromise<$models.ImportCandidate[]> {
     return $Call.ByID(2590149388, sourceFolder, extensions).then(($result: any) => {
-        return $$createType32($result);
+        return $$createType37($result);
     });
 }
 
@@ -601,13 +657,37 @@ export function StartImport(sourceFolder: string, extensions: string[], deleteAf
 }
 
 /**
+ * StartNightStacks stacks the given sessions of a nightly project one after
+ * another in the background. Each night's stack is saved to the library
+ * (opts.Destination) and indexed; with opts.DeleteSubs, that night's subs
+ * are then deleted from the library (and remembered, so a later import
+ * doesn't copy them back). A failed night is reported and skipped: its subs
+ * are never deleted.
+ */
+export function StartNightStacks(projectFolder: string, sessionKeys: string[], opts: $models.StackingOptions): $CancellablePromise<void> {
+    return $Call.ByID(2894791189, projectFolder, sessionKeys, opts);
+}
+
+/**
+ * StartProjectStack stacks a standard project in the background, like the
+ * Naztronomy script would in Siril: its lights are stacked, then merged with
+ * any stacks in stacks/ (weighted by their sub counts). The result is saved
+ * in the project folder (plus a colour-calibrated copy with SPCC), where it
+ * shows up among the project's stacked files. Progress is emitted as
+ * "stacking:progress"; the options are remembered for the project.
+ */
+export function StartProjectStack(projectFolder: string, opts: $models.StackingOptions): $CancellablePromise<void> {
+    return $Call.ByID(3089093453, projectFolder, opts);
+}
+
+/**
  * SuggestRejects returns quality-analyzed light frames whose FWHM is more than
  * threshold standard deviations above the median for their (object, filter) group.
  * threshold defaults to 2.0 if ≤ 0.
  */
 export function SuggestRejects(rootPath: string, threshold: number): $CancellablePromise<$models.SuggestResult[]> {
     return $Call.ByID(3483751288, rootPath, threshold).then(($result: any) => {
-        return $$createType34($result);
+        return $$createType39($result);
     });
 }
 
@@ -646,19 +726,24 @@ const $$createType15 = $Create.Array($$createType14);
 const $$createType16 = $models.LightCoverage.createFrom;
 const $$createType17 = $models.PagedLightFrames.createFrom;
 const $$createType18 = $Create.Array($Create.Any);
-const $$createType19 = $models.ProjectOutputFile.createFrom;
+const $$createType19 = $models.NightSession.createFrom;
 const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = $models.SnapshotStatus.createFrom;
-const $$createType22 = $models.ImportOutputsResult.createFrom;
-const $$createType23 = $models.FileEntry.createFrom;
-const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = $models.EnrichedFileEntry.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = $Create.Array($$createType3);
-const $$createType28 = store$0.Prefs.createFrom;
-const $$createType29 = fits$0.FITSHeader.createFrom;
-const $$createType30 = $Create.Nullable($$createType29);
-const $$createType31 = importer$0.Candidate.createFrom;
-const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = $models.SuggestResult.createFrom;
-const $$createType34 = $Create.Array($$createType33);
+const $$createType21 = $models.ProjectOutputFile.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = $models.SnapshotStatus.createFrom;
+const $$createType24 = $models.StackPlan.createFrom;
+const $$createType25 = stacking$0.Options.createFrom;
+const $$createType26 = $models.StackingStatus.createFrom;
+const $$createType27 = $models.ImportOutputsResult.createFrom;
+const $$createType28 = $models.FileEntry.createFrom;
+const $$createType29 = $Create.Array($$createType28);
+const $$createType30 = $models.EnrichedFileEntry.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = $Create.Array($$createType3);
+const $$createType33 = store$0.Prefs.createFrom;
+const $$createType34 = fits$0.FITSHeader.createFrom;
+const $$createType35 = $Create.Nullable($$createType34);
+const $$createType36 = importer$0.Candidate.createFrom;
+const $$createType37 = $Create.Array($$createType36);
+const $$createType38 = $models.SuggestResult.createFrom;
+const $$createType39 = $Create.Array($$createType38);
