@@ -42,11 +42,13 @@ export async function syncStackingStatus(): Promise<void> {
 }
 
 /** Marks a job as started locally, before its first event arrives. */
-export function markStarted(projectFolder: string, kind: "project" | "nights"): void {
+export function markStarted(project: app.Project, kind: "project" | "nights"): void {
   stackingState.dismissed = false;
   stackingState.status = {
     phase: "running",
-    projectFolder,
+    projectFolder: project.folder,
+    projectId: project.id,
+    projectName: project.name,
     kind,
     session: "",
     sessionIndex: 0,

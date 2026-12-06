@@ -83,10 +83,10 @@
           sessions.map((s) => s.key),
           o,
         );
-        markStarted(project.folder, "nights");
+        markStarted(project, "nights");
       } else {
         await StartProjectStack(project.folder, opts);
-        markStarted(project.folder, "project");
+        markStarted(project, "project");
       }
       onstarted();
     } catch (err) {

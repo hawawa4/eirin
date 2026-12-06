@@ -216,4 +216,13 @@ var migrations = []migration{
 			last_project_id INTEGER NOT NULL DEFAULT 0
 		)
 	`},
+	// migration 20: frames the project's frame check flagged and the user
+	// chose to keep, so they aren't suggested again
+	{20, `
+		CREATE TABLE IF NOT EXISTS project_kept_frames (
+			project_id INTEGER NOT NULL,
+			nas_path   TEXT    NOT NULL,
+			PRIMARY KEY (project_id, nas_path)
+		)
+	`},
 }

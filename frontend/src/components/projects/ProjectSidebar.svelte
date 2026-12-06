@@ -24,6 +24,8 @@
     /** The stack queue is shown. */
     queueActive?: boolean;
     onqueue?: () => void;
+    /** Folder of the project being stacked, if any. */
+    stackingFolder?: string | null;
   }
   let {
     projects,
@@ -39,6 +41,7 @@
     queueCount = null,
     queueActive = false,
     onqueue,
+    stackingFolder = null,
   }: Props = $props();
 
   let menu = $state<{ x: number; y: number; items: ActionMenuItem[] } | null>(null);
@@ -125,7 +128,14 @@
             }}
           >
             <span class="project-name" title={p.name}>{p.name}</span>
-            <span class="project-date">{formatShortDate(p.createdAt)}</span>
+            <span class="project-date">
+              {formatShortDate(p.createdAt)}
+              {#if stackingFolder === p.folder}
+                <span class="stacking" title="Stacking now"
+                  ><span class="spinner" aria-hidden="true"></span>stacking</span
+                >
+              {/if}
+            </span>
           </button>
         </li>
       {/each}
@@ -253,8 +263,30 @@
     text-overflow: ellipsis;
   }
   .project-date {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: var(--fs-xs);
     color: var(--text-secondary);
     margin-top: 1px;
+  }
+  .stacking {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--accent);
+  }
+  .spinner {
+    width: 8px;
+    height: 8px;
+    border: 2px solid var(--border-accent);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 </style>

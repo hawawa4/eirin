@@ -293,6 +293,45 @@ export class CatalogObject {
 }
 
 /**
+ * CheckIssue is one reason a frame looks bad.
+ */
+export class CheckIssue {
+    /**
+     * Metric is "unreadable", "fwhm", "stars" or "background".
+     */
+    "metric": string;
+    "text": string;
+    "value": number;
+    "typical": number;
+
+    /** Creates a new CheckIssue instance. */
+    constructor($$source: Partial<CheckIssue> = {}) {
+        if (!("metric" in $$source)) {
+            this["metric"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("value" in $$source)) {
+            this["value"] = 0;
+        }
+        if (!("typical" in $$source)) {
+            this["typical"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CheckIssue instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CheckIssue {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CheckIssue($$parsedSource as Partial<CheckIssue>);
+    }
+}
+
+/**
  * CoverageCluster is a group of light frames sharing a framing (see
  * internal/coverage), as drawn by the Coverage view.
  */
@@ -609,6 +648,42 @@ export class FileEntry {
 }
 
 /**
+ * FrameSuspect is a frame of a project that looks bad.
+ */
+export class FrameSuspect {
+    "frame": LibraryFrame;
+    "issues": CheckIssue[];
+
+    /** Creates a new FrameSuspect instance. */
+    constructor($$source: Partial<FrameSuspect> = {}) {
+        if (!("frame" in $$source)) {
+            this["frame"] = (new LibraryFrame());
+        }
+        if (!("issues" in $$source)) {
+            this["issues"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FrameSuspect instance from a string or object.
+     */
+    static createFrom($$source: any = {}): FrameSuspect {
+        const $$createField0_0 = $$createType6;
+        const $$createField1_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("frame" in $$parsedSource) {
+            $$parsedSource["frame"] = $$createField0_0($$parsedSource["frame"]);
+        }
+        if ("issues" in $$parsedSource) {
+            $$parsedSource["issues"] = $$createField1_0($$parsedSource["issues"]);
+        }
+        return new FrameSuspect($$parsedSource as Partial<FrameSuspect>);
+    }
+}
+
+/**
  * ImportCandidate is a file in the source folder not yet in the library.
  * Re-exported from the importer package for Wails binding compatibility.
  */
@@ -890,10 +965,10 @@ export class LightCoverage {
      * Creates a new LightCoverage instance from a string or object.
      */
     static createFrom($$source: any = {}): LightCoverage {
-        const $$createField0_0 = $$createType7;
-        const $$createField1_0 = $$createType7;
-        const $$createField2_0 = $$createType9;
-        const $$createField3_0 = $$createType11;
+        const $$createField0_0 = $$createType10;
+        const $$createField1_0 = $$createType10;
+        const $$createField2_0 = $$createType12;
+        const $$createField3_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("clusters" in $$parsedSource) {
             $$parsedSource["clusters"] = $$createField0_0($$parsedSource["clusters"]);
@@ -979,7 +1054,7 @@ export class NightSession {
      * Creates a new NightSession instance from a string or object.
      */
     static createFrom($$source: any = {}): NightSession {
-        const $$createField8_0 = $$createType13;
+        const $$createField8_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("stack" in $$parsedSource) {
             $$parsedSource["stack"] = $$createField8_0($$parsedSource["stack"]);
@@ -1063,7 +1138,7 @@ export class PagedLightFrames {
      * Creates a new PagedLightFrames instance from a string or object.
      */
     static createFrom($$source: any = {}): PagedLightFrames {
-        const $$createField0_0 = $$createType15;
+        const $$createField0_0 = $$createType17;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("frames" in $$parsedSource) {
             $$parsedSource["frames"] = $$createField0_0($$parsedSource["frames"]);
@@ -1158,6 +1233,133 @@ export class Project {
     static createFrom($$source: any = {}): Project {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new Project($$parsedSource as Partial<Project>);
+    }
+}
+
+/**
+ * ProjectCheck is the result of a project's frame check.
+ */
+export class ProjectCheck {
+    /**
+     * Lights counts the project's light frames known to the library (rejected
+     * ones aren't checked); Analyzed those with quality metrics, Failed those
+     * Siril couldn't read, and Pending those not analyzed yet.
+     */
+    "lights": number;
+    "analyzed": number;
+    "failed": number;
+    "pending": number;
+
+    /**
+     * Suspects are the frames that look bad, worst first, without the ones
+     * the user chose to keep (counted in Kept).
+     */
+    "suspects": FrameSuspect[];
+    "kept": number;
+
+    /**
+     * Progress is the check's analysis state (phase "" if none since startup).
+     */
+    "progress": ProjectCheckProgress;
+
+    /** Creates a new ProjectCheck instance. */
+    constructor($$source: Partial<ProjectCheck> = {}) {
+        if (!("lights" in $$source)) {
+            this["lights"] = 0;
+        }
+        if (!("analyzed" in $$source)) {
+            this["analyzed"] = 0;
+        }
+        if (!("failed" in $$source)) {
+            this["failed"] = 0;
+        }
+        if (!("pending" in $$source)) {
+            this["pending"] = 0;
+        }
+        if (!("suspects" in $$source)) {
+            this["suspects"] = [];
+        }
+        if (!("kept" in $$source)) {
+            this["kept"] = 0;
+        }
+        if (!("progress" in $$source)) {
+            this["progress"] = (new ProjectCheckProgress());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ProjectCheck instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ProjectCheck {
+        const $$createField4_0 = $$createType19;
+        const $$createField6_0 = $$createType20;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("suspects" in $$parsedSource) {
+            $$parsedSource["suspects"] = $$createField4_0($$parsedSource["suspects"]);
+        }
+        if ("progress" in $$parsedSource) {
+            $$parsedSource["progress"] = $$createField6_0($$parsedSource["progress"]);
+        }
+        return new ProjectCheck($$parsedSource as Partial<ProjectCheck>);
+    }
+}
+
+/**
+ * ProjectCheckProgress is the state of a project's frame check, emitted as
+ * "projectcheck:progress".
+ */
+export class ProjectCheckProgress {
+    "projectFolder": string;
+    "phase": string;
+
+    /**
+     * frames to analyze
+     */
+    "total": number;
+
+    /**
+     * frames analyzed so far
+     */
+    "done": number;
+
+    /**
+     * frames Siril couldn't analyze
+     */
+    "errors": number;
+    "error": string;
+
+    /** Creates a new ProjectCheckProgress instance. */
+    constructor($$source: Partial<ProjectCheckProgress> = {}) {
+        if (!("projectFolder" in $$source)) {
+            this["projectFolder"] = "";
+        }
+        if (!("phase" in $$source)) {
+            this["phase"] = "";
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("errors" in $$source)) {
+            this["errors"] = 0;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ProjectCheckProgress instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ProjectCheckProgress {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ProjectCheckProgress($$parsedSource as Partial<ProjectCheckProgress>);
     }
 }
 
@@ -1404,7 +1606,7 @@ export class StackPlan {
      * Creates a new StackPlan instance from a string or object.
      */
     static createFrom($$source: any = {}): StackPlan {
-        const $$createField1_0 = $$createType17;
+        const $$createField1_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("stacks" in $$parsedSource) {
             $$parsedSource["stacks"] = $$createField1_0($$parsedSource["stacks"]);
@@ -1441,9 +1643,9 @@ export class StackQueue {
      * Creates a new StackQueue instance from a string or object.
      */
     static createFrom($$source: any = {}): StackQueue {
-        const $$createField0_0 = $$createType18;
-        const $$createField1_0 = $$createType20;
-        const $$createField2_0 = $$createType22;
+        const $$createField0_0 = $$createType23;
+        const $$createField1_0 = $$createType25;
+        const $$createField2_0 = $$createType27;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("settings" in $$parsedSource) {
             $$parsedSource["settings"] = $$createField0_0($$parsedSource["settings"]);
@@ -1526,7 +1728,7 @@ export class StackQueueCreated {
      * Creates a new StackQueueCreated instance from a string or object.
      */
     static createFrom($$source: any = {}): StackQueueCreated {
-        const $$createField1_0 = $$createType24;
+        const $$createField1_0 = $$createType29;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("project" in $$parsedSource) {
             $$parsedSource["project"] = $$createField1_0($$parsedSource["project"]);
@@ -1655,8 +1857,8 @@ export class StackQueueEntry {
      * Creates a new StackQueueEntry instance from a string or object.
      */
     static createFrom($$source: any = {}): StackQueueEntry {
-        const $$createField4_0 = $$createType26;
-        const $$createField8_0 = $$createType24;
+        const $$createField4_0 = $$createType31;
+        const $$createField8_0 = $$createType29;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("nights" in $$parsedSource) {
             $$parsedSource["nights"] = $$createField4_0($$parsedSource["nights"]);
@@ -1776,6 +1978,13 @@ export class StackingStatus {
     "projectFolder": string;
 
     /**
+     * ProjectID and ProjectName identify the project being stacked, so any
+     * view can name it and link to it.
+     */
+    "projectId": number;
+    "projectName": string;
+
+    /**
      * Kind is "project" (a standard project's stack) or "nights".
      */
     "kind": string;
@@ -1806,6 +2015,12 @@ export class StackingStatus {
         }
         if (!("projectFolder" in $$source)) {
             this["projectFolder"] = "";
+        }
+        if (!("projectId" in $$source)) {
+            this["projectId"] = 0;
+        }
+        if (!("projectName" in $$source)) {
+            this["projectName"] = "";
         }
         if (!("kind" in $$source)) {
             this["kind"] = "";
@@ -1851,18 +2066,18 @@ export class StackingStatus {
      * Creates a new StackingStatus instance from a string or object.
      */
     static createFrom($$source: any = {}): StackingStatus {
-        const $$createField7_0 = $$createType0;
-        const $$createField8_0 = $$createType0;
-        const $$createField10_0 = $$createType28;
+        const $$createField9_0 = $$createType0;
+        const $$createField10_0 = $$createType0;
+        const $$createField12_0 = $$createType33;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("log" in $$parsedSource) {
-            $$parsedSource["log"] = $$createField7_0($$parsedSource["log"]);
+            $$parsedSource["log"] = $$createField9_0($$parsedSource["log"]);
         }
         if ("warnings" in $$parsedSource) {
-            $$parsedSource["warnings"] = $$createField8_0($$parsedSource["warnings"]);
+            $$parsedSource["warnings"] = $$createField10_0($$parsedSource["warnings"]);
         }
         if ("results" in $$parsedSource) {
-            $$parsedSource["results"] = $$createField10_0($$parsedSource["results"]);
+            $$parsedSource["results"] = $$createField12_0($$parsedSource["results"]);
         }
         return new StackingStatus($$parsedSource as Partial<StackingStatus>);
     }
@@ -1911,7 +2126,7 @@ export class SuggestResult {
      * Creates a new SuggestResult instance from a string or object.
      */
     static createFrom($$source: any = {}): SuggestResult {
-        const $$createField0_0 = $$createType14;
+        const $$createField0_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("frame" in $$parsedSource) {
             $$parsedSource["frame"] = $$createField0_0($$parsedSource["frame"]);
@@ -1990,26 +2205,31 @@ const $$createType2 = SkyPoint.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = CoverageObject.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = CoverageCluster.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = CoverageScope.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = ProcessedFootprint.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = NightStack.createFrom;
-const $$createType13 = $Create.Nullable($$createType12);
-const $$createType14 = LibraryFrame.createFrom;
-const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = StackInput.createFrom;
-const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = stackqueue$0.Settings.createFrom;
-const $$createType19 = StackQueueEntry.createFrom;
-const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = StackQueueDone.createFrom;
+const $$createType6 = LibraryFrame.createFrom;
+const $$createType7 = CheckIssue.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = CoverageCluster.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = CoverageScope.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = ProcessedFootprint.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = NightStack.createFrom;
+const $$createType16 = $Create.Nullable($$createType15);
+const $$createType17 = $Create.Array($$createType6);
+const $$createType18 = FrameSuspect.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = ProjectCheckProgress.createFrom;
+const $$createType21 = StackInput.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = Project.createFrom;
-const $$createType24 = $Create.Nullable($$createType23);
-const $$createType25 = stackqueue$0.Night.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = StackingResult.createFrom;
-const $$createType28 = $Create.Array($$createType27);
+const $$createType23 = stackqueue$0.Settings.createFrom;
+const $$createType24 = StackQueueEntry.createFrom;
+const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = StackQueueDone.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = Project.createFrom;
+const $$createType29 = $Create.Nullable($$createType28);
+const $$createType30 = stackqueue$0.Night.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = StackingResult.createFrom;
+const $$createType33 = $Create.Array($$createType32);

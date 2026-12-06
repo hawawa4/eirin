@@ -69,7 +69,7 @@ func (a *App) StartProjectStack(projectFolder string, opts StackingOptions) erro
 	}
 	a.rememberStackOptions(p.ID, opts)
 
-	ctx, err := a.stacks.begin(projectFolder, "project")
+	ctx, err := a.stacks.begin(p, "project")
 	if err != nil {
 		return err
 	}
@@ -119,7 +119,7 @@ func (a *App) StartNightStacks(projectFolder string, sessionKeys []string, opts 
 	}
 	a.rememberStackOptions(p.ID, saved)
 
-	ctx, err := a.stacks.begin(projectFolder, "nights")
+	ctx, err := a.stacks.begin(p, "nights")
 	if err != nil {
 		return err
 	}

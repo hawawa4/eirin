@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AppMode, Theme } from "../lib/types";
   import ModeSelector from "./ModeSelector.svelte";
+  import StackingIndicator from "./StackingIndicator.svelte";
   import { MODES } from "../lib/shell/modes";
 
   interface Props {
@@ -9,9 +10,11 @@
     theme: Theme;
     onmodechange: (mode: AppMode) => void;
     onthemechange: (theme: Theme) => void;
+    /** Opens a project; also shows the running stack's project (desktop). */
+    onopenproject?: (projectId: number) => void;
   }
 
-  let { rootFolder, appMode, theme, onmodechange, onthemechange }: Props = $props();
+  let { rootFolder, appMode, theme, onmodechange, onthemechange, onopenproject }: Props = $props();
 
   // Swatch colours are each theme's own accent, so they can't come from the
   // (current-theme) CSS tokens.
@@ -32,6 +35,9 @@
   </div>
 
   <div class="header-right">
+    {#if onopenproject}
+      <StackingIndicator onopen={onopenproject} />
+    {/if}
     <div class="theme-toggle" role="group" aria-label="Theme">
       {#each THEMES as t (t.id)}
         <button

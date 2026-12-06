@@ -31,6 +31,7 @@
   import { isModalOpen } from "./lib/keys";
   import type { LibraryFocusFilter } from "./lib/library/filters";
   import { exitImmersive, immersive } from "./lib/shell/immersive.svelte";
+  import { ensureStackingListener } from "./lib/projects/stacking.svelte";
 
   const PREF_ROOT_FOLDER = "root_folder";
   const PREF_LIBRARY_COLUMN_CONFIG = "library_column_config";
@@ -144,6 +145,7 @@
       return;
     }
     if (desktopMode) {
+      ensureStackingListener(); // the header shows a running stack from any tab
       const [siril, pf] = await Promise.allSettled([CheckSiril(), GetProjectsFolder()]);
       if (siril.status === "fulfilled") sirilInfo = siril.value;
       if (pf.status === "fulfilled") projectsFolder = pf.value;
@@ -253,9 +255,13 @@
   }
 
   async function openProject(project: Project) {
+    await openProjectById(project.id);
+  }
+
+  async function openProjectById(id: number) {
     setMode("projects");
     await tick();
-    projectsView?.selectProjectById(project.id);
+    projectsView?.selectProjectById(id);
   }
 </script>
 
@@ -271,6 +277,7 @@
       onthemechange={(t) => {
         theme = t;
       }}
+      onopenproject={desktopMode && projectsFolder ? openProjectById : undefined}
     />
   {/if}
 
@@ -331,6 +338,7 @@
               active={appMode === "projects"}
               onscan={() => startScan()}
               onopeninlibrary={openInLibrary}
+              onlibrarychanged={() => libraryView?.reload()}
             />
           </div>
         {/if}

@@ -21,6 +21,8 @@ type App struct {
 	imports importJob
 	// stacks is the stacking job (project stacks and per-night stacks).
 	stacks stackJob
+	// checks is the projects' frame check queue (see projectcheck.go).
+	checks checkJob
 	// previews caches Blink previews across calls (see fits.PreviewCache).
 	previews fits.PreviewCache
 	// images renders and caches the display images served on PreviewRoute

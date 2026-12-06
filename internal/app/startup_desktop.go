@@ -30,6 +30,9 @@ func (a *App) startup() error {
 	a.startAutoBackup()
 	a.snapshots.publisher = snapshot.NewPublisher(a.store)
 	a.snapshots.publisher.Start()
+	a.checks.mu.Lock()
+	a.checks.auto = true // check new projects' lights as they are added
+	a.checks.mu.Unlock()
 	return nil
 }
 

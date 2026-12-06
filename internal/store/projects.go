@@ -138,6 +138,9 @@ func (s *Store) DeleteProject(id int64) error {
 	if _, err = s.db.Exec(query, args...); err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`DELETE FROM session_stacks WHERE project_id=?`, id)
+	if _, err = s.db.Exec(`DELETE FROM session_stacks WHERE project_id=?`, id); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`DELETE FROM project_kept_frames WHERE project_id=?`, id)
 	return err
 }

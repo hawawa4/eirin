@@ -237,6 +237,9 @@ func (a *App) AddFramesToProjectDetailed(projectFolder string, nasPaths []string
 			res.Added++
 		}
 	}
+	if res.Added > 0 {
+		a.autoCheckProject(projectFolder)
+	}
 	return res, nil
 }
 

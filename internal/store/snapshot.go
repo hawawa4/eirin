@@ -131,6 +131,7 @@ func (s *Store) PruneToFinals() error {
 		{`DELETE FROM session_stacks`, nil},
 		{`DELETE FROM deleted_subs`, nil},
 		{`DELETE FROM stack_queue`, nil},
+		{`DELETE FROM project_kept_frames`, nil},
 		{`DELETE FROM preferences WHERE key <> ?`, []any{KeyRootFolder}},
 	}
 	for _, st := range stmts {

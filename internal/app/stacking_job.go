@@ -5,6 +5,8 @@ import (
 	"errors"
 	"sync"
 	"time"
+
+	"github.com/hawawa4/eirin/internal/store"
 )
 
 // Stacking job phases.
@@ -35,6 +37,10 @@ type StackingResult struct {
 type StackingStatus struct {
 	Phase         string `json:"phase"`
 	ProjectFolder string `json:"projectFolder"`
+	// ProjectID and ProjectName identify the project being stacked, so any
+	// view can name it and link to it.
+	ProjectID   int64  `json:"projectId"`
+	ProjectName string `json:"projectName"`
 	// Kind is "project" (a standard project's stack) or "nights".
 	Kind         string           `json:"kind"`
 	Session      string           `json:"session"` // session being stacked
@@ -67,7 +73,7 @@ type stackJob struct {
 	lastEmit time.Time
 }
 
-func (j *stackJob) begin(projectFolder, kind string) (context.Context, error) {
+func (j *stackJob) begin(p store.ProjectRow, kind string) (context.Context, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.running {
@@ -78,7 +84,9 @@ func (j *stackJob) begin(projectFolder, kind string) (context.Context, error) {
 	j.cancel = cancel
 	j.status = StackingStatus{
 		Phase:         StackPhaseRunning,
-		ProjectFolder: projectFolder,
+		ProjectFolder: p.Folder,
+		ProjectID:     p.ID,
+		ProjectName:   p.Name,
 		Kind:          kind,
 		Log:           []string{},
 		Warnings:      []string{},
@@ -86,6 +94,13 @@ func (j *stackJob) begin(projectFolder, kind string) (context.Context, error) {
 		StartedAt:     time.Now().UTC().Format(time.RFC3339),
 	}
 	return ctx, nil
+}
+
+// isRunning reports whether a stack is running.
+func (j *stackJob) isRunning() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.running
 }
 
 // snapshot returns a copy of the status that shares no slices with the job.
