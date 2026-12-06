@@ -63,6 +63,7 @@ internal/
   siril/       — Siril detection, execution, output parsing
   snapshot/    — library snapshot: desktop Publisher, server Loader
   stacking/    — Siril stacking pipeline (Seestar): options, night sessions, script runner
+  stackqueue/  — stack queue: objects shot on several recent nights, ready to become projects
   store/       — SQLite DB, frames, projects, prefs
   updater/     — GitHub-release update check + in-place install
 ```
@@ -97,6 +98,7 @@ Eirin stacks Seestar (S30/S30 Pro/S50/S50 Pro) subs itself, by running Siril scr
 - Projects have a `kind` (`projects.kind`): `standard` (Stack… button; result saved in the project root, optionally a `_spcc` copy; existing stacks in `stacks/` are merged in) or `nightly` (per-night stacking: lights are filed into `nights/<session key>/lights`, session = local noon-to-noon night × object × scope × filter; each night is stacked, copied to a library folder (default `<root>/individual_stacks`), indexed as a `stacked` frame and recorded in `session_stacks`; optionally its subs are deleted, tombstoned in `deleted_subs` so import skips them).
 - Weighting of night stacks: every stack carries `STACKCNT` (Siril) plus Eirin's `EIRINSTK`/`EIRINNGT` keywords; merging stacks uses `-weight=nbstack`, which weights each by its `STACKCNT` (and the merged result's `STACKCNT` is the sum, so merges chain). Merge inputs are copied locally first because plate solving writes WCS into headers.
 - Form values are remembered per project (`projects.stack_options`, JSON of `stacking.Options`).
+- Stack queue (Projects sidebar → "Stack queue", `components/projects/StackQueue.svelte`): entries are object × telescope × filter (as per-night sessions group them) with non-rejected lights from at least N nights in the last W days (`internal/stackqueue`, pure; `internal/app/stackqueue.go`). The user ticks entries and Eirin creates one new project each (kind chosen in the queue) with the subs symlinked; creating never removes an entry. "Done" is manual only, per entry: it hides the entry for X days, and afterwards only nights after the mark count. Per-entry state (done mark, last project) is in `stack_queue`; settings (N, W, X, kind) in the `stack_queue` pref as JSON.
 
 ### Headless/server mode: the public gallery
 

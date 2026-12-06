@@ -203,4 +203,17 @@ var migrations = []migration{
 			deleted_at TEXT NOT NULL
 		)
 	`},
+	// migration 19: the stack queue's per-entry state (object × telescope ×
+	// filter): the user's "done" mark and the last project made from it
+	{19, `
+		CREATE TABLE IF NOT EXISTS stack_queue (
+			group_key       TEXT PRIMARY KEY NOT NULL,
+			object          TEXT NOT NULL DEFAULT '',
+			telescope       TEXT NOT NULL DEFAULT '',
+			filter          TEXT NOT NULL DEFAULT '',
+			done_at         TEXT NOT NULL DEFAULT '',
+			done_until      TEXT NOT NULL DEFAULT '',
+			last_project_id INTEGER NOT NULL DEFAULT 0
+		)
+	`},
 }

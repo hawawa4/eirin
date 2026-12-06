@@ -311,6 +311,17 @@ func (s *Store) GetCoverageLights(rootPath string) ([]Frame, error) {
 	})
 }
 
+// GetRecentLights returns the non-rejected light frames under rootPath whose
+// DATE-OBS is on or after since (YYYY-MM-DD, compared as text: DATE-OBS
+// values start with the date), for the stack queue.
+func (s *Store) GetRecentLights(rootPath, since string) ([]Frame, error) {
+	return s.framesUnder(rootPath, sq.And{
+		sq.Eq{"frame_type": FrameTypeLight},
+		sq.Eq{"rejected": 0},
+		sq.GtOrEq{"date_obs": since},
+	})
+}
+
 // framesUnder returns cached frames under rootPath matching the optional
 // extra condition, ordered by object then date.
 func (s *Store) framesUnder(rootPath string, extra sq.Sqlizer) ([]Frame, error) {

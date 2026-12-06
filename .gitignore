@@ -31,7 +31,7 @@ Thumbs.db
 
 
 .task/*
-eirin
+/eirin
 .task/checksum/build-frontend--PRODUCTION--
 .task/checksum/generate-bindings--BUILD_FLAGS--buildvcs-false--gcflags-all---l--
 bin/eirin

@@ -25,6 +25,9 @@ const (
 	// KeySnapshotEnabled turns on publishing a library snapshot to
 	// <root>/.eirin/library.db for the read-only server viewer.
 	KeySnapshotEnabled = "snapshot_enabled"
+	// KeyStackQueue holds the stack queue's settings (JSON of
+	// stackqueue.Settings); read and written by the queue, not part of Prefs.
+	KeyStackQueue = "stack_queue"
 )
 
 // Prefs is the typed snapshot of all user preferences, serialised to/from the

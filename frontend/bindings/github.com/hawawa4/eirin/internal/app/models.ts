@@ -16,6 +16,9 @@ import * as siril$0 from "../siril/models.js";
 import * as stacking$0 from "../stacking/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as stackqueue$0 from "../stackqueue/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as time$0 from "../../../../../time/models.js";
 
 /**
@@ -1411,6 +1414,281 @@ export class StackPlan {
 }
 
 /**
+ * StackQueue is the queue: its settings, its entries (most recently
+ * captured first) and the entries currently hidden as done.
+ */
+export class StackQueue {
+    "settings": StackQueueSettings;
+    "entries": StackQueueEntry[];
+    "done": StackQueueDone[];
+
+    /** Creates a new StackQueue instance. */
+    constructor($$source: Partial<StackQueue> = {}) {
+        if (!("settings" in $$source)) {
+            this["settings"] = (new StackQueueSettings());
+        }
+        if (!("entries" in $$source)) {
+            this["entries"] = [];
+        }
+        if (!("done" in $$source)) {
+            this["done"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueue instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueue {
+        const $$createField0_0 = $$createType18;
+        const $$createField1_0 = $$createType20;
+        const $$createField2_0 = $$createType22;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("settings" in $$parsedSource) {
+            $$parsedSource["settings"] = $$createField0_0($$parsedSource["settings"]);
+        }
+        if ("entries" in $$parsedSource) {
+            $$parsedSource["entries"] = $$createField1_0($$parsedSource["entries"]);
+        }
+        if ("done" in $$parsedSource) {
+            $$parsedSource["done"] = $$createField2_0($$parsedSource["done"]);
+        }
+        return new StackQueue($$parsedSource as Partial<StackQueue>);
+    }
+}
+
+/**
+ * StackQueueCreate asks for a project from the entry Key, named Name ("" =
+ * its suggested name).
+ */
+export class StackQueueCreate {
+    "key": string;
+    "name": string;
+
+    /** Creates a new StackQueueCreate instance. */
+    constructor($$source: Partial<StackQueueCreate> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueueCreate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueueCreate {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new StackQueueCreate($$parsedSource as Partial<StackQueueCreate>);
+    }
+}
+
+/**
+ * StackQueueCreated is the outcome of one StackQueueCreate.
+ */
+export class StackQueueCreated {
+    "key": string;
+
+    /**
+     * nil if it couldn't be created
+     */
+    "project": Project | null;
+
+    /**
+     * subs added to it
+     */
+    "added": number;
+    "error": string;
+
+    /** Creates a new StackQueueCreated instance. */
+    constructor($$source: Partial<StackQueueCreated> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("project" in $$source)) {
+            this["project"] = null;
+        }
+        if (!("added" in $$source)) {
+            this["added"] = 0;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueueCreated instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueueCreated {
+        const $$createField1_0 = $$createType24;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("project" in $$parsedSource) {
+            $$parsedSource["project"] = $$createField1_0($$parsedSource["project"]);
+        }
+        return new StackQueueCreated($$parsedSource as Partial<StackQueueCreated>);
+    }
+}
+
+/**
+ * StackQueueDone is an entry the user marked done, hidden until DoneUntil.
+ */
+export class StackQueueDone {
+    "key": string;
+    "object": string;
+    "telescope": string;
+    "filter": string;
+
+    /**
+     * RFC 3339
+     */
+    "doneAt": string;
+
+    /**
+     * RFC 3339
+     */
+    "doneUntil": string;
+
+    /** Creates a new StackQueueDone instance. */
+    constructor($$source: Partial<StackQueueDone> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("object" in $$source)) {
+            this["object"] = "";
+        }
+        if (!("telescope" in $$source)) {
+            this["telescope"] = "";
+        }
+        if (!("filter" in $$source)) {
+            this["filter"] = "";
+        }
+        if (!("doneAt" in $$source)) {
+            this["doneAt"] = "";
+        }
+        if (!("doneUntil" in $$source)) {
+            this["doneUntil"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueueDone instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueueDone {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new StackQueueDone($$parsedSource as Partial<StackQueueDone>);
+    }
+}
+
+/**
+ * StackQueueEntry is an object × telescope × filter with subs from enough
+ * recent nights.
+ */
+export class StackQueueEntry {
+    "key": string;
+    "object": string;
+    "telescope": string;
+    "filter": string;
+
+    /**
+     * oldest first
+     */
+    "nights": StackQueueNight[];
+    "subs": number;
+
+    /**
+     * seconds
+     */
+    "exposure": number;
+
+    /**
+     * SuggestedName is the default name of its project.
+     */
+    "suggestedName": string;
+
+    /**
+     * LastProject is the last project created from the entry, if it still exists.
+     */
+    "lastProject": Project | null;
+
+    /** Creates a new StackQueueEntry instance. */
+    constructor($$source: Partial<StackQueueEntry> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("object" in $$source)) {
+            this["object"] = "";
+        }
+        if (!("telescope" in $$source)) {
+            this["telescope"] = "";
+        }
+        if (!("filter" in $$source)) {
+            this["filter"] = "";
+        }
+        if (!("nights" in $$source)) {
+            this["nights"] = [];
+        }
+        if (!("subs" in $$source)) {
+            this["subs"] = 0;
+        }
+        if (!("exposure" in $$source)) {
+            this["exposure"] = 0;
+        }
+        if (!("suggestedName" in $$source)) {
+            this["suggestedName"] = "";
+        }
+        if (!("lastProject" in $$source)) {
+            this["lastProject"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueueEntry instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueueEntry {
+        const $$createField4_0 = $$createType26;
+        const $$createField8_0 = $$createType24;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("nights" in $$parsedSource) {
+            $$parsedSource["nights"] = $$createField4_0($$parsedSource["nights"]);
+        }
+        if ("lastProject" in $$parsedSource) {
+            $$parsedSource["lastProject"] = $$createField8_0($$parsedSource["lastProject"]);
+        }
+        return new StackQueueEntry($$parsedSource as Partial<StackQueueEntry>);
+    }
+}
+
+/**
+ * StackQueueNight is one night of a queue entry.
+ */
+export const StackQueueNight = stackqueue$0.Night;
+
+/**
+ * StackQueueNight is one night of a queue entry.
+ */
+export type StackQueueNight = stackqueue$0.Night;
+
+/**
+ * StackQueueSettings are the queue's settings (see stackqueue.Settings).
+ */
+export const StackQueueSettings = stackqueue$0.Settings;
+
+/**
+ * StackQueueSettings are the queue's settings (see stackqueue.Settings).
+ */
+export type StackQueueSettings = stackqueue$0.Settings;
+
+/**
  * StackingOptions are the stacking form's values (see stacking.Options).
  */
 export const StackingOptions = stacking$0.Options;
@@ -1575,7 +1853,7 @@ export class StackingStatus {
     static createFrom($$source: any = {}): StackingStatus {
         const $$createField7_0 = $$createType0;
         const $$createField8_0 = $$createType0;
-        const $$createField10_0 = $$createType19;
+        const $$createField10_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("log" in $$parsedSource) {
             $$parsedSource["log"] = $$createField7_0($$parsedSource["log"]);
@@ -1724,5 +2002,14 @@ const $$createType14 = LibraryFrame.createFrom;
 const $$createType15 = $Create.Array($$createType14);
 const $$createType16 = StackInput.createFrom;
 const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = StackingResult.createFrom;
-const $$createType19 = $Create.Array($$createType18);
+const $$createType18 = stackqueue$0.Settings.createFrom;
+const $$createType19 = StackQueueEntry.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = StackQueueDone.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = Project.createFrom;
+const $$createType24 = $Create.Nullable($$createType23);
+const $$createType25 = stackqueue$0.Night.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = StackingResult.createFrom;
+const $$createType28 = $Create.Array($$createType27);

@@ -5,6 +5,7 @@
     GetProjectLibraryFrames,
     GetProjectOutputFiles,
     GetNightSessions,
+    GetStackQueue,
     RemoveFramesFromProject,
     OpenFolder,
   } from "$app";
@@ -26,6 +27,7 @@
   import NightSessions from "./projects/NightSessions.svelte";
   import StackForm from "./projects/StackForm.svelte";
   import StackProgress from "./projects/StackProgress.svelte";
+  import StackQueue from "./projects/StackQueue.svelte";
   import {
     ensureStackingListener,
     isRunning,
@@ -114,6 +116,46 @@
     })();
   }
 
+  // ── Stack queue ───────────────────────────────────────────────────────────
+  let queueOpen = $state(false);
+  let queue = $state<app.StackQueue | null>(null);
+  let queueLoading = $state(false);
+  let queueError = $state("");
+  let queueReq = 0;
+
+  async function loadQueue(): Promise<void> {
+    const req = ++queueReq;
+    queueLoading = true;
+    try {
+      const q = await GetStackQueue();
+      if (req !== queueReq) return;
+      queue = q;
+      queueError = "";
+    } catch (e) {
+      if (req !== queueReq) return;
+      queueError = String(e);
+    } finally {
+      if (req === queueReq) queueLoading = false;
+    }
+  }
+
+  // Load on mount, and again if the library root changes.
+  $effect(() => {
+    void rootFolder;
+    untrack(() => void loadQueue());
+  });
+
+  function openQueue() {
+    queueOpen = true;
+    frameMenu = null;
+    void loadQueue();
+  }
+
+  function onQueueCreated(made: app.Project[]) {
+    const ids = new Set(made.map((p) => p.id));
+    projects = [...made, ...projects.filter((p) => !ids.has(p.id))];
+  }
+
   // ── Selected project's frames ─────────────────────────────────────────────
   let frames = $state<app.LibraryFrame[]>([]);
   let framesLoading = $state(false);
@@ -130,6 +172,7 @@
       sessionsError = "";
     }
     selected = p;
+    queueOpen = false;
     frameMenu = null;
     ui.lastProjectId = p.id;
     void reloadSessions();
@@ -229,7 +272,10 @@
 
   $effect(() => {
     return Events.On("library:updated", () => {
-      if (active !== false) void reloadSessions();
+      if (active !== false) {
+        void reloadSessions();
+        void loadQueue();
+      }
     });
   });
 
@@ -310,6 +356,7 @@
     projects = projects.filter((x) => x.id !== p.id);
     if (selected?.id === p.id) clearSelection();
     if (ui.lastProjectId === p.id) ui.lastProjectId = null;
+    void loadQueue();
     if (folderDeleted) {
       toast.success(`Deleted project “${p.name}” and its folder`);
     } else {
@@ -333,7 +380,7 @@
 <div class="projects-layout">
   <ProjectSidebar
     {projects}
-    selectedId={selected?.id ?? null}
+    selectedId={queueOpen ? null : (selected?.id ?? null)}
     loading={loadingProjects}
     error={projectsError}
     {projectsFolder}
@@ -342,10 +389,27 @@
     onretry={() => void loadProjects()}
     {sirilAvailable}
     onremove={(p) => (removeTarget = p)}
+    queueCount={queue?.entries.length ?? null}
+    queueActive={queueOpen}
+    onqueue={openQueue}
   />
 
   <main class="project-detail">
-    {#if !selected}
+    {#if queueOpen}
+      <div class="detail-body">
+        <StackQueue
+          {queue}
+          loading={queueLoading}
+          error={queueError}
+          {rootFolder}
+          {projectsFolder}
+          onretry={() => void loadQueue()}
+          onchanged={() => void loadQueue()}
+          oncreated={onQueueCreated}
+          onopenproject={(id) => selectProjectById(id)}
+        />
+      </div>
+    {:else if !selected}
       <div class="empty-detail">
         <div class="empty-icon" aria-hidden="true">◫</div>
         {#if !projectsFolder}
