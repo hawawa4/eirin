@@ -3,6 +3,7 @@ package app
 import (
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sync"
 
 	"github.com/hawawa4/eirin/internal/catalog"
@@ -54,7 +55,9 @@ func (a *App) GetCatalog() []CatalogObject {
 // GetAtlasIndex returns the frames under rootPath that the user marked public
 // and that have WCS coordinates stored in the DB. No FITS files are read — this
 // is a fast DB-only query that returns immediately even for large libraries.
-// Light frames and unmarked images are never included in the Atlas.
+// Light frames and unmarked images are never included in the Atlas, and each
+// picture is there once: a PNG/JPEG/TIFF export is dropped when its FITS twin
+// is shown (indexer.ExportedTwins).
 func (a *App) GetAtlasIndex(rootPath string) []AtlasIndexEntry {
 	frames, err := a.store().GetAtlasIndexFrames(rootPath)
 	if err != nil {
@@ -86,7 +89,16 @@ func (a *App) GetAtlasIndex(rootPath string) []AtlasIndexEntry {
 			Telescope:  f.Telescope,
 		})
 	}
-	return out
+	twins := indexer.ExportedTwins(atlasPaths(out))
+	return slices.DeleteFunc(out, func(e AtlasIndexEntry) bool { return twins[e.NasPath] })
+}
+
+func atlasPaths(entries []AtlasIndexEntry) []string {
+	paths := make([]string, len(entries))
+	for i, e := range entries {
+		paths[i] = e.NasPath
+	}
+	return paths
 }
 
 // GetAtlasFrameSizes reads the pixel dimensions of several files at once

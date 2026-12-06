@@ -20,9 +20,9 @@
   import { PreviewCache, type PreviewTarget } from "../lib/atlas/previews";
   import { levelFor } from "../lib/images";
   import {
+    atlasEntryFor,
     buildObjectGroups,
     isFinalImage,
-    isFitsImage,
     objectKey,
     topFrame,
     type ObjectGroup,
@@ -50,7 +50,7 @@
     theme?: Theme;
     /** Desktop app: fullscreen is the native window rather than the browser's. */
     desktopMode?: boolean;
-    /** The public gallery: no file names or format switch, and nothing points at the library. */
+    /** The public gallery: no file names, and nothing points at the library. */
     gallery?: boolean;
     /** A library scan is running (the empty state says so instead of offering one). */
     scanning?: boolean;
@@ -94,19 +94,11 @@
   let loading = $state(true);
   let loadError = $state("");
 
-  // Only final (processed) images are shown, as either FITS or PNG/JPEG/TIFF.
-  // Format: null = automatic (FITS, unless there are only raster images).
-  type ImageFormat = "fits" | "png";
-  let formatChoice = $state<ImageFormat | null>(null);
-  let finals = $derived(index.filter(isFinalImage));
+  // Only final (processed) images are shown, each picture once: the backend
+  // drops a PNG/JPEG/TIFF export when its FITS twin is there.
+  let visibleIndex = $derived(index.filter(isFinalImage));
   /** Nothing to draw: the controls are hidden and the status card explains why. */
-  let hasFinals = $derived(!loading && !loadError && finals.length > 0);
-  let fitsCount = $derived(finals.filter(isFitsImage).length);
-  let pngCount = $derived(finals.length - fitsCount);
-  let format = $derived<ImageFormat>(
-    formatChoice ?? (fitsCount === 0 && pngCount > 0 ? "png" : "fits"),
-  );
-  let visibleIndex = $derived(finals.filter((e) => isFitsImage(e) === (format === "fits")));
+  let hasFinals = $derived(!loading && !loadError && visibleIndex.length > 0);
   let objectGroups = $derived(buildObjectGroups(visibleIndex));
 
   let showLabels = $state(true);
@@ -293,7 +285,7 @@
   }
 
   function fitAll() {
-    fitTargets(targetsOf(visibleIndex.length > 0 ? visibleIndex : finals), {
+    fitTargets(targetsOf(visibleIndex), {
       panel: panelShown,
     });
   }
@@ -474,14 +466,13 @@
 
   /** Centres on one frame and overlays it (the viewer library's "Show on Sky Atlas"). */
   export function focusFrame(nasPath: string) {
-    const e = index.find((x) => x.nasPath === nasPath);
+    const e = atlasEntryFor(index, nasPath);
     if (!e) {
       pendingFocusPath = loading ? nasPath : null;
       return;
     }
     pendingFocusPath = null;
     if (!isFinalImage(e)) return; // raw stacks aren't shown
-    formatChoice = isFitsImage(e) ? "fits" : "png";
     pendingFit = false;
     selectOnly(e);
     fitTargets(targetsOf([e]), { cluster: false, panel: true });
@@ -717,7 +708,6 @@
       sizeQueue.reset();
       previews.clear();
       overlayPaths = [];
-      formatChoice = null;
       focus = null;
       fixes = {};
       loading = true;
@@ -750,12 +740,15 @@
       .catch((err) => toast.error(`Couldn't load the star catalog: ${String(err)}`));
 
     const unsubUpdated = Events.On("library:updated", () => loadIndex(false));
+    // The Atlas shows only public images: marking one in the Library must show here.
+    const unsubPublic = Events.On("library:public-changed", () => loadIndex(false));
 
     return () => {
       ro.disconnect();
       cam.stopAnim();
       if (lazyTimer) clearTimeout(lazyTimer);
       unsubUpdated();
+      unsubPublic();
     };
   });
 
@@ -799,17 +792,10 @@
     {rootPath}
     {loading}
     error={loadError}
-    indexed={finals.length}
-    visible={visibleIndex.length}
-    {format}
-    otherCount={format === "fits" ? pngCount : fitsCount}
+    indexed={visibleIndex.length}
     onretry={() => {
       loading = true;
       loadIndex(true);
-    }}
-    onswitchformat={() => {
-      formatChoice = format === "fits" ? "png" : "fits";
-      requestFit();
     }}
     {onscan}
     {gallery}
@@ -843,30 +829,9 @@
     />
   {/if}
 
-  <!-- Top-right control cluster: frame filter, show everything, tour, labels, help -->
+  <!-- Top-right control cluster: show everything, tour, labels, help -->
   {#if !touring && hasFinals}
     <div class="atlas-controls">
-      {#if !gallery}
-        <div class="seg" role="group" aria-label="Final images, by format">
-          <span class="seg-label">Final images</span>
-          <button
-            class="seg-btn"
-            class:active={format === "fits"}
-            aria-pressed={format === "fits"}
-            title="Processed FITS images"
-            onclick={() => (formatChoice = "fits")}
-            >FITS <span class="seg-count">{fitsCount}</span></button
-          >
-          <button
-            class="seg-btn"
-            class:active={format === "png"}
-            aria-pressed={format === "png"}
-            title="Exported PNG, JPEG and TIFF images"
-            onclick={() => (formatChoice = "png")}
-            >PNG <span class="seg-count">{pngCount}</span></button
-          >
-        </div>
-      {/if}
       <button
         class="ctl-btn"
         class:active={everythingShown}
@@ -1048,15 +1013,6 @@
     gap: 8px;
     z-index: 40;
   }
-  .seg {
-    display: flex;
-    background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    overflow: hidden;
-    backdrop-filter: blur(2px);
-  }
-  .seg-btn,
   .ctl-btn {
     display: flex;
     align-items: center;
@@ -1069,29 +1025,12 @@
     border: none;
     cursor: pointer;
   }
-  .seg-label {
-    display: flex;
-    align-items: center;
-    padding: 5px 12px;
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-  .seg-label + .seg-btn,
-  .seg-btn + .seg-btn {
-    border-left: 1px solid var(--border);
-  }
-  .seg-count {
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-  }
   .ctl-btn {
     background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
     border: 1px solid var(--border);
     border-radius: 5px;
     backdrop-filter: blur(2px);
   }
-  .seg-btn:hover:not(.active),
   .ctl-btn:hover:not(.active) {
     color: var(--text-primary);
     background: var(--bg-row-hover);
@@ -1100,7 +1039,6 @@
     opacity: 0.45;
     cursor: default;
   }
-  .seg-btn.active,
   .ctl-btn.active {
     background: var(--accent);
     color: var(--accent-contrast);

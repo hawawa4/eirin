@@ -26,6 +26,8 @@ export interface GalleryImage {
   /** Arcsec per pixel. */
   pixelScale: number;
   rotation: number;
+  /** Id of the picture's entry on the sky atlas: its own, or its FITS twin's for an export. */
+  skyPath?: string;
 }
 
 export interface GalleryInfo {
@@ -43,6 +45,6 @@ export interface GalleryInfo {
   loaded: boolean;
   /** The pictures of the grid and the slideshow, in both formats. */
   images: GalleryImage[];
-  /** The plate-solved pictures of the sky atlas, in both formats. */
+  /** The plate-solved pictures of the sky atlas, each once (the FITS when there are both). */
   sky: GalleryImage[];
 }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Full-canvas status overlays: loading, load error, nothing indexed, everything filtered out.
+  // Full-canvas status overlays: loading, load error, nothing to show.
   import { GetLibraryFrames } from "$app";
   import { isProjectFrameType } from "../../lib/projects/frames";
 
@@ -8,12 +8,7 @@
     loading: boolean;
     error: string;
     indexed: number;
-    visible: number;
-    /** The format being shown, and how many final images the other one has. */
-    format: "fits" | "png";
-    otherCount: number;
     onretry: () => void;
-    onswitchformat: () => void;
     onscan?: () => void;
     /** The public gallery: says nothing about libraries, scans or desktop apps. */
     gallery?: boolean;
@@ -27,11 +22,7 @@
     loading,
     error,
     indexed,
-    visible,
-    format,
-    otherCount,
     onretry,
-    onswitchformat,
     onscan,
     gallery = false,
     scanning = false,
@@ -183,20 +174,6 @@
           </div>
         {/if}
       {/if}
-    </div>
-  </div>
-{:else if visible === 0}
-  {@const shownName = format === "fits" ? "FITS" : "PNG"}
-  {@const otherName = format === "fits" ? "PNG" : "FITS"}
-  <div class="atlas-status">
-    <div class="status-card">
-      <p class="title">No final {shownName} images</p>
-      <p class="detail">
-        {otherCount} final {otherName} image{otherCount === 1 ? "" : "s"} can be shown instead.
-      </p>
-      <div class="actions">
-        <button class="btn primary" onclick={onswitchformat}>Show {otherName}</button>
-      </div>
     </div>
   </div>
 {/if}

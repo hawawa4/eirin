@@ -11,9 +11,10 @@ import { toAtlasEntry, toLibraryFrame } from "./adapt";
 import type { GalleryFormat } from "./types";
 
 /**
- * The format the visitor is looking at. The server sends both; the Sky Atlas
- * and the Slideshow only know how to show one set, so they are given that one.
- * GalleryApp sets this before (re)mounting them whenever the choice changes.
+ * The format the visitor is looking at. The server sends both; the Slideshow
+ * only knows how to show one set, so it is given that one. GalleryApp sets
+ * this before (re)mounting it whenever the choice changes. (The Sky Atlas
+ * doesn't depend on it: the server already sends each picture once.)
  */
 let activeFormat: GalleryFormat = "fits";
 
@@ -22,7 +23,7 @@ export function setActiveFormat(f: GalleryFormat) {
 }
 
 export async function GetAtlasIndex(): Promise<app.AtlasIndexEntry[]> {
-  return (await getGallery()).sky.filter((i) => i.format === activeFormat).map(toAtlasEntry);
+  return (await getGallery()).sky.map(toAtlasEntry);
 }
 
 export function GetAtlasFrameSizes(paths: string[]) {

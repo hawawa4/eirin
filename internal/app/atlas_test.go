@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/hawawa4/eirin/internal/store"
@@ -42,5 +43,27 @@ func TestGetAtlasIndexOnlyShowsPublicImages(t *testing.T) {
 	must(t, a.SetFilesPublic([]string{shown}, false))
 	if got := a.GetAtlasIndex("/nas"); len(got) != 0 {
 		t.Errorf("atlas = %+v after unmarking, want empty", got)
+	}
+}
+
+func TestGetAtlasIndexShowsEachPictureOnce(t *testing.T) {
+	skipInServer(t)
+	a := newTestApp(t)
+	solvedFrame := func(typ string) store.Frame {
+		return store.Frame{FrameType: typ, RA: ptr(83.8), Dec: ptr(-5.4), PixelScale: ptr(2.4), Rotation: ptr(0)}
+	}
+	fits, export, only := "/nas/M 47/PROCESSED_M_47.fit", "/nas/M 47/PROCESSED_M_47.png", "/nas/M 60/M_60.png"
+	must(t, a.store().UpsertFrame(fits, solvedFrame(store.FrameTypeProcessed)))
+	must(t, a.store().UpsertFrame(export, solvedFrame(store.FrameTypeImage)))
+	must(t, a.store().UpsertFrame(only, solvedFrame(store.FrameTypeImage)))
+	must(t, a.SetFilesPublic([]string{fits, export, only}, true))
+
+	var got []string
+	for _, e := range a.GetAtlasIndex("/nas") {
+		got = append(got, e.NasPath)
+	}
+	slices.Sort(got)
+	if want := []string{fits, only}; !slices.Equal(got, want) {
+		t.Errorf("atlas = %v, want %v: the FITS, not its export; a PNG with no FITS stays", got, want)
 	}
 }

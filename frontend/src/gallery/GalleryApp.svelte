@@ -75,10 +75,12 @@
     route = parseHash(location.hash);
   }
 
+  /** `path` may be an export: the atlas shows the FITS it came from instead. */
   async function showOnSky(path: string) {
+    const target = byPath.get(path)?.skyPath ?? path;
     location.hash = hashFor("atlas");
     await tick();
-    skyAtlas?.focusFrame(path);
+    skyAtlas?.focusFrame(target);
   }
 
   // Fullscreen belongs to the view that asked for it (slideshow / atlas tour).
@@ -107,16 +109,13 @@
     }
     return want;
   });
-  // Before the Atlas and the Slideshow (re)load: they ask the shim for pictures.
+  // Before the Slideshow (re)loads: it asks the shim for pictures.
   $effect.pre(() => setActiveFormat(format));
 
-  let visible = $derived({
-    images: info?.images.filter((i) => i.format === format) ?? [],
-    sky: info?.sky.filter((i) => i.format === format) ?? [],
-  });
-  let hasSky = $derived(visible.sky.length > 0);
+  let visibleImages = $derived(info?.images.filter((i) => i.format === format) ?? []);
+  let hasSky = $derived((info?.sky.length ?? 0) > 0);
   let openIndex = $derived(
-    route.image ? visible.images.findIndex((i) => i.path === route.image) : -1,
+    route.image ? visibleImages.findIndex((i) => i.path === route.image) : -1,
   );
 
   // A link to a picture in the other format opens it by switching to that format.
@@ -168,20 +167,18 @@
       </div>
     {:else}
       <div class="view" class:hidden={view !== "grid"}>
-        <GalleryGrid {info} images={visible.images} onopen={openImage} />
+        <GalleryGrid {info} images={visibleImages} onopen={openImage} />
       </div>
 
       {#if visited.atlas}
         <div class="view" class:hidden={view !== "atlas"}>
-          {#key format}
-            <SkyAtlas
-              bind:this={skyAtlas}
-              rootPath="gallery"
-              active={view === "atlas"}
-              theme={info.theme}
-              gallery
-            />
-          {/key}
+          <SkyAtlas
+            bind:this={skyAtlas}
+            rootPath="gallery"
+            active={view === "atlas"}
+            theme={info.theme}
+            gallery
+          />
         </div>
       {/if}
 
@@ -204,7 +201,7 @@
 
 {#if info && openIndex >= 0}
   <Lightbox
-    images={visible.images}
+    images={visibleImages}
     index={openIndex}
     {hasSky}
     onclose={closeImage}

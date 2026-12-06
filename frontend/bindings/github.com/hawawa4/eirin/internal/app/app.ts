@@ -247,7 +247,9 @@ export function GetAtlasFrameSizes(nasPaths: string[]): $CancellablePromise<{ [_
  * GetAtlasIndex returns the frames under rootPath that the user marked public
  * and that have WCS coordinates stored in the DB. No FITS files are read — this
  * is a fast DB-only query that returns immediately even for large libraries.
- * Light frames and unmarked images are never included in the Atlas.
+ * Light frames and unmarked images are never included in the Atlas, and each
+ * picture is there once: a PNG/JPEG/TIFF export is dropped when its FITS twin
+ * is shown (indexer.ExportedTwins).
  */
 export function GetAtlasIndex(rootPath: string): $CancellablePromise<$models.AtlasIndexEntry[]> {
     return $Call.ByID(2651540675, rootPath).then(($result: any) => {
@@ -636,7 +638,9 @@ export function SelectSourceFolder(): $CancellablePromise<string> {
 /**
  * SetFilesPublic marks (or unmarks) final images as shown in the public
  * gallery. Only marked images ever reach the headless server: the snapshot
- * the server loads is pruned to them.
+ * the server loads is pruned to them. The desktop Sky Atlas shows only public
+ * images too, so it is told to reload (`library:public-changed`): it stays
+ * mounted for the whole session and would otherwise keep the old set.
  */
 export function SetFilesPublic(paths: string[], $public: boolean): $CancellablePromise<void> {
     return $Call.ByID(4279761616, paths, $public);

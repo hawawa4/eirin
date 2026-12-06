@@ -98,6 +98,45 @@ func TestBuildGallerySkyHasSolvedPicturesOfBothFormats(t *testing.T) {
 	}
 }
 
+func TestBuildGallerySkyShowsEachPictureOnce(t *testing.T) {
+	ra, scale := 10.0, 1.2
+	fits := frame("/lib/M 47/final.fit", store.FrameTypeProcessed, "M 47")
+	export := frame("/lib/M 47/final.png", store.FrameTypeImage, "M 47")
+	for _, f := range []*store.Frame{&fits, &export} {
+		f.RA, f.PixelScale = &ra, &scale
+	}
+	st := buildGallery(gallery.Default(), []store.Frame{fits, export})
+	if len(st.info.Images) != 2 {
+		t.Errorf("images = %+v, want both formats for the grid", st.info.Images)
+	}
+	if len(st.info.Sky) != 1 || st.info.Sky[0].Format != gallery.FormatFITS {
+		t.Fatalf("sky = %+v, want only the FITS", st.info.Sky)
+	}
+	for _, img := range st.info.Images {
+		if img.SkyPath != st.info.Sky[0].Path {
+			t.Errorf("%s picture's sky entry = %q, want the FITS %q", img.Format, img.SkyPath, st.info.Sky[0].Path)
+		}
+	}
+}
+
+func TestBuildGalleryUnsolvedExportPointsAtItsFITS(t *testing.T) {
+	ra, scale := 10.0, 1.2
+	fits := frame("/lib/M 47/final.fit", store.FrameTypeProcessed, "M 47")
+	fits.RA, fits.PixelScale = &ra, &scale
+	export := frame("/lib/M 47/final.png", store.FrameTypeImage, "M 47") // no WCS of its own
+	alone := frame("/lib/Moon/moon.jpg", store.FrameTypeImage, "Moon")
+	st := buildGallery(gallery.Default(), []store.Frame{fits, export, alone})
+	for _, img := range st.info.Images {
+		want := st.info.Sky[0].Path
+		if img.Title == "Moon" {
+			want = ""
+		}
+		if img.SkyPath != want {
+			t.Errorf("%s (%s): sky entry %q, want %q", img.Title, img.Format, img.SkyPath, want)
+		}
+	}
+}
+
 func TestBuildGalleryDefaultFormat(t *testing.T) {
 	fits := frame("/lib/a.fit", store.FrameTypeProcessed, "M 31")
 	png := frame("/lib/a.png", store.FrameTypeImage, "M 31")

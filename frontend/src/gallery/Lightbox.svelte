@@ -9,7 +9,7 @@
     images: GalleryImage[];
     /** Position of the open picture in `images`. */
     index: number;
-    /** The atlas has pictures, so "Show on the sky" can be offered for solved ones. */
+    /** The atlas has pictures, so "Show on the sky" can be offered for those on it. */
     hasSky: boolean;
     onclose: () => void;
     onselect: (path: string) => void;
@@ -179,8 +179,9 @@
         {/each}
       </dl>
     {/if}
-    {#if hasSky && img.solved}
-      <button class="sky" onclick={() => onshowonsky(img.path)}>Show on the sky →</button>
+    {#if hasSky && img.skyPath}
+      {@const skyPath = img.skyPath}
+      <button class="sky" onclick={() => onshowonsky(skyPath)}>Show on the sky →</button>
     {/if}
     <p class="count">{index + 1} / {images.length}</p>
   </div>

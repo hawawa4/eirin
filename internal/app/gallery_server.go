@@ -42,6 +42,10 @@ type GalleryImage struct {
 	Dec        float64 `json:"dec"`
 	PixelScale float64 `json:"pixelScale"` // arcsec/pixel
 	Rotation   float64 `json:"rotation"`   // degrees, north through east
+	// SkyPath is the id of the picture's entry on the Sky Atlas: its own, or
+	// its FITS twin's for an export (the Atlas shows each picture once).
+	// Empty when the picture isn't on the sky.
+	SkyPath string `json:"skyPath,omitempty"`
 
 	// real is the library path; it never leaves the server.
 	real string
@@ -59,9 +63,9 @@ type GalleryInfo struct {
 	// (the library often holds a picture twice: processed FITS and an export).
 	// The page shows one format at a time and lets the visitor switch.
 	Images []GalleryImage `json:"images"`
-	// Sky are the Images that are plate-solved, of both formats, for the Sky
-	// Atlas. PNG/JPEG exports carry no WCS of their own, so most of them are
-	// missing here and the Atlas is mostly FITS.
+	// Sky are the Images that are plate-solved, each picture once, for the Sky
+	// Atlas, whichever format the visitor shows: an export is left out when
+	// its FITS twin is here, so in practice the Atlas is the FITS.
 	Sky []GalleryImage `json:"sky"`
 }
 
@@ -122,7 +126,7 @@ func buildGallery(cfg gallery.Config, frames []store.Frame) *galleryState {
 		}
 	}
 	images := toGalleryImages(append(slices.Clone(fits), raster...))
-	sky := solved(images)
+	sky := placeOnSky(images)
 
 	// Every file a visitor can reach is in the index (and nothing else is).
 	var reals []string
@@ -187,14 +191,39 @@ func toGalleryImages(frames []store.Frame) []GalleryImage {
 	return out
 }
 
-func solved(images []GalleryImage) []GalleryImage {
-	out := make([]GalleryImage, 0, len(images))
+// placeOnSky picks the pictures for the Sky Atlas: the plate-solved ones,
+// each picture once (a PNG/JPEG/TIFF export is dropped when its FITS twin is
+// there), whatever format the visitor chose for the grid. It sets every
+// image's SkyPath to the entry that stands for it there.
+func placeOnSky(images []GalleryImage) []GalleryImage {
+	var paths []string
+	solvedID := map[string]string{} // real path → id, of the solved pictures
 	for _, img := range images {
 		if img.Solved {
-			out = append(out, img)
+			paths = append(paths, img.real)
+			solvedID[img.real] = img.Path
 		}
 	}
-	return out
+	twins := indexer.ExportedTwins(paths)
+	var sky []GalleryImage
+	for i := range images {
+		img := &images[i]
+		if img.Solved && !twins[img.real] {
+			img.SkyPath = img.Path
+		} else if indexer.IsRasterFile(img.real) {
+			// An export (solved or not) is shown as the FITS it came from.
+			for _, twin := range indexer.FITSTwins(img.real) {
+				if id, ok := solvedID[twin]; ok {
+					img.SkyPath = id
+					break
+				}
+			}
+		}
+		if img.SkyPath == img.Path {
+			sky = append(sky, *img)
+		}
+	}
+	return sky
 }
 
 // publicToReal maps an opaque id to the library file behind it. Real paths
