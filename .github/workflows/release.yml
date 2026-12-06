@@ -35,7 +35,7 @@ jobs:
             libglib2.0-dev-bin libgdk-pixbuf2.0-dev librsvg2-common patchelf desktop-file-utils imagemagick
 
       - name: Install nfpm
-        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.48.0
 
       - name: Install Wails3 CLI
         run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS3_VERSION }}
