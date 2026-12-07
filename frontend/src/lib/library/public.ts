@@ -1,8 +1,12 @@
 import type * as app from "$models/app";
 
-/** Only finished pictures can go in the public gallery. */
-export function canBePublic(frameType: string): boolean {
-  return frameType === "processed" || frameType === "image";
+/**
+ * Only finished pictures can go in the public gallery. A frame that is already
+ * public always qualifies, so it can be unmarked even if it stopped being a
+ * finished picture (e.g. its type was changed to stacked).
+ */
+export function canBePublic(frameType: string, isPublic = false): boolean {
+  return isPublic || frameType === "processed" || frameType === "image";
 }
 
 /** The frames among `paths` that can go in the public gallery. */
@@ -13,7 +17,7 @@ export function publishable(
   const out: app.LibraryFrame[] = [];
   for (const p of paths) {
     const f = byPath.get(p);
-    if (f && canBePublic(f.frameType) && !f.isRejected) out.push(f);
+    if (f && canBePublic(f.frameType, f.isPublic) && !f.isRejected) out.push(f);
   }
   return out;
 }

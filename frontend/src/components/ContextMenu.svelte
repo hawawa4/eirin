@@ -219,7 +219,7 @@
       </button>
     {/if}
   {/if}
-  {#if onsetpublic && canBePublic(menu.entry.frameType) && !menu.entry.isRejected}
+  {#if onsetpublic && canBePublic(menu.entry.frameType, menu.entry.isPublic) && !menu.entry.isRejected}
     <div class="ctx-sep" role="separator"></div>
     <button
       class="ctx-item"

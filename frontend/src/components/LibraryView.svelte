@@ -284,7 +284,9 @@
     ),
   );
   /** The Public chip appears once there is something that could be made public. */
-  let hasFinals = $derived(frames.some((f) => canBePublic(f.frameType) && !f.isRejected));
+  let hasFinals = $derived(
+    frames.some((f) => canBePublic(f.frameType, f.isPublic) && !f.isRejected),
+  );
   /** Everything but the type filter, so the type chips can show what each type would add. */
   let nonTypeFilters = $derived.by((): ColFilters => {
     const rest = { ...colFilters };
@@ -1488,7 +1490,8 @@
           onnext={nextPath ? () => setCursor(nextPath) : undefined}
           onreject={() => applyReject([path], true)}
           onrestore={() => applyReject([path], false)}
-          onsetpublic={canBePublic(previewFrame.frameType) && !previewFrame.isRejected
+          onsetpublic={canBePublic(previewFrame.frameType, previewFrame.isPublic) &&
+          !previewFrame.isRejected
             ? (v) => setPublic([path], v)
             : undefined}
           ondelete={() => askDelete([path])}
