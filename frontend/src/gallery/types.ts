@@ -2,15 +2,16 @@
 // gallery service exists only in the server build, so there are no generated
 // bindings for it: these types are written by hand.
 
-export type GalleryFormat = "fits" | "raster";
 export type GalleryView = "grid" | "atlas" | "slideshow";
 export type GalleryTheme = "blue" | "red" | "grey";
 
 export interface GalleryImage {
-  /** Opaque id the picture is requested by (the preview route's `path`). */
+  /** Opaque id of the picture (links and the atlas key it by). */
   path: string;
+  /** Ids of its files, the preview route's `path`: the PNG/JPEG/TIFF export and the processed FITS ("high quality"). Either may be missing. */
+  imgPath?: string;
+  hqPath?: string;
   title: string;
-  format: GalleryFormat;
   telescope: string;
   filter: string;
   /** "2006-01-02", or empty. */
@@ -26,8 +27,6 @@ export interface GalleryImage {
   /** Arcsec per pixel. */
   pixelScale: number;
   rotation: number;
-  /** Id of the picture's entry on the sky atlas: its own, or its FITS twin's for an export. */
-  skyPath?: string;
 }
 
 export interface GalleryInfo {
@@ -36,15 +35,12 @@ export interface GalleryInfo {
   about: string;
   theme: GalleryTheme;
   view: GalleryView;
-  format: string;
   homeUrl: string;
   homeLabel: string;
-  /** The format the page opens on: the configured one, or the exports when "auto". */
-  defaultFormat: GalleryFormat;
   /** False until the server has read a library snapshot. */
   loaded: boolean;
-  /** The pictures of the grid and the slideshow, in both formats. */
+  /** The pictures, each once: its export and its FITS are two files of one picture. */
   images: GalleryImage[];
-  /** The plate-solved pictures of the sky atlas, each once (the FITS when there are both). */
+  /** The plate-solved pictures, for the sky atlas. */
   sky: GalleryImage[];
 }

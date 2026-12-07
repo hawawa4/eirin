@@ -3,7 +3,6 @@ package app
 import (
 	"log/slog"
 	"path/filepath"
-	"slices"
 	"sync"
 
 	"github.com/hawawa4/eirin/internal/catalog"
@@ -24,6 +23,11 @@ type AtlasIndexEntry struct {
 	PixelScale float64 `json:"pixelScale"` // arcsec/pixel
 	Rotation   float64 `json:"rotation"`   // degrees (N through E)
 	Telescope  string  `json:"telescope"`  // FITS TELESCOP (may carry a Seestar serial suffix)
+	// ImgPath and HQPath are the picture's PNG/JPEG/TIFF export and processed
+	// FITS ("" when it has none). NasPath is the one that carries the WCS (the
+	// FITS, else the export): what its size is read from.
+	ImgPath string `json:"imgPath"`
+	HQPath  string `json:"hqPath"`
 }
 
 // AtlasFrameSize holds the pixel dimensions read from a FITS header.
@@ -52,24 +56,24 @@ func (a *App) GetCatalog() []CatalogObject {
 	return out
 }
 
-// GetAtlasIndex returns the frames under rootPath that the user marked public
-// and that have WCS coordinates stored in the DB. No FITS files are read — this
-// is a fast DB-only query that returns immediately even for large libraries.
-// Light frames and unmarked images are never included in the Atlas, and each
-// picture is there once: a PNG/JPEG/TIFF export is dropped when its FITS twin
-// is shown (indexer.ExportedTwins).
+// GetAtlasIndex returns the public pictures under rootPath that have WCS
+// coordinates stored in the DB, one entry per picture (its FITS and its export
+// are one entry: see GetPictures). No FITS files are read — this is a fast
+// DB-only query that returns immediately even for large libraries. Light
+// frames and unmarked images are never included in the Atlas.
 func (a *App) GetAtlasIndex(rootPath string) []AtlasIndexEntry {
-	frames, err := a.store().GetAtlasIndexFrames(rootPath)
+	pics, err := a.finalPictures(rootPath)
 	if err != nil {
 		slog.Error("atlas: get index", "err", err)
 		return nil
 	}
 
 	var out []AtlasIndexEntry
-	for _, f := range frames {
-		if !f.Public {
+	for _, p := range pics {
+		if !p.Public() {
 			continue // the Atlas only shows images marked public
 		}
+		f := p.Primary()
 		ra := derefFloat(f.RA)
 		dec := derefFloat(f.Dec)
 		scale := derefFloat(f.PixelScale)
@@ -77,6 +81,7 @@ func (a *App) GetAtlasIndex(rootPath string) []AtlasIndexEntry {
 		if ra == 0 || scale == 0 {
 			continue // no WCS in DB yet; user needs to re-index
 		}
+		lf := pictureFrame(p)
 		out = append(out, AtlasIndexEntry{
 			NasPath:    f.NasPath,
 			Name:       filepath.Base(f.NasPath),
@@ -87,18 +92,11 @@ func (a *App) GetAtlasIndex(rootPath string) []AtlasIndexEntry {
 			PixelScale: scale,
 			Rotation:   rot,
 			Telescope:  f.Telescope,
+			ImgPath:    lf.ImgPath,
+			HQPath:     lf.HQPath,
 		})
 	}
-	twins := indexer.ExportedTwins(atlasPaths(out))
-	return slices.DeleteFunc(out, func(e AtlasIndexEntry) bool { return twins[e.NasPath] })
-}
-
-func atlasPaths(entries []AtlasIndexEntry) []string {
-	paths := make([]string, len(entries))
-	for i, e := range entries {
-		paths[i] = e.NasPath
-	}
-	return paths
+	return out
 }
 
 // GetAtlasFrameSizes reads the pixel dimensions of several files at once

@@ -6,11 +6,12 @@
   import SlideshowView from "../components/SlideshowView.svelte";
   import { exitImmersive, immersive } from "../lib/shell/immersive.svelte";
   import { usePrefsLocally } from "../lib/prefs";
+  import { hasBoth } from "../lib/pictures";
+  import { ui } from "../lib/uiState.svelte";
   import { getGallery } from "./api";
-  import { setActiveFormat } from "./appShim";
   import { describeImage } from "./describe";
   import { hashFor, parseHash, type Route } from "./route";
-  import type { GalleryFormat, GalleryInfo, GalleryView } from "./types";
+  import type { GalleryInfo, GalleryView } from "./types";
   import GalleryHeader from "./GalleryHeader.svelte";
   import GalleryGrid from "./GalleryGrid.svelte";
   import Lightbox from "./Lightbox.svelte";
@@ -75,12 +76,10 @@
     route = parseHash(location.hash);
   }
 
-  /** `path` may be an export: the atlas shows the FITS it came from instead. */
   async function showOnSky(path: string) {
-    const target = byPath.get(path)?.skyPath ?? path;
     location.hash = hashFor("atlas");
     await tick();
-    skyAtlas?.focusFrame(target);
+    skyAtlas?.focusFrame(path);
   }
 
   // Fullscreen belongs to the view that asked for it (slideshow / atlas tour).
@@ -94,37 +93,13 @@
     new Map((info?.images ?? []).concat(info?.sky ?? []).map((i) => [i.path, i])),
   );
 
-  // The server sends both renderings of every picture; the page shows one at a
-  // time. The visitor's choice wins, else the server's default — unless that
-  // format has nothing to show.
-  let chosen = $state<GalleryFormat | null>(null);
-  let counts = $derived({
-    fits: info?.images.filter((i) => i.format === "fits").length ?? 0,
-    raster: info?.images.filter((i) => i.format === "raster").length ?? 0,
-  });
-  let format = $derived.by<GalleryFormat>(() => {
-    const want = chosen ?? info?.defaultFormat ?? "fits";
-    if (counts[want] === 0 && counts[want === "fits" ? "raster" : "fits"] > 0) {
-      return want === "fits" ? "raster" : "fits";
-    }
-    return want;
-  });
-  // Before the Slideshow (re)loads: it asks the shim for pictures.
-  $effect.pre(() => setActiveFormat(format));
-
-  let visibleImages = $derived(info?.images.filter((i) => i.format === format) ?? []);
+  let visibleImages = $derived(info?.images ?? []);
   let hasSky = $derived((info?.sky.length ?? 0) > 0);
+  /** Some picture has both files, so the high quality switch changes something. */
+  let hasChoice = $derived(visibleImages.some(hasBoth));
   let openIndex = $derived(
     route.image ? visibleImages.findIndex((i) => i.path === route.image) : -1,
   );
-
-  // A link to a picture in the other format opens it by switching to that format.
-  $effect(() => {
-    const img = route.image ? byPath.get(route.image) : undefined;
-    if (img && img.format !== format && info?.images.some((i) => i.path === img.path)) {
-      chosen = img.format;
-    }
-  });
 
   function describe(frame: app.LibraryFrame) {
     const img = byPath.get(frame.nasPath);
@@ -141,9 +116,9 @@
       {view}
       {hasSky}
       onnavigate={go}
-      {format}
-      {counts}
-      onformat={(f) => (chosen = f)}
+      {hasChoice}
+      highQuality={ui.highQuality}
+      onhighquality={(v) => (ui.highQuality = v)}
     />
   {/if}
 
@@ -184,15 +159,13 @@
 
       {#if visited.slideshow}
         <div class="view" class:hidden={view !== "slideshow"}>
-          {#key format}
-            <SlideshowView
-              rootPath="gallery"
-              active={view === "slideshow"}
-              gallery
-              {describe}
-              onshowonatlas={hasSky ? showOnSky : undefined}
-            />
-          {/key}
+          <SlideshowView
+            rootPath="gallery"
+            active={view === "slideshow"}
+            gallery
+            {describe}
+            onshowonatlas={hasSky ? showOnSky : undefined}
+          />
         </div>
       {/if}
     {/if}

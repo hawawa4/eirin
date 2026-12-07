@@ -351,6 +351,7 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 			Errors:  errs,
 		})
 		if phase == "done" && (newlyIndexed > 0 || pruned > 0) {
+			a.syncPublicPairs() // a new export of a public FITS is public too
 			a.emitEvent("library:updated", nil)
 		}
 	}()

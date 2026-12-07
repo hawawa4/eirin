@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
   import { levelFor, previewUrl } from "../lib/images";
+  import { pictureFile, hasBoth } from "../lib/pictures";
+  import { ui } from "../lib/uiState.svelte";
   import { describeImage } from "./describe";
   import type { GalleryImage } from "./types";
 
@@ -19,6 +21,8 @@
   let { images, index, hasSky, onclose, onselect, onshowonsky }: Props = $props();
 
   let img = $derived(images[index]);
+  /** The file of the picture on show, and a warning when it isn't the one asked for. */
+  let file = $derived(pictureFile(img, ui.highQuality));
   let info = $derived(describeImage(img));
   let prev = $derived(index > 0 ? images[index - 1] : null);
   let next = $derived(index < images.length - 1 ? images[index + 1] : null);
@@ -34,7 +38,7 @@
   // A new picture starts blurry (its card's thumbnail, already cached) until
   // the sharp one has been decoded.
   $effect(() => {
-    void img.path;
+    void file.path;
     loaded = false;
     failed = false;
   });
@@ -42,7 +46,7 @@
   // The neighbours are fetched ahead, so stepping through is instant.
   $effect(() => {
     for (const n of [prev, next]) {
-      if (n) new Image().src = previewUrl(n.path, level, 0);
+      if (n) new Image().src = previewUrl(pictureFile(n, ui.highQuality).path, level, 0);
     }
   });
 
@@ -70,6 +74,10 @@
     switch (e.key) {
       case "Escape":
         onclose();
+        break;
+      case "q":
+      case "Q":
+        ui.highQuality = !ui.highQuality;
         break;
       case "ArrowLeft":
         step(prev);
@@ -134,16 +142,16 @@
   >
     <img
       class="thumb"
-      src={previewUrl(img.path, THUMB_LEVEL, 0)}
+      src={previewUrl(img.imgPath || img.hqPath || img.path, THUMB_LEVEL, 0)}
       alt=""
       aria-hidden="true"
       draggable="false"
     />
-    {#key img.path + level}
+    {#key file.path + level}
       <img
         class="full"
         class:loaded
-        src={previewUrl(img.path, level, 0)}
+        src={previewUrl(file.path, level, 0)}
         alt={img.title}
         draggable="false"
         onload={() => (loaded = true)}
@@ -179,9 +187,18 @@
         {/each}
       </dl>
     {/if}
-    {#if hasSky && img.skyPath}
-      {@const skyPath = img.skyPath}
-      <button class="sky" onclick={() => onshowonsky(skyPath)}>Show on the sky →</button>
+    {#if hasBoth(img) || ui.highQuality}
+      <button
+        class="hq"
+        class:active={ui.highQuality}
+        aria-pressed={ui.highQuality}
+        title="High quality: the processed FITS, full dynamic range but heavier to load (Q)"
+        onclick={() => (ui.highQuality = !ui.highQuality)}>HQ</button
+      >
+    {/if}
+    {#if file.warning}<p class="warning" role="status">{file.warning}</p>{/if}
+    {#if hasSky && img.solved}
+      <button class="sky" onclick={() => onshowonsky(img.path)}>Show on the sky →</button>
     {/if}
     <p class="count">{index + 1} / {images.length}</p>
   </div>
@@ -281,6 +298,7 @@
   }
   .nav:focus-visible,
   .close:focus-visible,
+  .hq:focus-visible,
   .sky:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -320,6 +338,31 @@
   dd {
     margin: 0;
     font-variant-numeric: tabular-nums;
+  }
+  .hq {
+    margin: 10px 8px 0 0;
+    padding: 5px 12px;
+    border-radius: 6px;
+    border: 1px solid #55555f;
+    background: none;
+    color: #e8e8ea;
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .hq:hover {
+    border-color: #e8e8ea;
+  }
+  .hq.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+  }
+  .warning {
+    margin-top: 8px;
+    font-size: var(--fs-xs);
+    color: #e0b060;
   }
   .sky {
     margin-top: 10px;

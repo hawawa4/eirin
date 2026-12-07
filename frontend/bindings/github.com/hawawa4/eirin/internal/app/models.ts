@@ -178,6 +178,14 @@ export class AtlasIndexEntry {
      */
     "telescope": string;
 
+    /**
+     * ImgPath and HQPath are the picture's PNG/JPEG/TIFF export and processed
+     * FITS ("" when it has none). NasPath is the one that carries the WCS (the
+     * FITS, else the export): what its size is read from.
+     */
+    "imgPath": string;
+    "hqPath": string;
+
     /** Creates a new AtlasIndexEntry instance. */
     constructor($$source: Partial<AtlasIndexEntry> = {}) {
         if (!("nasPath" in $$source)) {
@@ -206,6 +214,12 @@ export class AtlasIndexEntry {
         }
         if (!("telescope" in $$source)) {
             this["telescope"] = "";
+        }
+        if (!("imgPath" in $$source)) {
+            this["imgPath"] = "";
+        }
+        if (!("hqPath" in $$source)) {
+            this["hqPath"] = "";
         }
 
         Object.assign(this, $$source);
@@ -792,6 +806,14 @@ export class LibraryFrame {
     "isPublic": boolean;
 
     /**
+     * ImgPath and HQPath are the files of the picture this final file belongs
+     * to: its PNG/JPEG/TIFF export and its processed FITS ("" when it has no
+     * such file). Only set for final images (see App.GetPictures).
+     */
+    "imgPath": string;
+    "hqPath": string;
+
+    /**
      * Plate solve results (zero when not solved)
      */
     "ra": number;
@@ -881,6 +903,12 @@ export class LibraryFrame {
         }
         if (!("isPublic" in $$source)) {
             this["isPublic"] = false;
+        }
+        if (!("imgPath" in $$source)) {
+            this["imgPath"] = "";
+        }
+        if (!("hqPath" in $$source)) {
+            this["hqPath"] = "";
         }
         if (!("ra" in $$source)) {
             this["ra"] = 0;

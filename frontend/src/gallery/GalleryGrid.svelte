@@ -5,7 +5,7 @@
 
   interface Props {
     info: GalleryInfo;
-    /** The pictures to show: the format the visitor picked. */
+    /** The pictures to show. */
     images: GalleryImage[];
     onopen: (path: string) => void;
   }
@@ -45,7 +45,7 @@
         <li>
           <button class="card" onclick={() => onopen(img.path)} aria-label="Open {img.title}">
             <img
-              src={previewUrl(img.path, THUMB_LEVEL, 0)}
+              src={previewUrl(img.imgPath || img.hqPath || img.path, THUMB_LEVEL, 0)}
               alt={img.title}
               loading="lazy"
               decoding="async"

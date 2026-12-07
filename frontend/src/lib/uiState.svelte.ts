@@ -24,8 +24,11 @@ export interface UiState {
   libraryFilterRow: boolean;
   /** Sky Atlas: the "how to use it" hint was dismissed. */
   atlasHintDismissed: boolean;
-  /** Slideshow: "fits" or "png" images; null = automatic (FITS unless there are none). */
-  slideshowFormat: "fits" | "png" | null;
+  /**
+   * Pictures are shown as their processed FITS (full dynamic range, heavy)
+   * instead of their PNG/JPEG/TIFF export: Slideshow, Sky Atlas and gallery.
+   */
+  highQuality: boolean;
 }
 
 export const ui: UiState = $state({
@@ -36,7 +39,7 @@ export const ui: UiState = $state({
   uiScale: DEFAULT_UI_SCALE,
   libraryFilterRow: false,
   atlasHintDismissed: false,
-  slideshowFormat: null,
+  highQuality: false,
 });
 
 const SAVE_DEBOUNCE_MS = 400;
@@ -60,9 +63,7 @@ function merge(raw: unknown) {
   if (UI_SCALES.includes(s.uiScale as UiScale)) ui.uiScale = s.uiScale as UiScale;
   if (typeof s.libraryFilterRow === "boolean") ui.libraryFilterRow = s.libraryFilterRow;
   if (typeof s.atlasHintDismissed === "boolean") ui.atlasHintDismissed = s.atlasHintDismissed;
-  if (s.slideshowFormat === "fits" || s.slideshowFormat === "png" || s.slideshowFormat === null) {
-    ui.slideshowFormat = s.slideshowFormat;
-  }
+  if (typeof s.highQuality === "boolean") ui.highQuality = s.highQuality;
 }
 
 /**

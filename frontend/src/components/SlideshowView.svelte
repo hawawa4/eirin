@@ -3,13 +3,13 @@
   import { fade } from "svelte/transition";
   import { Events } from "@wailsio/runtime";
   import type * as app from "$models/app";
-  import { GetLibraryFramesByType } from "$app";
+  import { GetPictures } from "$app";
   import { isModalOpen, isTypingTarget } from "../lib/keys";
-  import { isFits, isRasterFile } from "../lib/utils";
   import { ui } from "../lib/uiState.svelte";
   import { Reel } from "../lib/reel.svelte";
   import { immersive, exitImmersive, toggleImmersive } from "../lib/shell/immersive.svelte";
   import { levelFor, levelRank, loadImage, previewUrl } from "../lib/images";
+  import { hasBoth, pictureFile, type ShownFile } from "../lib/pictures";
   import { describeFrame, type FrameInfo } from "../lib/slideshow/frameInfo";
   import ReelControls from "./ReelControls.svelte";
   import FrameInfoCard from "./slideshow/FrameInfoCard.svelte";
@@ -26,7 +26,7 @@
     onscan?: () => void;
     onopeninlibrary?: (nasPath: string) => void;
     onshowonatlas?: (nasPath: string) => void;
-    /** The public gallery: its own captions, no FITS / PNG switch, no library wording. */
+    /** The public gallery: its own captions, no library wording. */
     gallery?: boolean;
     /** Caption of a picture (the default reads it from the file name). */
     describe?: (frame: app.LibraryFrame) => FrameInfo;
@@ -50,7 +50,6 @@
     e.preventDefault();
     const f = reel.current;
     if (!f) return;
-    const other = format === "fits" ? "PNG" : "FITS";
     const items: ActionMenuItem[] = [
       { heading: f.object || f.fileName },
       {
@@ -61,16 +60,12 @@
       },
       { label: "Next", hint: "→", run: () => reel.next() },
       { label: "Previous", hint: "←", run: () => reel.prev() },
-      ...(gallery
-        ? []
-        : [
-            {
-              label: `Show ${other} images`,
-              hint: "P",
-              disabledReason: otherCount === 0 ? `No ${other} images` : undefined,
-              run: () => setFormat(format === "fits" ? "png" : "fits"),
-            },
-          ]),
+      {
+        label: ui.highQuality ? "Show image exports" : "Show high quality (FITS)",
+        hint: "Q",
+        disabledReason: hasBoth(f) ? undefined : "This picture has only one file",
+        run: toggleHq,
+      },
       {
         label: immersive.on ? "Leave fullscreen" : "Fullscreen",
         hint: "F",
@@ -94,19 +89,11 @@
   const STRETCH_LEVEL = 0;
   const FADE_MS = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 1400;
 
-  /** Final images by format; the slideshow shows one set, never both. */
-  let fitsFrames = $state.raw<app.LibraryFrame[]>([]);
-  let pngFrames = $state.raw<app.LibraryFrame[]>([]);
-  let format = $derived<"fits" | "png">(
-    ui.slideshowFormat ?? (fitsFrames.length > 0 || pngFrames.length === 0 ? "fits" : "png"),
-  );
-  let frames = $derived(format === "fits" ? fitsFrames : pngFrames);
-  let otherCount = $derived(format === "fits" ? pngFrames.length : fitsFrames.length);
+  /** The finished pictures: each is one entry, with up to two files (see lib/pictures). */
+  let frames = $state.raw<app.LibraryFrame[]>([]);
 
-  function setFormat(f: "fits" | "png") {
-    if (f === format) return;
-    ui.slideshowFormat = f;
-    reel.index = 0;
+  function toggleHq() {
+    ui.highQuality = !ui.highQuality;
   }
   let loading = $state(true);
   let loadError = $state("");
@@ -115,6 +102,8 @@
   /** The picture on screen; it only changes once the next one has been fetched. */
   let shown = $state.raw<{
     frame: app.LibraryFrame;
+    /** The file on screen and why it isn't the one asked for (see pictureFile). */
+    file: ShownFile;
     src: string;
     /** Preview level of src (see lib/images). */
     level: number;
@@ -180,18 +169,10 @@
       return;
     }
     try {
-      const [processed, images] = await Promise.all([
-        GetLibraryFramesByType(rootPath, "processed"),
-        GetLibraryFramesByType(rootPath, "image"),
-      ]);
+      const all = (await GetPictures(rootPath)) ?? [];
       if (seq !== loadSeq) return;
       const keep = reel.current?.nasPath;
-      const all = [...(processed ?? []), ...(images ?? [])].filter((f) => !f.isRejected);
-      // Processed FITS, or the PNG/JPEG/TIFF exports — the same pictures rendered twice.
-      fitsFrames = all
-        .filter((f) => f.frameType === "processed" && isFits(f.fileName))
-        .sort(byObjectThenName);
-      pngFrames = all.filter((f) => isRasterFile(f.fileName)).sort(byObjectThenName);
+      frames = all.filter((f) => !f.isRejected).sort(byObjectThenName);
       // A library update shouldn't throw the viewer back to the first picture.
       const i = keep ? frames.findIndex((f) => f.nasPath === keep) : -1;
       reel.index = Math.max(0, i);
@@ -240,15 +221,20 @@
   $effect(() => {
     const frame = reel.current;
     const level = areaLevel;
+    const wantHq = ui.highQuality;
     if (!frame) {
       shown = null;
       return;
     }
-    // The same picture, already sharp enough (e.g. the window got smaller).
+    const file = pictureFile(frame, wantHq);
+    // The same file, already sharp enough (e.g. the window got smaller).
     const cur = untrack(() => shown);
-    if (cur?.frame.nasPath === frame.nasPath && levelRank(cur.level) >= levelRank(level)) return;
+    if (cur?.file.path === file.path && levelRank(cur.level) >= levelRank(level)) {
+      if (cur.frame !== frame || cur.file.warning !== file.warning) shown = { ...cur, frame, file };
+      return;
+    }
     const seq = ++showSeq;
-    const url = previewUrl(frame.nasPath, level, STRETCH_LEVEL);
+    const url = previewUrl(file.path, level, STRETCH_LEVEL);
     untrack(() => {
       // Decode up front: the picture's shape decides its rotation, and a decoded
       // image fades in without a stutter. A sharper version of the picture on
@@ -257,10 +243,17 @@
         .then((img) => {
           if (seq !== showSeq) return;
           slideError = "";
-          shown = { frame, src: url, level, width: img.naturalWidth, height: img.naturalHeight };
+          shown = {
+            frame,
+            file,
+            src: url,
+            level,
+            width: img.naturalWidth,
+            height: img.naturalHeight,
+          };
           const next = reel.upcoming;
           if (next) {
-            decode(previewUrl(next.nasPath, level, STRETCH_LEVEL)).catch(() => {
+            decode(previewUrl(pictureFile(next, wantHq).path, level, STRETCH_LEVEL)).catch(() => {
               /* best-effort; shown (with its error) when its turn comes */
             });
           }
@@ -298,10 +291,9 @@
       case "R":
         toggleRotate();
         break;
-      case "p":
-      case "P":
-        if (otherCount === 0) return;
-        setFormat(format === "fits" ? "png" : "fits");
+      case "q":
+      case "Q":
+        toggleHq();
         break;
       case "Escape":
         if (!immersive.on) return;
@@ -342,6 +334,9 @@
       <div class="info" in:fade={{ duration: FADE_MS }} out:fade={{ duration: FADE_MS / 2 }}>
         <FrameInfoCard info={describe(shown.frame)} />
       </div>
+      {#if shown.file.warning}
+        <p class="file-warning" role="status">{shown.file.warning}</p>
+      {/if}
     {/key}
   {/if}
 
@@ -351,19 +346,6 @@
     <p class="note error" role="alert">
       Couldn't load the {gallery ? "gallery" : "library"}: {loadError}
     </p>
-  {:else if frames.length === 0 && otherCount > 0}
-    <div class="note">
-      <p class="note-title">No {format === "fits" ? "FITS" : "PNG"} images</p>
-      <p>
-        {otherCount}
-        {format === "fits" ? "PNG / JPEG / TIFF export" : "processed FITS image"}{otherCount === 1
-          ? ""
-          : "s"} can be shown instead.
-      </p>
-      <button class="note-btn" onclick={() => setFormat(format === "fits" ? "png" : "fits")}
-        >Show {format === "fits" ? "PNG" : "FITS"}</button
-      >
-    </div>
   {:else if frames.length === 0 && gallery}
     <div class="note">
       <p class="note-title">No pictures yet</p>
@@ -388,14 +370,7 @@
 
   {#if frames.length > 0}
     <ReelControls
-      format={gallery
-        ? undefined
-        : {
-            value: format,
-            fitsCount: fitsFrames.length,
-            pngCount: pngFrames.length,
-            onchange: setFormat,
-          }}
+      hq={{ value: ui.highQuality, onchange: (v) => (ui.highQuality = v) }}
       {reel}
       fullscreen={immersive.on}
       onfullscreen={() => toggleImmersive(desktopMode)}
@@ -491,6 +466,19 @@
   }
   .note.error {
     color: #e07060;
+  }
+
+  .file-warning {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    margin: 0;
+    font-size: var(--fs-xs);
+    background: rgb(0 0 0 / 0.6);
+    color: #e0b060;
+    padding: 4px 10px;
+    border-radius: 5px;
+    pointer-events: none;
   }
 
   .slide-error {

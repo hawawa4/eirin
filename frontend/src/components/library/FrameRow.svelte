@@ -4,6 +4,7 @@
   import { FRAME_TYPE_META } from "../../lib/types";
   import { getLibraryCellValue } from "../../lib/utils";
   import { frameTypeMeta } from "../../lib/library/groups";
+  import { partnerPath } from "../../lib/library/public";
 
   interface Props {
     frame: app.LibraryFrame;
@@ -73,7 +74,29 @@
             >★</span
           >
         {/if}
+        {#if frame.frameType === "processed" || frame.frameType === "image"}
+          {@const partner = partnerPath(frame)}
+          {#if partner}
+            <span
+              class="pic-link"
+              title="One picture with {partner.slice(partner.lastIndexOf('/') + 1)}"
+              role="img"
+              aria-label="Linked to {partner.slice(partner.lastIndexOf('/') + 1)}">⛓</span
+            >
+          {/if}
+        {/if}
         <span class="file-name">{frame.fileName}</span>
+        {#if !frame.isRejected && !partnerPath(frame)}
+          {#if frame.frameType === "processed"}
+            <span class="pic-only" title="No PNG/JPEG/TIFF export is linked to this FITS"
+              >FITS only</span
+            >
+          {:else if frame.frameType === "image"}
+            <span class="pic-only" title="No processed FITS is linked to this image"
+              >image only</span
+            >
+          {/if}
+        {/if}
       {:else}
         {getLibraryCellValue(frame, col.id)}
       {/if}
@@ -160,6 +183,18 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .pic-link {
+    margin-right: 6px;
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+  }
+  .pic-only {
+    margin-left: 8px;
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+    opacity: 0.8;
+  }
+
   .pub-star {
     margin-right: 6px;
     color: var(--accent);

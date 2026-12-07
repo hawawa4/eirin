@@ -132,7 +132,6 @@ The gallery is configured by environment variables, by a JSON file, or both (the
 | `EIRIN_GALLERY_ABOUT` | `about` | none | A few sentences on the front page; blank lines separate paragraphs |
 | `EIRIN_GALLERY_THEME` | `theme` | `blue` | `blue`, `red` or `grey` |
 | `EIRIN_GALLERY_VIEW` | `view` | `grid` | Page it opens on: `grid`, `atlas` or `slideshow` |
-| `EIRIN_GALLERY_FORMAT` | `format` | `auto` | Which rendering the gallery opens on. The library often holds a final image twice, as processed FITS and as a PNG/JPEG/TIFF export; visitors can switch between them in the header. `auto` opens on the exports when there are any, `raster` or `fits` force one |
 | `EIRIN_GALLERY_HOME_URL` | `homeUrl` | none | Adds a link in the header (an `http(s)` URL or a path on the same site), e.g. back to your landing page |
 | `EIRIN_GALLERY_HOME_LABEL` | `homeLabel` | `About this project` | Text of that link |
 
@@ -140,7 +139,9 @@ The gallery is configured by environment variables, by a JSON file, or both (the
 { "title": "My night sky", "subtitle": "Seestar S50", "theme": "red", "view": "slideshow" }
 ```
 
-Pictures can be linked to: `/#/atlas`, `/#/slideshow`, or `/#/image/<id>` (what the address bar shows while a picture is open). The Sky Atlas shows the plate-solved pictures; PNG/JPEG exports carry no coordinates, so if only the FITS files are solved those are what the Atlas draws.
+Pictures can be linked to: `/#/atlas`, `/#/slideshow`, or `/#/image/<id>` (what the address bar shows while a picture is open).
+
+A picture is up to two files: the processed FITS (full dynamic range, heavy) and its PNG/JPEG/TIFF export. Eirin pairs them when they sit in the same folder with the same name, and you can link two differently named files by hand in the Library (select both, **⛓ Link**). Marking either one public publishes both. Visitors see the export by default and can switch to the FITS with the **HQ** button (or `Q`); a picture without a FITS says so. The Sky Atlas places a picture from its FITS's plate solution, so pictures with no solved FITS aren't on it.
 
 ## Building from source
 
@@ -197,6 +198,7 @@ The backend is under `internal/`, split by responsibility. `app` is the Wails-bo
 |---------|----------------|
 | `app` | Wails service: `*App` methods, events, dialogs; in the server build, the `Gallery` service |
 | `gallery` | The public gallery's pure logic: configuration, opaque image ids, metadata read from file names |
+| `linkedimg` | Pairs a processed FITS with its PNG/JPEG/TIFF export into one picture |
 | `store` | SQLite database: frames, projects, preferences |
 | `importer`, `indexer` | Scanning and copying files from the device; FITS file detection |
 | `fits` | FITS parsing, pixel processing, previews |

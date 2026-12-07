@@ -9,6 +9,7 @@
 
 import type * as app from "$models/app";
 import { NATIVE, fetchBitmap, levelRank, previewUrl, stretchFor } from "../images";
+import { pictureFile } from "../pictures";
 
 /** Extra (non-overlaid) previews kept around for quick re-selection. */
 const SPARE_PREVIEWS = 4;
@@ -32,11 +33,15 @@ export interface PreviewTarget {
 interface Loaded {
   bmp: ImageBitmap;
   level: number;
+  /** The file the bitmap came from (a picture has two: see lib/pictures). */
+  file: string;
 }
 
 interface Load {
   entry: app.AtlasIndexEntry;
   level: number;
+  /** The file being fetched. */
+  file: string;
   /** A replacement for an image already shown (not a first load). */
   upgrade: boolean;
   ctrl: AbortController;
@@ -57,7 +62,23 @@ export class PreviewCache {
   constructor(
     private readonly onChange: () => void,
     private readonly onError: (entry: app.AtlasIndexEntry, err: unknown) => void,
+    /** Whether pictures are shown as their processed FITS rather than their export. */
+    private readonly highQuality: () => boolean = () => false,
   ) {}
+
+  /** The file of `entry` to show now. */
+  private fileOf(entry: app.AtlasIndexEntry): string {
+    return pictureFile(entry, this.highQuality()).path || entry.nasPath;
+  }
+
+  /**
+   * Allows previews that came from the other file of their picture to be
+   * fetched again (the high quality switch changed). What is on screen stays
+   * until its replacement has loaded.
+   */
+  refile(): void {
+    this.failed.clear();
+  }
 
   get(path: string): ImageBitmap | undefined {
     return this.images.get(path)?.bmp;
@@ -130,20 +151,31 @@ export class PreviewCache {
   private request(t: PreviewTarget): boolean {
     const path = t.entry.nasPath;
     if (this.failed.has(path)) return false;
+    const file = this.fileOf(t.entry);
     const have = this.images.get(path);
+    // A bitmap of the picture's other file is replaced, whatever its level.
+    const stale = !!have && have.file !== file;
     const level =
-      have || levelRank(t.level) <= FIRST_LEVEL
+      (have && !stale) || levelRank(t.level) <= FIRST_LEVEL
         ? t.level
         : Math.min(FIRST_LEVEL, levelRank(t.level));
-    if (have && have.level === level) return false;
-    // Already sharp enough, unless it's a step down to save memory (see trim).
-    if (have && levelRank(have.level) > levelRank(level) && !this.overBudget()) return false;
+    if (have && !stale) {
+      if (have.level === level) return false;
+      // Already sharp enough, unless it's a step down to save memory (see trim).
+      if (levelRank(have.level) > levelRank(level) && !this.overBudget()) return false;
+    }
     const pending = this.loads.get(path);
     if (pending) {
-      if (pending.level === level) return false;
+      if (pending.level === level && pending.file === file) return false;
       this.cancel(path, pending); // a sharper (or smaller) one is wanted now
     }
-    const load: Load = { entry: t.entry, level, upgrade: !!have, ctrl: new AbortController() };
+    const load: Load = {
+      entry: t.entry,
+      level,
+      file,
+      upgrade: !!have,
+      ctrl: new AbortController(),
+    };
     this.loads.set(path, load);
     this.queue.push(load);
     return true;
@@ -189,10 +221,11 @@ export class PreviewCache {
   }
 
   private run(load: Load): void {
-    const { entry, level, ctrl } = load;
+    const { entry, level, file, ctrl } = load;
     const path = entry.nasPath;
     this.running++;
-    fetchBitmap(previewUrl(path, level, stretchFor(entry.frameType)), ctrl.signal)
+    // Finished pictures (the FITS or the export) are shown as they are.
+    fetchBitmap(previewUrl(file, level, stretchFor("processed")), ctrl.signal)
       .then((bmp) => {
         if (this.loads.get(path) !== load) {
           bmp.close(); // cancelled or superseded meanwhile
@@ -201,12 +234,14 @@ export class PreviewCache {
         this.images.get(path)?.bmp.close();
         // Smaller than the level asked for: that's the whole image, nothing sharper exists.
         const whole = Math.max(bmp.width, bmp.height) < levelRank(level);
-        this.images.set(path, { bmp, level: whole ? NATIVE : level });
+        this.images.set(path, { bmp, level: whole ? NATIVE : level, file });
       })
       .catch((err: unknown) => {
         if (ctrl.signal.aborted || this.loads.get(path) !== load) return;
-        // A failed sharper version leaves the shown one; a failed first load is reported.
-        if (!this.images.has(path)) {
+        // A failed sharper version leaves the shown one; a failed first load,
+        // or a failed switch to the other file of the picture, is reported.
+        const stale = this.images.get(path)?.file !== file;
+        if (stale) {
           this.failed.add(path);
           this.onError(entry, err);
         }

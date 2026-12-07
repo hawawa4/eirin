@@ -10,6 +10,8 @@
     BatchRejectFiles,
     BatchUnrejectFiles,
     SetFilesPublic,
+    LinkImages,
+    UnlinkImages,
     BatchHardDeleteFiles,
     OpenWithSiril,
     AnalyzeFrames,
@@ -29,7 +31,7 @@
     Project,
   } from "../lib/types";
   import { libraryFrameToEntry, plural } from "../lib/utils";
-  import { canBePublic, publishable } from "../lib/library/public";
+  import { canBePublic, linkablePair, partnerPath, publishable } from "../lib/library/public";
   import { copyPaths } from "../lib/clipboard";
   import { makeColumnManager } from "../lib/columnManager";
   import { ui } from "../lib/uiState.svelte";
@@ -274,7 +276,13 @@
   let tabFrames = $derived(
     frames.filter((f) => f.isRejected === showRejected && (!publicOnly || f.isPublic)),
   );
-  let publicCount = $derived(frames.reduce((n, f) => n + (f.isPublic && !f.isRejected ? 1 : 0), 0));
+  // Pictures, not files: a FITS and its export count once.
+  let publicCount = $derived(
+    frames.reduce(
+      (n, f) => n + (f.isPublic && !f.isRejected && !(f.nasPath === f.imgPath && f.hqPath) ? 1 : 0),
+      0,
+    ),
+  );
   /** The Public chip appears once there is something that could be made public. */
   let hasFinals = $derived(frames.some((f) => canBePublic(f.frameType) && !f.isRejected));
   /** Everything but the type filter, so the type chips can show what each type would add. */
@@ -785,7 +793,13 @@
       return f !== undefined && f.isRejected !== rejected;
     });
     if (list.length === 0) return true;
-    const changed = new Set(list);
+    // A picture is public with both its files, so the other file follows.
+    const changed = new SvelteSet(list);
+    for (const p of list) {
+      const f = frameByPath.get(p);
+      const other = f ? partnerPath(f) : "";
+      if (other && frameByPath.has(other)) changed.add(other);
+    }
     const applyFlag = (value: boolean) => {
       const flip = (f: app.LibraryFrame) =>
         changed.has(f.nasPath) ? { ...f, isRejected: value } : f;
@@ -860,6 +874,35 @@
       );
     }
     return true;
+  }
+
+  /** Links a processed FITS and an image export (two selected files) as one picture. */
+  async function linkSelected(paths: string[]) {
+    const pair = linkablePair(paths, frameByPath);
+    if (!pair) {
+      toast.info("Select one processed FITS and one PNG/JPEG/TIFF image to link them");
+      return;
+    }
+    const ok = await attempt(async () => {
+      await LinkImages(pair.proc.nasPath, pair.img.nasPath);
+      return true;
+    }, "Could not link the images");
+    if (ok) {
+      toast.success(`${pair.img.fileName} is now the image of ${pair.proc.fileName}`);
+      await reload();
+    }
+  }
+
+  /** Separates a picture's two files. */
+  async function unlinkFile(path: string) {
+    const ok = await attempt(async () => {
+      await UnlinkImages(path);
+      return true;
+    }, "Could not unlink the images");
+    if (ok) {
+      toast.success("Unlinked: the two files are separate pictures now");
+      await reload();
+    }
   }
 
   /** The `p` key: publish the current/selected images, or unpublish them if all already are. */
@@ -980,6 +1023,8 @@
         isRejected: frame.isRejected,
         frameType: frame.frameType,
         isPublic: frame.isPublic,
+        linkedTo: partnerPath(frame) || undefined,
+        linkable: linkablePair(paths, frameByPath) !== null,
       },
       sirilAvailable: sirilAvailable && paths.length === 1,
       selectionCount: paths.length,
@@ -1299,6 +1344,9 @@
       publishable={selectedFinals.length}
       allPublic={selectedFinals.length > 0 && selectedFinals.every((f) => f.isPublic)}
       onsetpublic={(v) => setPublic([...selectedPaths], v)}
+      onlink={linkablePair([...selectedPaths], frameByPath)
+        ? () => linkSelected([...selectedPaths])
+        : undefined}
     />
   {/if}
 
@@ -1499,6 +1547,14 @@
     onsetpublic={(_entry, v) => {
       closeCtx();
       setPublic(ctxPaths, v);
+    }}
+    onlink={() => {
+      closeCtx();
+      linkSelected(ctxPaths);
+    }}
+    onunlink={(entry) => {
+      closeCtx();
+      unlinkFile(entry.path);
     }}
     onharddelete={() => {
       closeCtx();

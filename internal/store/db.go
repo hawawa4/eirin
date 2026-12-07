@@ -225,4 +225,12 @@ var migrations = []migration{
 			PRIMARY KEY (project_id, nas_path)
 		)
 	`},
+	// migration 21: manual links between a raster image and the processed FITS
+	// it is the picture of (proc_path '-' = never pair it by file name)
+	{21, `
+		CREATE TABLE IF NOT EXISTS image_links (
+			img_path  TEXT PRIMARY KEY NOT NULL,
+			proc_path TEXT NOT NULL
+		)
+	`},
 }

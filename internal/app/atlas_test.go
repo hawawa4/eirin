@@ -59,11 +59,24 @@ func TestGetAtlasIndexShowsEachPictureOnce(t *testing.T) {
 	must(t, a.SetFilesPublic([]string{fits, export, only}, true))
 
 	var got []string
-	for _, e := range a.GetAtlasIndex("/nas") {
+	entries := a.GetAtlasIndex("/nas")
+	for _, e := range entries {
 		got = append(got, e.NasPath)
 	}
 	slices.Sort(got)
 	if want := []string{fits, only}; !slices.Equal(got, want) {
-		t.Errorf("atlas = %v, want %v: the FITS, not its export; a PNG with no FITS stays", got, want)
+		t.Errorf("atlas = %v, want %v: one entry per picture; a PNG with no FITS stays", got, want)
+	}
+	for _, e := range entries {
+		switch e.NasPath {
+		case fits:
+			if e.HQPath != fits || e.ImgPath != export {
+				t.Errorf("M 47 entry = %+v, want both its files", e)
+			}
+		case only:
+			if e.HQPath != "" || e.ImgPath != only {
+				t.Errorf("M 60 entry = %+v, want only its image", e)
+			}
+		}
 	}
 }

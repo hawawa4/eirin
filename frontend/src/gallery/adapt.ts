@@ -3,7 +3,7 @@
 // read `AtlasIndexEntry` / `LibraryFrame`; the gallery fills those in from its
 // pictures, with the opaque id as the path, and a file name that is just that
 // id (so they still tell FITS from PNG by its extension, and nothing real
-// leaks).
+// leaks). Both carry the picture's two files, as opaque ids.
 
 import type * as app from "$models/app";
 import type { GalleryImage } from "./types";
@@ -19,6 +19,8 @@ export function toAtlasEntry(img: GalleryImage): app.AtlasIndexEntry {
     name: idName(img.path),
     object: img.title,
     frameType: "processed",
+    imgPath: img.imgPath ?? "",
+    hqPath: img.hqPath ?? "",
     ra: img.ra,
     dec: img.dec,
     pixelScale: img.pixelScale,
@@ -31,7 +33,9 @@ export function toLibraryFrame(img: GalleryImage): app.LibraryFrame {
   return {
     nasPath: img.path,
     fileName: idName(img.path),
-    frameType: img.format === "fits" ? "processed" : "image",
+    frameType: img.hqPath ? "processed" : "image",
+    imgPath: img.imgPath ?? "",
+    hqPath: img.hqPath ?? "",
     object: img.title,
     filter: img.filter,
     expTime: img.exposure,

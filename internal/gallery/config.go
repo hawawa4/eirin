@@ -22,13 +22,11 @@ const (
 	EnvAbout       = "EIRIN_GALLERY_ABOUT"
 	EnvTheme       = "EIRIN_GALLERY_THEME"
 	EnvView        = "EIRIN_GALLERY_VIEW"
-	EnvFormat      = "EIRIN_GALLERY_FORMAT"
 	EnvHomeURL     = "EIRIN_GALLERY_HOME_URL"
 	EnvHomeLabel   = "EIRIN_GALLERY_HOME_LABEL"
 	defaultTitle   = "Astrophotography"
 	defaultView    = ViewGrid
 	defaultTheme   = "blue"
-	defaultFormat  = FormatAuto
 	defaultHomeLbl = "About this project"
 )
 
@@ -37,15 +35,6 @@ const (
 	ViewGrid      = "grid"
 	ViewAtlas     = "atlas"
 	ViewSlideshow = "slideshow"
-)
-
-// Which rendering of a picture the gallery opens on (visitors can switch). The library often holds
-// every final image twice: the processed FITS and its PNG/JPEG/TIFF export.
-const (
-	// FormatAuto opens on the exports when there are any, else the FITS files.
-	FormatAuto   = "auto"
-	FormatRaster = "raster"
-	FormatFITS   = "fits"
 )
 
 // Config is what the gallery's visitors see around the pictures. The JSON
@@ -59,8 +48,7 @@ type Config struct {
 	// Theme is the colour theme: blue, red (night) or grey.
 	Theme string `json:"theme"`
 	// View is the page the gallery opens on: grid, atlas or slideshow.
-	View   string `json:"view"`
-	Format string `json:"format"`
+	View string `json:"view"`
 	// HomeURL adds a link in the header (e.g. back to the project's landing
 	// page); HomeLabel is its text.
 	HomeURL   string `json:"homeUrl"`
@@ -73,7 +61,6 @@ func Default() Config {
 		Title:     defaultTitle,
 		Theme:     defaultTheme,
 		View:      defaultView,
-		Format:    defaultFormat,
 		HomeLabel: defaultHomeLbl,
 	}
 }
@@ -103,7 +90,7 @@ func Load(getenv func(string) string, defaultFile string) (Config, error) {
 
 	for env, field := range map[string]*string{
 		EnvTitle: &c.Title, EnvSubtitle: &c.Subtitle, EnvAbout: &c.About,
-		EnvTheme: &c.Theme, EnvView: &c.View, EnvFormat: &c.Format,
+		EnvTheme: &c.Theme, EnvView: &c.View,
 		EnvHomeURL: &c.HomeURL, EnvHomeLabel: &c.HomeLabel,
 	} {
 		if v := getenv(env); v != "" {
@@ -132,10 +119,6 @@ func (c Config) normalized() Config {
 	if c.View != ViewGrid && c.View != ViewAtlas && c.View != ViewSlideshow {
 		c.View = d.View
 	}
-	c.Format = strings.ToLower(strings.TrimSpace(c.Format))
-	if c.Format != FormatAuto && c.Format != FormatRaster && c.Format != FormatFITS {
-		c.Format = d.Format
-	}
 	if !safeLink(c.HomeURL) {
 		c.HomeURL = ""
 	}
@@ -157,18 +140,4 @@ func safeLink(s string) bool {
 	}
 	u, err := url.Parse(s)
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
-}
-
-// ChooseFormat resolves the configured format against what the library
-// holds: with FormatAuto, the PNG/JPEG/TIFF exports when there are any (they
-// are usually the edited pictures meant for showing), else the FITS files.
-func ChooseFormat(mode string, fits, raster int) string {
-	switch mode {
-	case FormatFITS, FormatRaster:
-		return mode
-	}
-	if raster > 0 {
-		return FormatRaster
-	}
-	return FormatFITS
 }

@@ -723,8 +723,13 @@ func (s *Store) UpdateFrameMeta(path string, m FrameMeta) error {
 // RenameFrame renames the DB key for a frame from oldPath to newPath.
 // The physical file must already have been moved by the caller before this is invoked.
 func (s *Store) RenameFrame(oldPath, newPath string) error {
-	_, err := s.db.Exec(`UPDATE frames SET nas_path=? WHERE nas_path=?`, newPath, oldPath)
-	return err
+	if _, err := s.db.Exec(`UPDATE frames SET nas_path=? WHERE nas_path=?`, newPath, oldPath); err != nil {
+		return err
+	}
+	return renameImageLinks(func(q string, args ...any) error {
+		_, err := s.db.Exec(q, args...)
+		return err
+	}, oldPath, newPath)
 }
 
 // GetAtlasIndexFrames returns all indexed stacked and processed frames under

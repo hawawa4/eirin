@@ -19,6 +19,10 @@
     oncreateproject?: () => void;
     /** "Show in public gallery" — only offered for processed/image files when present. */
     onsetpublic?: (entry: CtxEntry, value: boolean) => void;
+    /** "Link as one picture" (a processed FITS and its export selected) — hidden when absent. */
+    onlink?: (entry: CtxEntry) => void;
+    /** "Unlink from its picture's other file" — hidden when absent. */
+    onunlink?: (entry: CtxEntry) => void;
     /** "Show in folder" — hidden when absent. */
     onreveal?: (entry: CtxEntry) => void;
     /** "Copy path" — hidden when absent. */
@@ -41,6 +45,8 @@
     oneditmeta,
     oncreateproject,
     onsetpublic,
+    onlink,
+    onunlink,
     onreveal,
     oncopypath,
     onopeninlibrary,
@@ -225,6 +231,16 @@
       {:else}
         {single ? "Show in public gallery" : "Show selected in public gallery"}
       {/if}
+    </button>
+  {/if}
+  {#if onlink && menu.entry.linkable}
+    <button class="ctx-item" role="menuitem" onclick={() => run(() => onlink?.(menu.entry))}>
+      Link as one picture
+    </button>
+  {/if}
+  {#if onunlink && menu.entry.linkedTo && single}
+    <button class="ctx-item" role="menuitem" onclick={() => run(() => onunlink?.(menu.entry))}>
+      Unlink from its {menu.entry.frameType === "processed" ? "image" : "FITS"}
     </button>
   {/if}
   {#if onreject && onrestore}

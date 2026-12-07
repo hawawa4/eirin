@@ -14,13 +14,8 @@
     autohide?: boolean;
     /** Whether the bar is currently shown; the parent hides the cursor with it. */
     visible?: boolean;
-    /** Adds a FITS / PNG switch (the slideshow never mixes the two). */
-    format?: {
-      value: "fits" | "png";
-      fitsCount: number;
-      pngCount: number;
-      onchange: (f: "fits" | "png") => void;
-    };
+    /** Adds the high quality toggle (processed FITS instead of the PNG/JPEG/TIFF export). */
+    hq?: { value: boolean; onchange: (v: boolean) => void };
   }
 
   let {
@@ -32,7 +27,7 @@
     rotation = false,
     autohide = false,
     visible = $bindable(true),
-    format,
+    hq,
   }: Props = $props();
 
   const HIDE_AFTER_MS = 2500;
@@ -90,25 +85,15 @@
       <option value={s}>{s} s</option>
     {/each}
   </select>
-  {#if format}
-    <div class="rc-seg" role="group" aria-label="Image format">
-      <button
-        class="rc-seg-btn"
-        class:active={format.value === "fits"}
-        aria-pressed={format.value === "fits"}
-        disabled={format.fitsCount === 0}
-        title="Processed FITS images (P to switch)"
-        onclick={() => format.onchange("fits")}>FITS {format.fitsCount}</button
-      >
-      <button
-        class="rc-seg-btn"
-        class:active={format.value === "png"}
-        aria-pressed={format.value === "png"}
-        disabled={format.pngCount === 0}
-        title="Exported PNG, JPEG and TIFF images (P to switch)"
-        onclick={() => format.onchange("png")}>PNG {format.pngCount}</button
-      >
-    </div>
+  {#if hq}
+    <button
+      class="rc-btn rc-hq"
+      class:active={hq.value}
+      title="High quality: the processed FITS, full dynamic range (Q)"
+      aria-label="High quality"
+      aria-pressed={hq.value}
+      onclick={() => hq.onchange(!hq.value)}>HQ</button
+    >
   {/if}
   {#if onrotation}
     <button
@@ -185,34 +170,11 @@
     color: var(--text-secondary);
   }
 
-  .rc-seg {
-    display: flex;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    overflow: hidden;
-  }
-  .rc-seg-btn {
+  .rc-hq {
+    width: auto;
+    padding: 0 8px;
     font-size: var(--fs-xs);
-    padding: 4px 8px;
-    background: transparent;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-variant-numeric: tabular-nums;
-  }
-  .rc-seg-btn + .rc-seg-btn {
-    border-left: 1px solid var(--border);
-  }
-  .rc-seg-btn:hover:not(:disabled):not(.active) {
-    color: var(--text-primary);
-  }
-  .rc-seg-btn.active {
-    background: var(--accent);
-    color: var(--accent-contrast);
-  }
-  .rc-seg-btn:disabled {
-    opacity: 0.4;
-    cursor: default;
+    font-weight: 600;
   }
   .rc-select {
     font-size: var(--fs-xs);

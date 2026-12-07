@@ -99,6 +99,12 @@ func (s *Store) RewriteRoot(oldRoot, newRoot string) error {
 			return fmt.Errorf("rewrite paths: %w", err)
 		}
 	}
+	if err := rewriteImageLinkPrefix(func(q string, args ...any) error {
+		_, err := tx.Exec(q, args...)
+		return err
+	}, oldPrefix, newPrefix, oldLen); err != nil {
+		return fmt.Errorf("rewrite image links: %w", err)
+	}
 	if _, err := tx.Exec(
 		`INSERT INTO preferences (key, value) VALUES (?, ?)
 		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
@@ -127,6 +133,7 @@ func (s *Store) PruneToFinals() error {
 	}{
 		{`DELETE FROM frames WHERE frame_type NOT IN (?, ?, ?) OR rejected <> 0 OR public = 0`,
 			[]any{FrameTypeStacked, FrameTypeProcessed, FrameTypeImage}},
+		{`DELETE FROM image_links WHERE img_path NOT IN (SELECT nas_path FROM frames)`, nil},
 		{`DELETE FROM projects`, nil},
 		{`DELETE FROM session_stacks`, nil},
 		{`DELETE FROM deleted_subs`, nil},

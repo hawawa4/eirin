@@ -4,6 +4,8 @@
   import type { FrameSize } from "../../lib/atlas/footprint";
   import type { OrientationFix } from "../../lib/atlas/orientation";
   import { telescopeLabel } from "../../lib/slideshow/frameInfo";
+  import { pictureFile } from "../../lib/pictures";
+  import { ui } from "../../lib/uiState.svelte";
 
   interface Props {
     /** Frame shown in the panel (top of the overlay). */
@@ -51,6 +53,8 @@
   // Top of the list = top of the stack.
   let stack = $derived([...overlay].reverse());
   let telescope = $derived(telescopeLabel(entry.name, entry.telescope));
+  /** Which file of the picture is on screen, and a warning when there's no high quality one. */
+  let shownFile = $derived(pictureFile(entry, ui.highQuality));
   let fixed = $derived(fix.offset !== 0 || fix.mirror);
 
   const OFFSETS: { value: number; label: string; title: string }[] = [
@@ -82,6 +86,10 @@
       {#if telescope}
         <dt>Telescope</dt>
         <dd>{telescope}</dd>
+      {/if}
+      {#if shownFile.warning}
+        <dt>Quality</dt>
+        <dd class="ap-warning">{shownFile.warning}</dd>
       {/if}
       {#if !gallery}
         <dt>Type</dt>
@@ -250,6 +258,9 @@
     color: var(--text-primary);
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+  .ap-warning {
+    color: var(--warning, #d9a441);
   }
   .ap-file {
     font-size: var(--fs-xs);

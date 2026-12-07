@@ -264,12 +264,11 @@ export function GetAtlasFrameSizes(nasPaths: string[]): $CancellablePromise<{ [_
 }
 
 /**
- * GetAtlasIndex returns the frames under rootPath that the user marked public
- * and that have WCS coordinates stored in the DB. No FITS files are read — this
- * is a fast DB-only query that returns immediately even for large libraries.
- * Light frames and unmarked images are never included in the Atlas, and each
- * picture is there once: a PNG/JPEG/TIFF export is dropped when its FITS twin
- * is shown (indexer.ExportedTwins).
+ * GetAtlasIndex returns the public pictures under rootPath that have WCS
+ * coordinates stored in the DB, one entry per picture (its FITS and its export
+ * are one entry: see GetPictures). No FITS files are read — this is a fast
+ * DB-only query that returns immediately even for large libraries. Light
+ * frames and unmarked images are never included in the Atlas.
  */
 export function GetAtlasIndex(rootPath: string): $CancellablePromise<$models.AtlasIndexEntry[]> {
     return $Call.ByID(2651540675, rootPath).then(($result: any) => {
@@ -355,6 +354,18 @@ export function GetLightObjects(rootPath: string): $CancellablePromise<string[]>
 export function GetNightSessions(projectFolder: string): $CancellablePromise<$models.NightSession[]> {
     return $Call.ByID(3772035853, projectFolder).then(($result: any) => {
         return $$createType23($result);
+    });
+}
+
+/**
+ * GetPictures returns the finished pictures under rootPath, one per picture
+ * (not per file), for the Slideshow: the file data of the FITS (or of the
+ * export when there is no FITS), with ImgPath / HQPath telling which files it
+ * has.
+ */
+export function GetPictures(rootPath: string): $CancellablePromise<$models.LibraryFrame[]> {
+    return $Call.ByID(3706075573, rootPath).then(($result: any) => {
+        return $$createType18($result);
     });
 }
 
@@ -506,6 +517,16 @@ export function InstallUpdate(): $CancellablePromise<void> {
  */
 export function KeepProjectFrames(projectFolder: string, nasPaths: string[]): $CancellablePromise<void> {
     return $Call.ByID(1711728838, projectFolder, nasPaths);
+}
+
+/**
+ * LinkImages makes imgPath (a PNG/JPEG/TIFF) the image of the processed FITS
+ * procPath, replacing whatever either was linked to. It is for exports whose
+ * name doesn't match their FITS; matching names pair by themselves. A public
+ * picture stays public with both files.
+ */
+export function LinkImages(procPath: string, imgPath: string): $CancellablePromise<void> {
+    return $Call.ByID(225102596, procPath, imgPath);
 }
 
 export function ListDirectory(path: string): $CancellablePromise<$models.FileEntry[]> {
@@ -694,8 +715,9 @@ export function SelectSourceFolder(): $CancellablePromise<string> {
 
 /**
  * SetFilesPublic marks (or unmarks) final images as shown in the public
- * gallery. Only marked images ever reach the headless server: the snapshot
- * the server loads is pruned to them. The desktop Sky Atlas shows only public
+ * gallery, together with the other file of their picture (see GetPictures).
+ * Only marked images ever reach the headless server: the snapshot the server
+ * loads is pruned to them. The desktop Sky Atlas shows only public
  * images too, so it is told to reload (`library:public-changed`): it stays
  * mounted for the whole session and would otherwise keep the old set.
  */
@@ -825,6 +847,14 @@ export function UndoStackQueueDone(key: string): $CancellablePromise<void> {
  */
 export function UnkeepProjectFrames(projectFolder: string, nasPaths: string[]): $CancellablePromise<void> {
     return $Call.ByID(1042482091, projectFolder, nasPaths);
+}
+
+/**
+ * UnlinkImages separates a picture's files: path is either of them. The image
+ * stops being paired with the FITS, by name too, until it is linked again.
+ */
+export function UnlinkImages(path: string): $CancellablePromise<void> {
+    return $Call.ByID(1033011339, path);
 }
 
 /**

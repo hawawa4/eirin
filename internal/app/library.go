@@ -27,6 +27,12 @@ type LibraryFrame struct {
 	IsRejected bool    `json:"isRejected"`
 	IsPublic   bool    `json:"isPublic"` // marked for the public gallery
 
+	// ImgPath and HQPath are the files of the picture this final file belongs
+	// to: its PNG/JPEG/TIFF export and its processed FITS ("" when it has no
+	// such file). Only set for final images (see App.GetPictures).
+	ImgPath string `json:"imgPath"`
+	HQPath  string `json:"hqPath"`
+
 	// Plate solve results (zero when not solved)
 	RA         float64 `json:"ra"`
 	Dec        float64 `json:"dec"`
@@ -58,7 +64,9 @@ func (a *App) GetLibraryFrames(rootPath string) ([]LibraryFrame, error) {
 		slog.Error("library: get frames", "err", err)
 		return nil, fmt.Errorf("reading library: %w", err)
 	}
-	return toLibraryFrames(frames), nil
+	out := toLibraryFrames(frames)
+	a.annotateLinks(rootPath, out)
+	return out, nil
 }
 
 // GetLibraryFramesByType returns the indexed frames of one frame type (light,
@@ -70,7 +78,11 @@ func (a *App) GetLibraryFramesByType(rootPath string, frameType string) ([]Libra
 		slog.Error("library: get frames by type", "type", frameType, "err", err)
 		return nil, fmt.Errorf("reading library: %w", err)
 	}
-	return toLibraryFrames(frames), nil
+	out := toLibraryFrames(frames)
+	if frameType == store.FrameTypeProcessed || frameType == store.FrameTypeImage {
+		a.annotateLinks(rootPath, out)
+	}
+	return out, nil
 }
 
 func toLibraryFrames(frames []store.Frame) []LibraryFrame {

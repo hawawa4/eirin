@@ -95,7 +95,7 @@
   let loadError = $state("");
 
   // Only final (processed) images are shown, each picture once: the backend
-  // drops a PNG/JPEG/TIFF export when its FITS twin is there.
+  // sends one entry per picture, carrying both its files (high quality or not).
   let visibleIndex = $derived(index.filter(isFinalImage));
   /** Nothing to draw: the controls are hidden and the status card explains why. */
   let hasFinals = $derived(!loading && !loadError && visibleIndex.length > 0);
@@ -151,6 +151,7 @@
   const previews = new PreviewCache(
     () => cacheVersion++,
     (entry, err) => toast.error(`Couldn't load preview for ${entry.name}: ${String(err)}`),
+    () => ui.highQuality,
   );
   let sizesBusy = $derived(cacheVersion >= 0 ? sizeQueue.busy : 0);
   let previewsBusy = $derived(cacheVersion >= 0 ? previews.loadingCount : 0);
@@ -236,6 +237,18 @@
     }
     if (!active) return;
     previewTimer = setTimeout(() => previews.sync(previewTargets()), 150);
+  });
+
+  // The high quality switch: each picture swaps to its other file once that has loaded.
+  let syncedHq = ui.highQuality;
+  $effect(() => {
+    const hq = ui.highQuality;
+    if (hq === syncedHq) return;
+    syncedHq = hq;
+    untrack(() => {
+      previews.refile();
+      previews.sync(previewTargets());
+    });
   });
 
   // Frame sizes for footprints: fetched for frames in view once the camera settles.
@@ -615,6 +628,10 @@
         case "F":
           toggleImmersive(desktopMode);
           break;
+        case "q":
+        case "Q":
+          ui.highQuality = !ui.highQuality;
+          break;
         case "Escape":
           if (immersive.on) exitImmersive();
           else stopTour();
@@ -645,6 +662,10 @@
       case "t":
       case "T":
         startTour();
+        break;
+      case "q":
+      case "Q":
+        ui.highQuality = !ui.highQuality;
         break;
       case "?":
         helpOpen = !helpOpen;
@@ -848,6 +869,13 @@
       >
       <button
         class="ctl-btn"
+        class:active={ui.highQuality}
+        aria-pressed={ui.highQuality}
+        title="High quality: show the processed FITS (full dynamic range, heavier) instead of the image export (Q)"
+        onclick={() => (ui.highQuality = !ui.highQuality)}>HQ</button
+      >
+      <button
+        class="ctl-btn"
         class:active={showLabels}
         aria-pressed={showLabels}
         onclick={() => (showLabels = !showLabels)}
@@ -955,6 +983,7 @@
       fullscreen={immersive.on}
       onfullscreen={() => toggleImmersive(desktopMode)}
       onstop={stopTour}
+      hq={{ value: ui.highQuality, onchange: (v) => (ui.highQuality = v) }}
       autohide={immersive.on}
       bind:visible={controlsVisible}
     />

@@ -27,19 +27,17 @@ export function isFinalImage(e: app.AtlasIndexEntry): boolean {
 }
 
 /**
- * The entry standing for `nasPath` on the Atlas: itself, or for a PNG/JPEG/TIFF
- * export the FITS it came from (same folder and name), which the backend shows
- * instead of the export.
+ * The entry standing for `nasPath` on the Atlas: the picture that has that
+ * file, whichever of its two files (FITS or export) the path is.
  */
 export function atlasEntryFor(
   index: app.AtlasIndexEntry[],
   nasPath: string,
 ): app.AtlasIndexEntry | undefined {
-  const own = index.find((e) => e.nasPath === nasPath);
-  if (own) return own;
-  const stem = nasPath.replace(/\.[^./]+$/, "");
-  const twins = [".fit", ".fits", ".FIT", ".FITS"].map((ext) => stem + ext);
-  return index.find((e) => twins.includes(e.nasPath));
+  return (
+    index.find((e) => e.nasPath === nasPath) ??
+    index.find((e) => e.imgPath === nasPath || e.hqPath === nasPath)
+  );
 }
 
 /** Lower-cases and strips spaces/punctuation so "m 42", "M42" and "m-42" all match. */

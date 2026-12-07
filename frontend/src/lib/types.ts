@@ -25,6 +25,10 @@ export interface CtxEntry {
   frameType: string;
   /** Marked for the public gallery (library frames only). */
   isPublic?: boolean;
+  /** The other file of the picture (PNG/JPEG/TIFF ↔ processed FITS) it is linked to, if any. */
+  linkedTo?: string;
+  /** The selection is a processed FITS and an image export that can be linked. */
+  linkable?: boolean;
 }
 
 export interface CtxMenuState {

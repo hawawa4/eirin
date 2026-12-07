@@ -404,7 +404,8 @@ func (a *App) markProcessedPublic(paths []string) error {
 			processed = append(processed, p)
 		}
 	}
-	return a.store().SetFramesPublic(processed, true)
+	// Marked through SetFilesPublic so the export next to a FITS follows it.
+	return a.SetFilesPublic(processed, true)
 }
 
 // validateOutputDest rejects destinations that are relative, contain ".."

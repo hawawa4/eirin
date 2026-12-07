@@ -17,7 +17,7 @@ import (
 // by its opaque id. It publishes a gallery containing that one file.
 func publicPath(a *App, real string) string {
 	frame := store.Frame{NasPath: real, FrameType: store.FrameTypeImage, Public: true}
-	a.snapshots.gallery.state.Store(buildGallery(gallery.Default(), []store.Frame{frame}))
+	a.snapshots.gallery.state.Store(buildGallery(gallery.Default(), []store.Frame{frame}, nil))
 	return gallery.PublicPath(real)
 }
 
@@ -39,13 +39,10 @@ func TestBuildGalleryShowsOnlyFinals(t *testing.T) {
 		frame("/lib/light.fit", store.FrameTypeLight, "M 42"),
 		frame("/lib/stack.fit", store.FrameTypeStacked, "M 42"),
 		frame("/lib/final.fit", store.FrameTypeProcessed, "M 42"),
-	})
-	// Both renderings of the picture are offered; the page picks one at a time.
+	}, nil)
+	// The FITS and the export are not twins by name: two pictures, one file each.
 	if len(st.info.Images) != 2 || st.info.Images[0].Title != "M 42" || st.info.Images[1].Title != "M 42" {
-		t.Fatalf("images = %+v, want the M 42 FITS and its export", st.info.Images)
-	}
-	if st.info.DefaultFormat != gallery.FormatRaster {
-		t.Errorf("default format = %q, want the export (auto)", st.info.DefaultFormat)
+		t.Fatalf("images = %+v, want the M 42 FITS and the M 42 export", st.info.Images)
 	}
 	if _, ok := st.index.Real(gallery.PublicPath("/lib/light.fit")); ok {
 		t.Error("a light frame must not be reachable")
@@ -60,7 +57,7 @@ func TestBuildGalleryShowsOnlyFinals(t *testing.T) {
 
 func TestBuildGalleryNeverLeaksPaths(t *testing.T) {
 	f := frame("/library/Secret Nebula/Stacked_30_Secret_10.0s_S50_20240101-221530.jpg", store.FrameTypeImage, "")
-	st := buildGallery(gallery.Default(), []store.Frame{f})
+	st := buildGallery(gallery.Default(), []store.Frame{f}, nil)
 	data, err := json.Marshal(st.info)
 	if err != nil {
 		t.Fatal(err)
@@ -76,77 +73,47 @@ func TestBuildGalleryNeverLeaksPaths(t *testing.T) {
 	}
 }
 
-func TestBuildGallerySkyHasSolvedPicturesOfBothFormats(t *testing.T) {
-	ra, scale := 10.0, 1.2
-	solvedFits := frame("/lib/a.fit", store.FrameTypeProcessed, "M 31")
-	solvedFits.RA, solvedFits.PixelScale = &ra, &scale
-	solvedPNG := frame("/lib/b.png", store.FrameTypeImage, "M 33")
-	solvedPNG.RA, solvedPNG.PixelScale = &ra, &scale
-	st := buildGallery(gallery.Default(), []store.Frame{
-		frame("/lib/a.jpg", store.FrameTypeImage, "M 31"), solvedFits, solvedPNG,
-	})
-	if len(st.info.Images) != 3 {
-		t.Fatalf("images = %+v, want all three", st.info.Images)
-	}
-	if len(st.info.Sky) != 2 {
-		t.Fatalf("sky = %+v, want the two plate-solved pictures", st.info.Sky)
-	}
-	for _, img := range st.info.Sky {
-		if _, ok := st.index.Real(img.Path); !ok {
-			t.Errorf("sky picture %s must be reachable", img.Path)
-		}
-	}
-}
-
-func TestBuildGallerySkyShowsEachPictureOnce(t *testing.T) {
-	ra, scale := 10.0, 1.2
-	fits := frame("/lib/M 47/final.fit", store.FrameTypeProcessed, "M 47")
-	export := frame("/lib/M 47/final.png", store.FrameTypeImage, "M 47")
-	for _, f := range []*store.Frame{&fits, &export} {
-		f.RA, f.PixelScale = &ra, &scale
-	}
-	st := buildGallery(gallery.Default(), []store.Frame{fits, export})
-	if len(st.info.Images) != 2 {
-		t.Errorf("images = %+v, want both formats for the grid", st.info.Images)
-	}
-	if len(st.info.Sky) != 1 || st.info.Sky[0].Format != gallery.FormatFITS {
-		t.Fatalf("sky = %+v, want only the FITS", st.info.Sky)
-	}
-	for _, img := range st.info.Images {
-		if img.SkyPath != st.info.Sky[0].Path {
-			t.Errorf("%s picture's sky entry = %q, want the FITS %q", img.Format, img.SkyPath, st.info.Sky[0].Path)
-		}
-	}
-}
-
-func TestBuildGalleryUnsolvedExportPointsAtItsFITS(t *testing.T) {
+func TestBuildGalleryLinksAPicturesFiles(t *testing.T) {
 	ra, scale := 10.0, 1.2
 	fits := frame("/lib/M 47/final.fit", store.FrameTypeProcessed, "M 47")
 	fits.RA, fits.PixelScale = &ra, &scale
 	export := frame("/lib/M 47/final.png", store.FrameTypeImage, "M 47") // no WCS of its own
-	alone := frame("/lib/Moon/moon.jpg", store.FrameTypeImage, "Moon")
-	st := buildGallery(gallery.Default(), []store.Frame{fits, export, alone})
-	for _, img := range st.info.Images {
-		want := st.info.Sky[0].Path
-		if img.Title == "Moon" {
-			want = ""
-		}
-		if img.SkyPath != want {
-			t.Errorf("%s (%s): sky entry %q, want %q", img.Title, img.Format, img.SkyPath, want)
-		}
-	}
-}
+	renamed := frame("/lib/M 31/edit.jpg", store.FrameTypeImage, "M 31")
+	m31 := frame("/lib/M 31/m31_final.fit", store.FrameTypeProcessed, "M 31")
+	onlyFits := frame("/lib/M 42/m42_final.fit", store.FrameTypeProcessed, "M 42")
+	onlyPNG := frame("/lib/Moon/moon.jpg", store.FrameTypeImage, "Moon")
+	links := map[string]string{renamed.NasPath: m31.NasPath}
+	st := buildGallery(gallery.Default(), []store.Frame{fits, export, renamed, m31, onlyFits, onlyPNG}, links)
 
-func TestBuildGalleryDefaultFormat(t *testing.T) {
-	fits := frame("/lib/a.fit", store.FrameTypeProcessed, "M 31")
-	png := frame("/lib/a.png", store.FrameTypeImage, "M 31")
-	cfg := gallery.Default()
-	if got := buildGallery(cfg, []store.Frame{fits, png}).info.DefaultFormat; got != gallery.FormatRaster {
-		t.Errorf("auto with exports: %q", got)
+	if len(st.info.Images) != 4 {
+		t.Fatalf("images = %+v, want 4 pictures", st.info.Images)
 	}
-	cfg.Format = gallery.FormatFITS
-	if got := buildGallery(cfg, []store.Frame{fits, png}).info.DefaultFormat; got != gallery.FormatFITS {
-		t.Errorf("forced fits: %q", got)
+	byTitle := map[string]GalleryImage{}
+	for _, img := range st.info.Images {
+		byTitle[img.Title] = img
+	}
+	id := gallery.PublicPath
+	if g := byTitle["M 47"]; g.ImgPath != id(export.NasPath) || g.HQPath != id(fits.NasPath) {
+		t.Errorf("M 47 (linked by name) = %+v, want both files", g)
+	}
+	if g := byTitle["M 31"]; g.ImgPath != id(renamed.NasPath) || g.HQPath != id(m31.NasPath) {
+		t.Errorf("M 31 (linked by hand) = %+v, want both files", g)
+	}
+	if g := byTitle["M 42"]; g.ImgPath != "" || g.HQPath == "" {
+		t.Errorf("M 42 = %+v, want only a high quality file", g)
+	}
+	if g := byTitle["Moon"]; g.ImgPath == "" || g.HQPath != "" {
+		t.Errorf("Moon = %+v, want only an image", g)
+	}
+	// Every file of every picture is reachable; nothing else.
+	for _, f := range []store.Frame{fits, export, renamed, m31, onlyFits, onlyPNG} {
+		if _, ok := st.index.Real(id(f.NasPath)); !ok {
+			t.Errorf("%s must be reachable", f.NasPath)
+		}
+	}
+	// The picture is on the sky through its FITS's plate solution, once.
+	if len(st.info.Sky) != 1 || st.info.Sky[0].Title != "M 47" {
+		t.Errorf("sky = %+v, want the M 47 picture only", st.info.Sky)
 	}
 }
 
