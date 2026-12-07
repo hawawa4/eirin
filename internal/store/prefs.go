@@ -19,6 +19,7 @@ const (
 	KeyColumnConfig        = "column_config"
 	KeyLibraryColumnConfig = "library_column_config"
 	KeySirilPath           = "siril_path"
+	KeyGraXpertPath        = "graxpert_path"
 	KeyProjectsFolder      = "projects_folder"
 	KeyTheme               = "theme"
 	KeyUIState             = "ui_state"
@@ -41,6 +42,7 @@ type Prefs struct {
 	ColumnConfig        string `json:"columnConfig"`
 	LibraryColumnConfig string `json:"libraryColumnConfig"`
 	SirilPath           string `json:"sirilPath"`
+	GraXpertPath        string `json:"graxpertPath"`
 	ProjectsFolder      string `json:"projectsFolder"`
 	Theme               string `json:"theme"`
 	// UIState is an opaque JSON blob owned by the frontend (layout, last
@@ -91,6 +93,9 @@ func (s *Store) Load() Prefs {
 	}
 	if v, ok := s.getString(KeySirilPath); ok {
 		p.SirilPath = v
+	}
+	if v, ok := s.getString(KeyGraXpertPath); ok {
+		p.GraXpertPath = v
 	}
 	if v, ok := s.getString(KeyProjectsFolder); ok {
 		p.ProjectsFolder = v

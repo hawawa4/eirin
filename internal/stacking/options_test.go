@@ -17,3 +17,23 @@ func TestOptionsNormalize(t *testing.T) {
 		t.Errorf("ForNight = %+v", n)
 	}
 }
+
+func TestOptionsNormalizeBackground(t *testing.T) {
+	// Options remembered before the GraXpert method existed have none of its
+	// fields: they must come out as the default (Siril, 2 passes, 0.7).
+	o := Options{BackgroundExtraction: true}.Normalize()
+	if o.BackgroundMethod != BGESiril || o.GraXpertPasses != 2 || o.GraXpertSmoothing != 0.7 || o.UsesGraXpert() {
+		t.Errorf("legacy options = %+v", o)
+	}
+	o = Options{BackgroundExtraction: true, BackgroundMethod: BGEGraXpert, GraXpertPasses: 9, GraXpertSmoothing: 1.5}.Normalize()
+	if o.GraXpertPasses != MaxGraXpertPasses || o.GraXpertSmoothing != 1 || !o.UsesGraXpert() {
+		t.Errorf("clamped = %+v", o)
+	}
+	o = Options{BackgroundExtraction: true, BackgroundMethod: "bogus", GraXpertSmoothing: 0.456}.Normalize()
+	if o.BackgroundMethod != BGESiril || o.GraXpertSmoothing != 0.46 {
+		t.Errorf("unknown method = %+v", o)
+	}
+	if (Options{BackgroundMethod: BGEGraXpert}).UsesGraXpert() {
+		t.Error("GraXpert is only used when background extraction is on")
+	}
+}

@@ -36,9 +36,19 @@ export class Options {
     "restrictFraming": boolean;
 
     /**
-     * BackgroundExtraction runs seqsubsky on every frame before registration.
+     * BackgroundExtraction extracts the background of every frame before
+     * registration (of every stack, when stacks are merged), with
+     * BackgroundMethod: Siril's seqsubsky or GraXpert's AI model.
      */
     "backgroundExtraction": boolean;
+    "backgroundMethod": string;
+
+    /**
+     * GraXpert method only: how many times it runs on each frame (each pass
+     * works on the previous one's result), and its smoothing (0–1).
+     */
+    "graxpertPasses": number;
+    "graxpertSmoothing": number;
 
     /**
      * SPCC colour-calibrates the result (plate solve + spcc); the
@@ -100,6 +110,15 @@ export class Options {
         }
         if (!("backgroundExtraction" in $$source)) {
             this["backgroundExtraction"] = false;
+        }
+        if (!("backgroundMethod" in $$source)) {
+            this["backgroundMethod"] = "";
+        }
+        if (!("graxpertPasses" in $$source)) {
+            this["graxpertPasses"] = 0;
+        }
+        if (!("graxpertSmoothing" in $$source)) {
+            this["graxpertSmoothing"] = 0;
         }
         if (!("spcc" in $$source)) {
             this["spcc"] = false;

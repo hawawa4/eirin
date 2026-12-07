@@ -20,6 +20,7 @@ export {
     EnrichedFileEntry,
     FileEntry,
     FrameSuspect,
+    GraXpertInfo,
     ImportCandidate,
     ImportOutputsResult,
     ImportProgress,

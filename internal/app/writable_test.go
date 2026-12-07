@@ -53,6 +53,7 @@ func TestWriteMethodsReadOnlyInServer(t *testing.T) {
 		"ImportOutputFiles":       func() error { _, err := a.ImportOutputFiles([]string{path}, dir); return err },
 		"RemoveFramesFromProject": func() error { return a.RemoveFramesFromProject(dir, []string{path}) },
 		"SetSirilPath":            func() error { return a.SetSirilPath("/usr/bin/siril") },
+		"SetGraXpertPath":         func() error { return a.SetGraXpertPath("/usr/bin/graxpert") },
 		"BackupDatabase":          func() error { _, err := a.BackupDatabase(); return err },
 		"PublishSnapshot":         a.PublishSnapshot,
 	}

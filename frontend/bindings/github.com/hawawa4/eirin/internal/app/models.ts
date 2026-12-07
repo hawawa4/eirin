@@ -7,6 +7,9 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as graxpert$0 from "../graxpert/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as importer$0 from "../importer/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -682,6 +685,20 @@ export class FrameSuspect {
         return new FrameSuspect($$parsedSource as Partial<FrameSuspect>);
     }
 }
+
+/**
+ * GraXpertInfo describes the detected (or user-configured) GraXpert
+ * installation. Re-exported from the graxpert package for Wails binding
+ * compatibility.
+ */
+export const GraXpertInfo = graxpert$0.Info;
+
+/**
+ * GraXpertInfo describes the detected (or user-configured) GraXpert
+ * installation. Re-exported from the graxpert package for Wails binding
+ * compatibility.
+ */
+export type GraXpertInfo = graxpert$0.Info;
 
 /**
  * ImportCandidate is a file in the source folder not yet in the library.

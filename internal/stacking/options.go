@@ -19,6 +19,19 @@ const (
 	WeightWFWHM   = "wfwhm"
 )
 
+// Background extraction methods (Options.BackgroundMethod).
+const (
+	BGESiril    = "siril"    // Siril's seqsubsky: a polynomial fit, on every frame
+	BGEGraXpert = "graxpert" // GraXpert's AI model, on every frame
+)
+
+// GraXpert background extraction settings.
+const (
+	DefaultGraXpertPasses    = 2
+	MaxGraXpertPasses        = 4
+	DefaultGraXpertSmoothing = 0.7
+)
+
 // SPCC filter choices.
 const (
 	SPCCFilterAuto      = "auto"      // from the FILTER header: LP → Seestar LP, else broadband
@@ -52,8 +65,15 @@ type Options struct {
 	// (-framing=current) instead of the union of all frames (-framing=max).
 	RestrictFraming bool `json:"restrictFraming"`
 
-	// BackgroundExtraction runs seqsubsky on every frame before registration.
-	BackgroundExtraction bool `json:"backgroundExtraction"`
+	// BackgroundExtraction extracts the background of every frame before
+	// registration (of every stack, when stacks are merged), with
+	// BackgroundMethod: Siril's seqsubsky or GraXpert's AI model.
+	BackgroundExtraction bool   `json:"backgroundExtraction"`
+	BackgroundMethod     string `json:"backgroundMethod"`
+	// GraXpert method only: how many times it runs on each frame (each pass
+	// works on the previous one's result), and its smoothing (0–1).
+	GraXpertPasses    int     `json:"graxpertPasses"`
+	GraXpertSmoothing float64 `json:"graxpertSmoothing"`
 
 	// SPCC colour-calibrates the result (plate solve + spcc); the
 	// uncalibrated stack is kept too.
@@ -76,19 +96,22 @@ type Options struct {
 // DefaultOptions returns the form's initial values.
 func DefaultOptions() Options {
 	return Options{
-		FilterFrames:     true,
-		FilterRoundness:  97,
-		FilterWFWHM:      97,
-		FilterBackground: 97,
-		FilterStarCount:  100,
-		Weighting:        WeightNoise,
-		Feather:          false,
-		FeatherAmount:    20,
-		RestrictFraming:  false,
-		SPCC:             false,
-		SPCCFilter:       SPCCFilterAuto,
-		Telescope:        TelescopeAuto,
-		CleanUp:          true,
+		FilterFrames:      true,
+		FilterRoundness:   97,
+		FilterWFWHM:       97,
+		FilterBackground:  97,
+		FilterStarCount:   100,
+		Weighting:         WeightNoise,
+		Feather:           false,
+		FeatherAmount:     20,
+		RestrictFraming:   false,
+		BackgroundMethod:  BGESiril,
+		GraXpertPasses:    DefaultGraXpertPasses,
+		GraXpertSmoothing: DefaultGraXpertSmoothing,
+		SPCC:              false,
+		SPCCFilter:        SPCCFilterAuto,
+		Telescope:         TelescopeAuto,
+		CleanUp:           true,
 	}
 }
 
@@ -116,6 +139,25 @@ func (o Options) Normalize() Options {
 	if o.FeatherAmount > 2000 {
 		o.FeatherAmount = 2000
 	}
+	switch o.BackgroundMethod {
+	case BGESiril, BGEGraXpert:
+	default:
+		o.BackgroundMethod = BGESiril
+	}
+	switch {
+	case o.GraXpertPasses <= 0:
+		o.GraXpertPasses = DefaultGraXpertPasses
+	case o.GraXpertPasses > MaxGraXpertPasses:
+		o.GraXpertPasses = MaxGraXpertPasses
+	}
+	switch {
+	case math.IsNaN(o.GraXpertSmoothing) || o.GraXpertSmoothing <= 0:
+		o.GraXpertSmoothing = DefaultGraXpertSmoothing
+	case o.GraXpertSmoothing > 1:
+		o.GraXpertSmoothing = 1
+	default:
+		o.GraXpertSmoothing = math.Round(o.GraXpertSmoothing*100) / 100
+	}
 	switch o.SPCCFilter {
 	case SPCCFilterAuto, SPCCFilterBroadband, SPCCFilterLP:
 	default:
@@ -125,6 +167,11 @@ func (o Options) Normalize() Options {
 		o.Telescope = TelescopeAuto
 	}
 	return o
+}
+
+// UsesGraXpert reports whether the run will call GraXpert.
+func (o Options) UsesGraXpert() bool {
+	return o.BackgroundExtraction && o.BackgroundMethod == BGEGraXpert
 }
 
 // ForNight returns the options a per-night stack actually uses: the stack

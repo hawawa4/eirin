@@ -67,6 +67,9 @@ func (a *App) StartProjectStack(projectFolder string, opts StackingOptions) erro
 	if err != nil {
 		return err
 	}
+	if err := a.requireGraXpert(opts); err != nil {
+		return err
+	}
 	a.rememberStackOptions(p.ID, opts)
 
 	ctx, err := a.stacks.begin(p, "project")
@@ -146,13 +149,15 @@ func (a *App) rememberStackOptions(projectID int64, opts StackingOptions) {
 }
 
 // stackRun is the plumbing shared by a project stack and a run of nights:
-// the Siril runner, the hooks that feed progress, and the log file.
+// the Siril and GraXpert runners, the hooks that feed progress, and the log
+// file.
 type stackRun struct {
-	a      *App
-	runner stacking.SirilRunner
-	hooks  stacking.Hooks
-	logMu  sync.Mutex
-	log    *os.File
+	a        *App
+	runner   stacking.SirilRunner
+	graxpert stacking.GraXpertRunner
+	hooks    stacking.Hooks
+	logMu    sync.Mutex
+	log      *os.File
 }
 
 func (a *App) newStackRun(exe, workDir string) *stackRun {
@@ -165,6 +170,7 @@ func (a *App) newStackRun(exe, workDir string) *stackRun {
 		}
 	}
 	r.runner = stacking.SirilRunner{Exe: exe, Raw: r.writeLog}
+	r.graxpert = stacking.GraXpertRunner{Exe: a.graxpertExecutable(), Raw: r.writeLog}
 	r.hooks = stacking.Hooks{
 		Step: func(label string) {
 			r.writeLog("=== " + label)
@@ -237,7 +243,7 @@ func (a *App) runProjectStack(ctx context.Context, exe, projectFolder string, pl
 func (a *App) stackProject(ctx context.Context, run *stackRun, projectFolder, workDir string, plan StackPlan, stacks []string, opts StackingOptions) ([]string, int, error) {
 	var result string
 	if plan.Lights >= 2 {
-		lights, err := stacking.StackLights(ctx, run.runner, run.hooks, filepath.Join(projectFolder, projectfs.DirLights), workDir, opts)
+		lights, err := stacking.StackLights(ctx, run.runner, run.graxpert, run.hooks, filepath.Join(projectFolder, projectfs.DirLights), workDir, opts)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -248,7 +254,7 @@ func (a *App) stackProject(ctx context.Context, run *stackRun, projectFolder, wo
 		if result != "" {
 			inputs = append(append([]string{}, stacks...), result)
 		}
-		merged, err := stacking.MergeStacks(ctx, run.runner, run.hooks, inputs, workDir, opts)
+		merged, err := stacking.MergeStacks(ctx, run.runner, run.graxpert, run.hooks, inputs, workDir, opts)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -387,7 +393,7 @@ func (a *App) stackNight(ctx context.Context, run *stackRun, p store.ProjectRow,
 		}
 	}
 
-	stack, err := stacking.StackLights(ctx, run.runner, run.hooks, lightsDir, workDir, opts)
+	stack, err := stacking.StackLights(ctx, run.runner, run.graxpert, run.hooks, lightsDir, workDir, opts)
 	if err != nil {
 		return fail(err)
 	}

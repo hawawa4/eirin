@@ -1,6 +1,12 @@
 <script lang="ts">
   import type * as app from "$models/app";
-  import { GetStackingOptions, GetStackPlan, StartNightStacks, StartProjectStack } from "$app";
+  import {
+    CheckGraXpert,
+    GetStackingOptions,
+    GetStackPlan,
+    StartNightStacks,
+    StartProjectStack,
+  } from "$app";
   import Modal from "../Modal.svelte";
   import { joinPath } from "../../lib/projects/frames";
   import {
@@ -32,9 +38,14 @@
   /** Nightly: destination as a subfolder of the library root. */
   let destSub = $state("individual_stacks");
   let confirmDelete = $state(false);
+  /** Whether GraXpert can be found (null until checked). */
+  let graxpert = $state<app.GraXpertInfo | null>(null);
 
   $effect(() => {
     void load();
+    CheckGraXpert()
+      .then((info) => (graxpert = info))
+      .catch(() => (graxpert = null));
   });
 
   async function load() {
@@ -54,6 +65,13 @@
   let exposureTotal = $derived(sessions.reduce((n, s) => n + s.exposure, 0));
   let destInvalid = $derived(
     !destSub.trim() || destSub.split(/[\\/]/).some((p) => p.trim() === ".."),
+  );
+  let graxpertMissing = $derived(
+    !nightly &&
+      !!opts?.backgroundExtraction &&
+      opts.backgroundMethod === "graxpert" &&
+      graxpert != null &&
+      !graxpert.available,
   );
   let validStacks = $derived(plan?.stacks.filter((s) => !s.missing) ?? []);
   let unweighted = $derived(validStacks.filter((s) => s.stackCount <= 0).length);
@@ -259,6 +277,60 @@
             <span>Background extraction</span>
             <span class="hint">on every frame, before registration</span>
           </label>
+          {#if opts.backgroundExtraction}
+            <div class="bge">
+              <div class="seg" role="radiogroup" aria-label="Background extraction method">
+                <label class:on={opts.backgroundMethod !== "graxpert"}>
+                  <input
+                    type="radio"
+                    name="bge-method"
+                    value="siril"
+                    bind:group={opts.backgroundMethod}
+                  />Regular (Siril)
+                </label>
+                <label class:on={opts.backgroundMethod === "graxpert"}>
+                  <input
+                    type="radio"
+                    name="bge-method"
+                    value="graxpert"
+                    bind:group={opts.backgroundMethod}
+                  />GraXpert (AI)
+                </label>
+              </div>
+              {#if opts.backgroundMethod === "graxpert"}
+                <div class="row">
+                  <label class="num narrow"
+                    >Passes<input
+                      type="number"
+                      min="1"
+                      max="4"
+                      step="1"
+                      bind:value={opts.graxpertPasses}
+                    /></label
+                  >
+                  <label class="num narrow"
+                    >Smoothing<input
+                      type="number"
+                      min="0.05"
+                      max="1"
+                      step="0.05"
+                      bind:value={opts.graxpertSmoothing}
+                    /></label
+                  >
+                </div>
+                <span class="hint">
+                  Runs on the CPU, once per pass on every frame, so it adds a lot of time to the
+                  stack. Each pass works on the previous one's result.
+                </span>
+                {#if graxpertMissing}
+                  <span class="warn-text" role="alert">
+                    GraXpert wasn't found ({graxpert?.executable}). Set its location in Settings, or
+                    use the regular method.
+                  </span>
+                {/if}
+              {/if}
+            </div>
+          {/if}
         </fieldset>
 
         <fieldset class="group">
@@ -342,6 +414,7 @@
       disabled={!opts ||
         starting ||
         nothing ||
+        graxpertMissing ||
         (nightly && (destInvalid || sessions.length === 0 || (opts.deleteSubs && !confirmDelete)))}
     >
       {starting
@@ -432,6 +505,49 @@
     font-size: var(--fs-xs);
     color: var(--text-secondary);
     position: relative;
+  }
+  .num.narrow {
+    width: 110px;
+  }
+  .bge {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-left: 24px;
+  }
+  .seg {
+    display: inline-flex;
+    align-self: flex-start;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .seg label {
+    padding: 4px 12px;
+    font-size: var(--fs-sm);
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+  }
+  .seg label + label {
+    border-left: 1px solid var(--border);
+  }
+  .seg label.on {
+    background: var(--accent);
+    color: var(--bg-base);
+  }
+  .seg input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .seg label:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .warn-text {
+    font-size: var(--fs-xs);
+    color: var(--warning, #d9a441);
   }
   .num.inline {
     flex-direction: row;

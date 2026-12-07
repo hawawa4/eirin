@@ -4,6 +4,7 @@
   import RootFolderSection from "./settings/RootFolderSection.svelte";
   import ProjectsFolderSection from "./settings/ProjectsFolderSection.svelte";
   import SirilSection from "./settings/SirilSection.svelte";
+  import GraXpertSection from "./settings/GraXpertSection.svelte";
   import AppearanceSection from "./settings/AppearanceSection.svelte";
   import DatabaseSection from "./settings/DatabaseSection.svelte";
   import ApiServerSection from "./settings/ApiServerSection.svelte";
@@ -54,6 +55,7 @@
     {#if desktopMode}
       <ProjectsFolderSection {projectsFolder} {onprojectsfolderset} />
       <SirilSection {onsirilchange} />
+      <GraXpertSection />
       <SnapshotPublishSection />
     {/if}
 

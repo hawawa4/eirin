@@ -121,6 +121,7 @@ type pipeline struct {
 	h    Hooks
 	proc string // the folder the sequences live in
 	opts Options
+	gx   BackgroundExtractor // GraXpert; nil when it isn't available
 }
 
 // run executes one step; watch (may be nil) sees every log line too.
@@ -296,7 +297,7 @@ const lightsStackName = "lights_stacked"
 // StackLights stacks the FITS files in lightsDir (Seestar subs, usually links
 // to the library), working in workDir/process, which is recreated. It returns
 // the path of the stack, inside the work folder.
-func StackLights(ctx context.Context, r Runner, h Hooks, lightsDir, workDir string, o Options) (string, error) {
+func StackLights(ctx context.Context, r Runner, gx BackgroundExtractor, h Hooks, lightsDir, workDir string, o Options) (string, error) {
 	n := CountFITS(lightsDir)
 	if n < 2 {
 		return "", fmt.Errorf("need at least 2 light frames to stack, found %d in %s", n, lightsDir)
@@ -308,7 +309,7 @@ func StackLights(ctx context.Context, r Runner, h Hooks, lightsDir, workDir stri
 	if err := os.MkdirAll(proc, 0o750); err != nil {
 		return "", err
 	}
-	p := &pipeline{ctx: ctx, r: r, h: h, proc: proc, opts: o}
+	p := &pipeline{ctx: ctx, r: r, gx: gx, h: h, proc: proc, opts: o}
 
 	// link makes symlinks to the subs (no copy); calibrate reads through them
 	// and writes debayered frames, so nothing ever writes to the library.
@@ -332,17 +333,14 @@ func StackLights(ctx context.Context, r Runner, h Hooks, lightsDir, workDir stri
 	seq := "pp_lights_"
 
 	if o.BackgroundExtraction {
-		if err := p.run("Background extraction", []string{
-			"cd " + quote(proc),
-			"seqsubsky " + seq + " 1 -samples=10 -tolerance=2.0",
-		}, nil); err != nil {
+		next, err := p.extractBackground(seq)
+		if err != nil {
 			return "", err
 		}
-		if err := p.requireSeq("Background extraction", "bkg_"+seq); err != nil {
-			return "", err
+		if next != seq {
+			p.cleanSeq(seq)
+			seq = next
 		}
-		p.cleanSeq(seq)
-		seq = "bkg_" + seq
 	}
 
 	if err := p.register(seq); err != nil {
@@ -381,7 +379,7 @@ const mergeStackName = "merged"
 // it solves and the inputs usually are library files. It returns the path of
 // the merged stack, inside the work folder. With a single input it returns
 // that input's copy (there is nothing to merge).
-func MergeStacks(ctx context.Context, r Runner, h Hooks, inputs []string, workDir string, o Options) (string, error) {
+func MergeStacks(ctx context.Context, r Runner, gx BackgroundExtractor, h Hooks, inputs []string, workDir string, o Options) (string, error) {
 	if len(inputs) == 0 {
 		return "", errors.New("no stacks to merge")
 	}
@@ -417,7 +415,7 @@ func MergeStacks(ctx context.Context, r Runner, h Hooks, inputs []string, workDi
 		return copies[0], nil
 	}
 
-	p := &pipeline{ctx: ctx, r: r, h: h, proc: proc, opts: o}
+	p := &pipeline{ctx: ctx, r: r, gx: gx, h: h, proc: proc, opts: o}
 	if err := p.run("Linking stacks", linkCommands(in, "stacks", proc), nil); err != nil {
 		return "", err
 	}
@@ -426,16 +424,11 @@ func MergeStacks(ctx context.Context, r Runner, h Hooks, inputs []string, workDi
 	}
 	seq := "stacks_"
 	if o.BackgroundExtraction {
-		if err := p.run("Background extraction", []string{
-			"cd " + quote(proc),
-			"seqsubsky " + seq + " 1 -samples=10 -tolerance=2.0",
-		}, nil); err != nil {
+		next, err := p.extractBackground(seq)
+		if err != nil {
 			return "", err
 		}
-		if err := p.requireSeq("Background extraction", "bkg_"+seq); err != nil {
-			return "", err
-		}
-		seq = "bkg_" + seq
+		seq = next
 	}
 	if err := p.register(seq); err != nil {
 		return "", err
