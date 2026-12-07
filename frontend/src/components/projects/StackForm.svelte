@@ -55,7 +55,9 @@
         destSub = o.destination.slice(rootFolder.length).replace(/^[\\/]+/, "");
       }
       if (!nightly) plan = await GetStackPlan(project.folder);
-      opts = o;
+      // A plain copy: Svelte only tracks edits to plain objects, and Wails
+      // hands back a class instance (the {#if opts.…} blocks wouldn't update).
+      opts = { ...o };
     } catch (e) {
       loadError = String(e);
     }
