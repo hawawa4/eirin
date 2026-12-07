@@ -1,13 +1,16 @@
 <script lang="ts">
   import type * as app from "$models/app";
-  import { DeleteProject } from "$app";
+  import { DeleteProject, MarkStackQueueDone, ProjectStackQueueEntry } from "$app";
   import Modal from "../Modal.svelte";
+  import { queueLabel } from "../../lib/projects/stackQueue";
+  import { plural } from "../../lib/utils";
+  import { toast } from "../../lib/toast.svelte";
 
   interface Props {
     project: app.Project;
     onclose: () => void;
-    /** `folderDeleted`: the folder went too, not just the list entry. */
-    onremoved: (p: app.Project, folderDeleted: boolean) => void;
+    /** `folderDeleted`: the folder went too, not just the list entry. `markedDone`: its stack queue entry was marked done. */
+    onremoved: (p: app.Project, folderDeleted: boolean, markedDone: boolean) => void;
   }
   let { project, onclose, onremoved }: Props = $props();
 
@@ -15,17 +18,42 @@
   let error = $state("");
   let deleteFolder = $state(true);
 
+  /** The stack queue entry this project came from, while it is still in the queue. */
+  let queueEntry = $state<app.StackQueueRef | null>(null);
+  let markDone = $state(false);
+  $effect(() => {
+    let cancelled = false;
+    ProjectStackQueueEntry(project.id)
+      .then((e) => {
+        if (!cancelled) queueEntry = e;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
+
   async function remove() {
     removing = true;
     error = "";
     try {
       await DeleteProject(project.id, deleteFolder);
-      onremoved(project, deleteFolder);
     } catch (e) {
       error = String(e);
-    } finally {
       removing = false;
+      return;
     }
+    let markedDone = false;
+    if (queueEntry && markDone) {
+      try {
+        await MarkStackQueueDone(queueEntry.key);
+        markedDone = true;
+      } catch (e) {
+        toast.error(`Deleted, but couldn't mark it done in the stack queue: ${e}`);
+      }
+    }
+    removing = false;
+    onremoved(project, deleteFolder, markedDone);
   }
 </script>
 
@@ -49,6 +77,15 @@
     <p class="safe">Your frames in the library aren't affected — the links only point at them.</p>
   {:else}
     <p>The project leaves Eirin's list; the folder stays on disk as it is.</p>
+  {/if}
+  {#if queueEntry}
+    <label class="opt">
+      <input type="checkbox" bind:checked={markDone} disabled={removing} />
+      <span>
+        Mark <strong>{queueLabel(queueEntry)}</strong> as done in the stack queue
+        <span class="safe">(hidden for {plural(queueEntry.doneDays, "day")})</span>
+      </span>
+    </label>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 

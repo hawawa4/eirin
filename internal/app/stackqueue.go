@@ -73,6 +73,16 @@ type StackQueueCreated struct {
 	Error   string   `json:"error"`
 }
 
+// StackQueueRef names a stack queue entry.
+type StackQueueRef struct {
+	Key       string `json:"key"`
+	Object    string `json:"object"`
+	Telescope string `json:"telescope"`
+	Filter    string `json:"filter"`
+	// DoneDays is how long marking it done hides it.
+	DoneDays int `json:"doneDays"`
+}
+
 // queueNow is the queue's clock (tests replace it).
 var queueNow = time.Now
 
@@ -184,6 +194,31 @@ func (a *App) GetStackQueue() (StackQueue, error) {
 		q.Entries = append(q.Entries, qe)
 	}
 	return q, nil
+}
+
+// ProjectStackQueueEntry returns the stack queue entry the project was last
+// created from, if the entry is still in the queue (so marking it done
+// matters); nil otherwise. Deleting a project offers to mark it done.
+func (a *App) ProjectStackQueueEntry(projectID int64) (*StackQueueRef, error) {
+	s := a.stackQueueSettings()
+	entries, rows, err := a.buildStackQueue(s, queueNow())
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if r.LastProjectID != projectID {
+			continue
+		}
+		for _, e := range entries {
+			if e.Key == r.GroupKey {
+				return &StackQueueRef{
+					Key: e.Key, Object: e.Object, Telescope: e.Telescope, Filter: e.Filter,
+					DoneDays: s.DoneDays,
+				}, nil
+			}
+		}
+	}
+	return nil, nil
 }
 
 // MarkStackQueueDone hides the entry for the configured number of days;

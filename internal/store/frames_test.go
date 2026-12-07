@@ -45,9 +45,9 @@ func TestClassifyFrameType(t *testing.T) {
 
 func TestClassifyRasterType(t *testing.T) {
 	tests := map[string]string{
-		"/data/M31_final.png":     FrameTypeProcessed,
-		"/data/HERO.jpg":          FrameTypeProcessed,
-		"/data/m42 processed.tif": FrameTypeProcessed,
+		"/data/M31_final.png":     FrameTypeImage,
+		"/data/HERO.jpg":          FrameTypeImage,
+		"/data/m42 processed.tif": FrameTypeImage,
 		"/data/m42.png":           FrameTypeImage,
 		"/data/heron.jpg":         FrameTypeImage,
 	}

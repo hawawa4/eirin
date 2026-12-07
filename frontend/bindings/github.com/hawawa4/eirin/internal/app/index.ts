@@ -45,6 +45,7 @@ export {
     StackQueueDone,
     StackQueueEntry,
     StackQueueNight,
+    StackQueueRef,
     StackQueueSettings,
     StackingOptions,
     StackingResult,

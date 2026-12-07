@@ -334,7 +334,7 @@ func TestGetProjectOutputFilesFrameType(t *testing.T) {
 	want := map[string]string{
 		"result.fit":     store.FrameTypeStacked,
 		"M31_FINAL.fit":  store.FrameTypeProcessed,
-		"m31-hero.png":   store.FrameTypeProcessed,
+		"m31-hero.png":   store.FrameTypeImage,
 		"m31.tif":        store.FrameTypeImage,
 		"siril.log":      "",
 	}
@@ -413,5 +413,39 @@ func TestNightlyProjectGroupsLightsBySession(t *testing.T) {
 	}
 	if err := a.AddFramesToProject(p.Folder, []string{filepath.Join(nas, "dark.fit")}, "symlink"); err == nil || !strings.Contains(err.Error(), "per-night") {
 		t.Errorf("dark only: err = %v", err)
+	}
+}
+
+// Saving outputs publishes the processed ones only: never stacks or plain images
+// (a PNG is always an image, whatever its name says).
+func TestImportOutputFilesMarksOnlyProcessedPublic(t *testing.T) {
+	skipInServer(t)
+	a := newTestApp(t)
+	proj, dest := t.TempDir(), t.TempDir()
+	png := filepath.Join(proj, "M31_FINAL.png")
+	writeTestFile(t, png, "x")
+	if _, err := a.ImportOutputFiles([]string{png}, dest); err != nil {
+		t.Fatal(err)
+	}
+	// FITS records, as indexing a processed result and a Siril stack gives.
+	processed := filepath.Join(dest, "M31_FINAL.fit")
+	stack := filepath.Join(dest, "r_stack.fit")
+	must(t, a.store().UpsertFrame(processed, store.Frame{CachedAt: 1, FrameType: store.FrameTypeProcessed}))
+	must(t, a.store().UpsertFrame(stack, store.Frame{CachedAt: 1, FrameType: store.FrameTypeStacked}))
+
+	saved := filepath.Join(dest, "M31_FINAL.png")
+	paths := []string{saved, processed, stack}
+	must(t, a.markProcessedPublic(paths))
+	frames, err := a.store().GetFrames(paths)
+	must(t, err)
+	want := map[string]bool{saved: false, processed: true, stack: false}
+	for p, pub := range want {
+		f, ok := frames[p]
+		if !ok || f.Public != pub {
+			t.Errorf("%s: indexed=%v public=%v, want public=%v", filepath.Base(p), ok, f.Public, pub)
+		}
+	}
+	if f := frames[saved]; f.FrameType != store.FrameTypeImage {
+		t.Errorf("saved PNG is %q, want image", f.FrameType)
 	}
 }

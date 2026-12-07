@@ -82,8 +82,9 @@
     library files are never overwritten.
   </p>
   <p class="intro hint">
-    Files with <strong>PROCESSED</strong>, <strong>FINAL</strong> or <strong>HERO</strong> in the name
-    are tagged as processed (PROC).
+    FITS files with <strong>PROCESSED</strong>, <strong>FINAL</strong> or <strong>HERO</strong> in
+    the name are tagged as processed (PROC) and marked <strong>public</strong>, so they show in the
+    public gallery. Stacks and PNG/JPEG/TIFF pictures (IMG) are never made public.
   </p>
 
   <form id="save-outputs-form" class="form" onsubmit={submit}>

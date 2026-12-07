@@ -83,6 +83,14 @@ func TestStackQueueCreateDoneUndo(t *testing.T) {
 		t.Errorf("creating must not take the entry out of the queue, and must show the last project: %+v", q.Entries)
 	}
 
+	// The last project made from the entry is linked to it; others aren't.
+	if ref, err := a.ProjectStackQueueEntry(q.Entries[0].LastProject.ID); err != nil || ref == nil || ref.Key != e.Key || ref.DoneDays <= 0 {
+		t.Errorf("ProjectStackQueueEntry(last project) = %+v, %v", ref, err)
+	}
+	if ref, err := a.ProjectStackQueueEntry(q.Entries[0].LastProject.ID + 100); err != nil || ref != nil {
+		t.Errorf("ProjectStackQueueEntry(unrelated) = %+v, %v", ref, err)
+	}
+
 	// Unknown entries fail on their own.
 	res, err := a.CreateStackQueueProjects([]StackQueueCreate{{Key: "nope"}}, "")
 	must(t, err)
@@ -101,6 +109,13 @@ func TestStackQueueCreateDoneUndo(t *testing.T) {
 	if len(q.Entries) != 1 || len(q.Done) != 0 {
 		t.Errorf("after undo: entries %+v done %+v", q.Entries, q.Done)
 	}
+
+	// A project whose entry is done (or gone) has nothing to mark.
+	must(t, a.MarkStackQueueDone(e.Key))
+	if ref, _ := a.ProjectStackQueueEntry(q.Entries[0].LastProject.ID); ref != nil {
+		t.Errorf("entry already done, got %+v", ref)
+	}
+	must(t, a.UndoStackQueueDone(e.Key))
 
 	// Once the done period is over, the old nights don't count any more.
 	must(t, a.MarkStackQueueDone(e.Key))

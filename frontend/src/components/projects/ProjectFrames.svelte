@@ -34,11 +34,20 @@
   }: Props = $props();
 
   let sections = $derived(sectionsByType(frames, frameTypesFor(kind)));
-  const collapsed = new SvelteSet<string>();
+  // Every frame list starts collapsed (in every project): the outputs are what
+  // the user comes for. What they expand is forgotten when switching project.
+  const expanded = new SvelteSet<string>();
+  let lastProject = -1;
+  $effect(() => {
+    if (projectId !== lastProject) {
+      lastProject = projectId;
+      expanded.clear();
+    }
+  });
 
   function toggle(type: string) {
-    if (collapsed.has(type)) collapsed.delete(type);
-    else collapsed.add(type);
+    if (expanded.has(type)) expanded.delete(type);
+    else expanded.add(type);
   }
 </script>
 
@@ -60,7 +69,7 @@
     <div class="state">Loading frames…</div>
   {:else}
     {#each sections as s (s.type)}
-      {@const open = !collapsed.has(s.type)}
+      {@const open = expanded.has(s.type)}
       <div class="type-section">
         <button class="type-hdr" aria-expanded={open} onclick={() => toggle(s.type)}>
           <span class="chevron" aria-hidden="true">{open ? "▾" : "▸"}</span>

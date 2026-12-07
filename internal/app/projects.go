@@ -319,7 +319,8 @@ type ImportOutputsResult struct {
 // far (listed in Copied). Metadata (object, telescope, instrument, filter) is
 // inherited from the first project light frame found in the DB; if that
 // leaves telescope empty and the output already has WCS, it's best-effort
-// tagged from its field of view instead (see tagTelescopeByFOV).
+// tagged from its field of view instead (see tagTelescopeByFOV). Copied files
+// indexed as processed are marked public (see SetFilesPublic); stacks never are.
 func (a *App) ImportOutputFiles(filePaths []string, destFolder string) (ImportOutputsResult, error) {
 	if err := a.requireWritable(); err != nil {
 		return ImportOutputsResult{}, err
@@ -351,10 +352,18 @@ func (a *App) ImportOutputFiles(filePaths []string, destFolder string) (ImportOu
 	if len(filePaths) > 0 {
 		meta = a.projectLightMeta(filepath.Dir(filePaths[0]))
 	}
+	var copiedPaths []string
 	defer func() {
-		if len(res.Copied) > 0 {
-			a.emitEvent("library:updated", nil)
+		if len(copiedPaths) == 0 {
+			return
 		}
+		// Processed outputs are the user's finished pictures: show them in the
+		// public gallery. Stacks and anything else are never made public here.
+		if err := a.markProcessedPublic(copiedPaths); err != nil {
+			slog.Warn("projects: marking saved outputs public", "err", err)
+		}
+		a.emitEvent("library:updated", nil)
+		a.emitEvent("library:public-changed", nil)
 	}()
 
 	for _, src := range filePaths {
@@ -377,8 +386,25 @@ func (a *App) ImportOutputFiles(filePaths []string, destFolder string) (ImportOu
 			a.tagTelescopeByFOV(dst)
 		}
 		res.Copied = append(res.Copied, name)
+		copiedPaths = append(copiedPaths, dst)
 	}
 	return res, nil
+}
+
+// markProcessedPublic marks those of paths that are indexed as processed
+// frames public. Stacked frames (and any other type) are left alone.
+func (a *App) markProcessedPublic(paths []string) error {
+	frames, err := a.store().GetFrames(paths)
+	if err != nil {
+		return err
+	}
+	var processed []string
+	for _, p := range paths {
+		if f, ok := frames[p]; ok && f.FrameType == store.FrameTypeProcessed {
+			processed = append(processed, p)
+		}
+	}
+	return a.store().SetFramesPublic(processed, true)
 }
 
 // validateOutputDest rejects destinations that are relative, contain ".."

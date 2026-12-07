@@ -76,8 +76,9 @@ type Frame struct {
 	Public bool
 }
 
-// processedWords mark a finished result when one appears as a word in a file
-// name ("M31_final.tif", "NGC7000-HERO.png", "M31Final.fit").
+// processedWords mark a finished FITS result when one appears as a word in a
+// file name ("M31_final.fit", "NGC7000-HERO.fits", "M31Final.fit"). Rasters are
+// never processed.
 var processedWords = map[string]bool{"processed": true, "final": true, "hero": true}
 
 // IsProcessedName reports whether the file name contains PROCESSED, FINAL or
@@ -122,12 +123,10 @@ func nameWords(s string) []string {
 	return words
 }
 
-// ClassifyRasterType is the frame type for a raster (PNG/JPEG/TIFF) file:
-// processed when its name says so, otherwise image.
+// ClassifyRasterType is the frame type for a raster (PNG/JPEG/TIFF) file: always
+// image. Only FITS files are ever processed (see ClassifyFrameType), whatever a
+// picture's name says.
 func ClassifyRasterType(path string) string {
-	if IsProcessedName(path) {
-		return FrameTypeProcessed
-	}
 	return FrameTypeImage
 }
 

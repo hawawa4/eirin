@@ -519,16 +519,17 @@
     toast.success(`Created project “${p.name}”`);
   }
 
-  function onRemoved(p: app.Project, folderDeleted: boolean) {
+  function onRemoved(p: app.Project, folderDeleted: boolean, markedDone: boolean) {
     removeTarget = null;
     projects = projects.filter((x) => x.id !== p.id);
     if (selected?.id === p.id) clearSelection();
     if (ui.lastProjectId === p.id) ui.lastProjectId = null;
     void loadQueue();
+    const queueNote = markedDone ? " Marked done in the stack queue." : "";
     if (folderDeleted) {
-      toast.success(`Deleted project “${p.name}” and its folder`);
+      toast.success(`Deleted project “${p.name}” and its folder.${queueNote}`);
     } else {
-      toast.success(`Removed “${p.name}” from the list. Its folder is still on disk.`, {
+      toast.success(`Removed “${p.name}” from the list. Its folder is still on disk.${queueNote}`, {
         action: { label: "Open folder", run: () => OpenFolder(p.folder) },
         timeout: 8000,
       });

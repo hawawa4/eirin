@@ -1898,6 +1898,50 @@ export const StackQueueNight = stackqueue$0.Night;
 export type StackQueueNight = stackqueue$0.Night;
 
 /**
+ * StackQueueRef names a stack queue entry.
+ */
+export class StackQueueRef {
+    "key": string;
+    "object": string;
+    "telescope": string;
+    "filter": string;
+
+    /**
+     * DoneDays is how long marking it done hides it.
+     */
+    "doneDays": number;
+
+    /** Creates a new StackQueueRef instance. */
+    constructor($$source: Partial<StackQueueRef> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("object" in $$source)) {
+            this["object"] = "";
+        }
+        if (!("telescope" in $$source)) {
+            this["telescope"] = "";
+        }
+        if (!("filter" in $$source)) {
+            this["filter"] = "";
+        }
+        if (!("doneDays" in $$source)) {
+            this["doneDays"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueueRef instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueueRef {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new StackQueueRef($$parsedSource as Partial<StackQueueRef>);
+    }
+}
+
+/**
  * StackQueueSettings are the queue's settings (see stackqueue.Settings).
  */
 export const StackQueueSettings = stackqueue$0.Settings;

@@ -481,7 +481,8 @@ export function HardDeleteFile(path: string): $CancellablePromise<void> {
  * far (listed in Copied). Metadata (object, telescope, instrument, filter) is
  * inherited from the first project light frame found in the DB; if that
  * leaves telescope empty and the output already has WCS, it's best-effort
- * tagged from its field of view instead (see tagTelescopeByFOV).
+ * tagged from its field of view instead (see tagTelescopeByFOV). Copied files
+ * indexed as processed are marked public (see SetFilesPublic); stacks never are.
  */
 export function ImportOutputFiles(filePaths: string[], destFolder: string): $CancellablePromise<$models.ImportOutputsResult> {
     return $Call.ByID(3674431189, filePaths, destFolder).then(($result: any) => {
@@ -581,6 +582,17 @@ export function OpenWithSiril(filePath: string): $CancellablePromise<void> {
 }
 
 /**
+ * ProjectStackQueueEntry returns the stack queue entry the project was last
+ * created from, if the entry is still in the queue (so marking it done
+ * matters); nil otherwise. Deleting a project offers to mark it done.
+ */
+export function ProjectStackQueueEntry(projectID: number): $CancellablePromise<$models.StackQueueRef | null> {
+    return $Call.ByID(3870170972, projectID).then(($result: any) => {
+        return $$createType40($result);
+    });
+}
+
+/**
  * PublishSnapshot publishes the library snapshot now, whether or not anything
  * changed.
  */
@@ -590,7 +602,7 @@ export function PublishSnapshot(): $CancellablePromise<void> {
 
 export function ReadFITSHeader(path: string): $CancellablePromise<fits$0.FITSHeader | null> {
     return $Call.ByID(1775527807, path).then(($result: any) => {
-        return $$createType40($result);
+        return $$createType42($result);
     });
 }
 
@@ -643,7 +655,7 @@ export function RevealPath(path: string): $CancellablePromise<void> {
  */
 export function ScanImportCandidates(sourceFolder: string, extensions: string[]): $CancellablePromise<$models.ImportCandidate[]> {
     return $Call.ByID(2590149388, sourceFolder, extensions).then(($result: any) => {
-        return $$createType42($result);
+        return $$createType44($result);
     });
 }
 
@@ -736,7 +748,7 @@ export function SetSirilPath(path: string): $CancellablePromise<void> {
  */
 export function SetStackQueueSettings(s: $models.StackQueueSettings): $CancellablePromise<$models.StackQueueSettings> {
     return $Call.ByID(370784152, s).then(($result: any) => {
-        return $$createType43($result);
+        return $$createType45($result);
     });
 }
 
@@ -796,7 +808,7 @@ export function StartProjectStack(projectFolder: string, opts: $models.StackingO
  */
 export function SuggestRejects(rootPath: string, threshold: number): $CancellablePromise<$models.SuggestResult[]> {
     return $Call.ByID(3483751288, rootPath, threshold).then(($result: any) => {
-        return $$createType45($result);
+        return $$createType47($result);
     });
 }
 
@@ -870,10 +882,12 @@ const $$createType35 = $models.EnrichedFileEntry.createFrom;
 const $$createType36 = $Create.Array($$createType35);
 const $$createType37 = $Create.Array($$createType4);
 const $$createType38 = store$0.Prefs.createFrom;
-const $$createType39 = fits$0.FITSHeader.createFrom;
+const $$createType39 = $models.StackQueueRef.createFrom;
 const $$createType40 = $Create.Nullable($$createType39);
-const $$createType41 = importer$0.Candidate.createFrom;
-const $$createType42 = $Create.Array($$createType41);
-const $$createType43 = stackqueue$0.Settings.createFrom;
-const $$createType44 = $models.SuggestResult.createFrom;
-const $$createType45 = $Create.Array($$createType44);
+const $$createType41 = fits$0.FITSHeader.createFrom;
+const $$createType42 = $Create.Nullable($$createType41);
+const $$createType43 = importer$0.Candidate.createFrom;
+const $$createType44 = $Create.Array($$createType43);
+const $$createType45 = stackqueue$0.Settings.createFrom;
+const $$createType46 = $models.SuggestResult.createFrom;
+const $$createType47 = $Create.Array($$createType46);
