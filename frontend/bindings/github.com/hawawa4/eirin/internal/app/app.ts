@@ -277,11 +277,20 @@ export function GetAtlasIndex(rootPath: string): $CancellablePromise<$models.Atl
 }
 
 /**
+ * GetAutoAnalysisStatus returns the background analysis state.
+ */
+export function GetAutoAnalysisStatus(): $CancellablePromise<$models.AutoAnalysisStatus> {
+    return $Call.ByID(1790170553).then(($result: any) => {
+        return $$createType14($result);
+    });
+}
+
+/**
  * GetCatalog returns all catalog objects (stars and DSOs) for the Sky Atlas star layer.
  */
 export function GetCatalog(): $CancellablePromise<$models.CatalogObject[]> {
     return $Call.ByID(2280456341).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType16($result);
     });
 }
 
@@ -291,7 +300,7 @@ export function GetCatalog(): $CancellablePromise<$models.CatalogObject[]> {
  */
 export function GetImportStatus(): $CancellablePromise<$models.ImportProgress> {
     return $Call.ByID(1898321893).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType17($result);
     });
 }
 
@@ -301,7 +310,7 @@ export function GetImportStatus(): $CancellablePromise<$models.ImportProgress> {
  */
 export function GetLibraryFrames(rootPath: string): $CancellablePromise<$models.LibraryFrame[]> {
     return $Call.ByID(1729763907, rootPath).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -312,7 +321,7 @@ export function GetLibraryFrames(rootPath: string): $CancellablePromise<$models.
  */
 export function GetLibraryFramesByType(rootPath: string, frameType: string): $CancellablePromise<$models.LibraryFrame[]> {
     return $Call.ByID(991427518, rootPath, frameType).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -324,7 +333,7 @@ export function GetLibraryFramesByType(rootPath: string, frameType: string): $Ca
  */
 export function GetLightCoverage(rootPath: string): $CancellablePromise<$models.LightCoverage> {
     return $Call.ByID(615631664, rootPath).then(($result: any) => {
-        return $$createType19($result);
+        return $$createType20($result);
     });
 }
 
@@ -334,7 +343,7 @@ export function GetLightCoverage(rootPath: string): $CancellablePromise<$models.
  */
 export function GetLightFramesPaged(rootPath: string, objects: string[], offset: number): $CancellablePromise<$models.PagedLightFrames> {
     return $Call.ByID(2285453405, rootPath, objects, offset).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType21($result);
     });
 }
 
@@ -343,7 +352,7 @@ export function GetLightFramesPaged(rootPath: string, objects: string[], offset:
  */
 export function GetLightObjects(rootPath: string): $CancellablePromise<string[]> {
     return $Call.ByID(316973662, rootPath).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType22($result);
     });
 }
 
@@ -353,7 +362,7 @@ export function GetLightObjects(rootPath: string): $CancellablePromise<string[]>
  */
 export function GetNightSessions(projectFolder: string): $CancellablePromise<$models.NightSession[]> {
     return $Call.ByID(3772035853, projectFolder).then(($result: any) => {
-        return $$createType23($result);
+        return $$createType24($result);
     });
 }
 
@@ -365,7 +374,7 @@ export function GetNightSessions(projectFolder: string): $CancellablePromise<$mo
  */
 export function GetPictures(rootPath: string): $CancellablePromise<$models.LibraryFrame[]> {
     return $Call.ByID(3706075573, rootPath).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -375,7 +384,7 @@ export function GetPictures(rootPath: string): $CancellablePromise<$models.Libra
  */
 export function GetProjectCheck(projectFolder: string): $CancellablePromise<$models.ProjectCheck> {
     return $Call.ByID(3857931537, projectFolder).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType25($result);
     });
 }
 
@@ -385,7 +394,7 @@ export function GetProjectCheck(projectFolder: string): $CancellablePromise<$mod
  */
 export function GetProjectFrames(projectFolder: string): $CancellablePromise<string[]> {
     return $Call.ByID(480177941, projectFolder).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType22($result);
     });
 }
 
@@ -398,7 +407,7 @@ export function GetProjectFrames(projectFolder: string): $CancellablePromise<str
  */
 export function GetProjectLibraryFrames(projectFolder: string): $CancellablePromise<$models.LibraryFrame[]> {
     return $Call.ByID(425723200, projectFolder).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -409,7 +418,7 @@ export function GetProjectLibraryFrames(projectFolder: string): $CancellableProm
  */
 export function GetProjectOutputFiles(projectFolder: string): $CancellablePromise<$models.ProjectOutputFile[]> {
     return $Call.ByID(3884401349, projectFolder).then(($result: any) => {
-        return $$createType26($result);
+        return $$createType27($result);
     });
 }
 
@@ -426,7 +435,7 @@ export function GetProjectsFolder(): $CancellablePromise<string> {
  */
 export function GetSnapshotStatus(): $CancellablePromise<$models.SnapshotStatus> {
     return $Call.ByID(1964565836).then(($result: any) => {
-        return $$createType27($result);
+        return $$createType28($result);
     });
 }
 
@@ -436,7 +445,7 @@ export function GetSnapshotStatus(): $CancellablePromise<$models.SnapshotStatus>
  */
 export function GetStackPlan(projectFolder: string): $CancellablePromise<$models.StackPlan> {
     return $Call.ByID(3417844565, projectFolder).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType29($result);
     });
 }
 
@@ -446,7 +455,7 @@ export function GetStackPlan(projectFolder: string): $CancellablePromise<$models
  */
 export function GetStackQueue(): $CancellablePromise<$models.StackQueue> {
     return $Call.ByID(1876988441).then(($result: any) => {
-        return $$createType29($result);
+        return $$createType30($result);
     });
 }
 
@@ -457,7 +466,7 @@ export function GetStackQueue(): $CancellablePromise<$models.StackQueue> {
  */
 export function GetStackingOptions(projectFolder: string): $CancellablePromise<$models.StackingOptions> {
     return $Call.ByID(3858065676, projectFolder).then(($result: any) => {
-        return $$createType30($result);
+        return $$createType31($result);
     });
 }
 
@@ -467,7 +476,7 @@ export function GetStackingOptions(projectFolder: string): $CancellablePromise<$
  */
 export function GetStackingStatus(): $CancellablePromise<$models.StackingStatus> {
     return $Call.ByID(1324966444).then(($result: any) => {
-        return $$createType31($result);
+        return $$createType32($result);
     });
 }
 
@@ -497,7 +506,7 @@ export function HardDeleteFile(path: string): $CancellablePromise<void> {
  */
 export function ImportOutputFiles(filePaths: string[], destFolder: string): $CancellablePromise<$models.ImportOutputsResult> {
     return $Call.ByID(3674431189, filePaths, destFolder).then(($result: any) => {
-        return $$createType32($result);
+        return $$createType33($result);
     });
 }
 
@@ -531,7 +540,7 @@ export function LinkImages(procPath: string, imgPath: string): $CancellablePromi
 
 export function ListDirectory(path: string): $CancellablePromise<$models.FileEntry[]> {
     return $Call.ByID(1182641653, path).then(($result: any) => {
-        return $$createType34($result);
+        return $$createType35($result);
     });
 }
 
@@ -542,7 +551,7 @@ export function ListDirectory(path: string): $CancellablePromise<$models.FileEnt
  */
 export function ListDirectoryEnriched(path: string): $CancellablePromise<$models.EnrichedFileEntry[]> {
     return $Call.ByID(2240621337, path).then(($result: any) => {
-        return $$createType36($result);
+        return $$createType37($result);
     });
 }
 
@@ -551,7 +560,7 @@ export function ListDirectoryEnriched(path: string): $CancellablePromise<$models
  */
 export function ListProjects(): $CancellablePromise<$models.Project[]> {
     return $Call.ByID(217387348).then(($result: any) => {
-        return $$createType37($result);
+        return $$createType38($result);
     });
 }
 
@@ -560,13 +569,14 @@ export function ListProjects(): $CancellablePromise<$models.Project[]> {
  */
 export function LoadPrefs(): $CancellablePromise<store$0.Prefs> {
     return $Call.ByID(361579588).then(($result: any) => {
-        return $$createType38($result);
+        return $$createType39($result);
     });
 }
 
 /**
  * MarkStackQueueDone hides the entry for the configured number of days;
- * afterwards only nights captured after now bring it back.
+ * afterwards only nights captured after now bring it back. Every name of
+ * the entry is marked, with the same time.
  */
 export function MarkStackQueueDone(key: string): $CancellablePromise<void> {
     return $Call.ByID(912573808, key);
@@ -609,7 +619,7 @@ export function OpenWithSiril(filePath: string): $CancellablePromise<void> {
  */
 export function ProjectStackQueueEntry(projectID: number): $CancellablePromise<$models.StackQueueRef | null> {
     return $Call.ByID(3870170972, projectID).then(($result: any) => {
-        return $$createType40($result);
+        return $$createType41($result);
     });
 }
 
@@ -623,7 +633,7 @@ export function PublishSnapshot(): $CancellablePromise<void> {
 
 export function ReadFITSHeader(path: string): $CancellablePromise<fits$0.FITSHeader | null> {
     return $Call.ByID(1775527807, path).then(($result: any) => {
-        return $$createType42($result);
+        return $$createType43($result);
     });
 }
 
@@ -667,6 +677,14 @@ export function RevealPath(path: string): $CancellablePromise<void> {
 }
 
 /**
+ * RunAutoAnalysisNow starts a background pass now instead of at the next
+ * scheduled one.
+ */
+export function RunAutoAnalysisNow(): $CancellablePromise<void> {
+    return $Call.ByID(2673084474);
+}
+
+/**
  * ScanImportCandidates walks sourceFolder and returns files whose basename does
  * not already appear in the frames database. extensions limits which file types
  * are included (e.g. ["fit","fits","png"]); an empty slice includes everything.
@@ -676,7 +694,7 @@ export function RevealPath(path: string): $CancellablePromise<void> {
  */
 export function ScanImportCandidates(sourceFolder: string, extensions: string[]): $CancellablePromise<$models.ImportCandidate[]> {
     return $Call.ByID(2590149388, sourceFolder, extensions).then(($result: any) => {
-        return $$createType44($result);
+        return $$createType45($result);
     });
 }
 
@@ -711,6 +729,14 @@ export function SelectSirilExecutable(): $CancellablePromise<string> {
  */
 export function SelectSourceFolder(): $CancellablePromise<string> {
     return $Call.ByID(1290268323);
+}
+
+/**
+ * SetAutoAnalysis turns background analysis on or off. Off stops the frame
+ * being analyzed; on starts a pass.
+ */
+export function SetAutoAnalysis(enabled: boolean): $CancellablePromise<void> {
+    return $Call.ByID(282280939, enabled);
 }
 
 /**
@@ -770,7 +796,7 @@ export function SetSirilPath(path: string): $CancellablePromise<void> {
  */
 export function SetStackQueueSettings(s: $models.StackQueueSettings): $CancellablePromise<$models.StackQueueSettings> {
     return $Call.ByID(370784152, s).then(($result: any) => {
-        return $$createType45($result);
+        return $$createType46($result);
     });
 }
 
@@ -830,16 +856,16 @@ export function StartProjectStack(projectFolder: string, opts: $models.StackingO
  */
 export function SuggestRejects(rootPath: string, threshold: number): $CancellablePromise<$models.SuggestResult[]> {
     return $Call.ByID(3483751288, rootPath, threshold).then(($result: any) => {
-        return $$createType47($result);
+        return $$createType48($result);
     });
 }
 
 /**
- * UndoStackQueueDone removes the entry's done mark: it is back in the queue
- * with all its nights.
+ * UndoStackQueueDone removes the done marks of keys (a StackQueueDone's
+ * Keys): they are back in the queue with all their nights.
  */
-export function UndoStackQueueDone(key: string): $CancellablePromise<void> {
-    return $Call.ByID(2353885763, key);
+export function UndoStackQueueDone(keys: string[]): $CancellablePromise<void> {
+    return $Call.ByID(2353885763, keys);
 }
 
 /**
@@ -887,37 +913,38 @@ const $$createType10 = $models.AtlasFrameSize.createFrom;
 const $$createType11 = $Create.Map($Create.Any, $$createType10);
 const $$createType12 = $models.AtlasIndexEntry.createFrom;
 const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = $models.CatalogObject.createFrom;
-const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = importer$0.Progress.createFrom;
-const $$createType17 = $models.LibraryFrame.createFrom;
-const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = $models.LightCoverage.createFrom;
-const $$createType20 = $models.PagedLightFrames.createFrom;
-const $$createType21 = $Create.Array($Create.Any);
-const $$createType22 = $models.NightSession.createFrom;
-const $$createType23 = $Create.Array($$createType22);
-const $$createType24 = $models.ProjectCheck.createFrom;
-const $$createType25 = $models.ProjectOutputFile.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = $models.SnapshotStatus.createFrom;
-const $$createType28 = $models.StackPlan.createFrom;
-const $$createType29 = $models.StackQueue.createFrom;
-const $$createType30 = stacking$0.Options.createFrom;
-const $$createType31 = $models.StackingStatus.createFrom;
-const $$createType32 = $models.ImportOutputsResult.createFrom;
-const $$createType33 = $models.FileEntry.createFrom;
-const $$createType34 = $Create.Array($$createType33);
-const $$createType35 = $models.EnrichedFileEntry.createFrom;
-const $$createType36 = $Create.Array($$createType35);
-const $$createType37 = $Create.Array($$createType4);
-const $$createType38 = store$0.Prefs.createFrom;
-const $$createType39 = $models.StackQueueRef.createFrom;
-const $$createType40 = $Create.Nullable($$createType39);
-const $$createType41 = fits$0.FITSHeader.createFrom;
-const $$createType42 = $Create.Nullable($$createType41);
-const $$createType43 = importer$0.Candidate.createFrom;
-const $$createType44 = $Create.Array($$createType43);
-const $$createType45 = stackqueue$0.Settings.createFrom;
-const $$createType46 = $models.SuggestResult.createFrom;
-const $$createType47 = $Create.Array($$createType46);
+const $$createType14 = $models.AutoAnalysisStatus.createFrom;
+const $$createType15 = $models.CatalogObject.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = importer$0.Progress.createFrom;
+const $$createType18 = $models.LibraryFrame.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = $models.LightCoverage.createFrom;
+const $$createType21 = $models.PagedLightFrames.createFrom;
+const $$createType22 = $Create.Array($Create.Any);
+const $$createType23 = $models.NightSession.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = $models.ProjectCheck.createFrom;
+const $$createType26 = $models.ProjectOutputFile.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = $models.SnapshotStatus.createFrom;
+const $$createType29 = $models.StackPlan.createFrom;
+const $$createType30 = $models.StackQueue.createFrom;
+const $$createType31 = stacking$0.Options.createFrom;
+const $$createType32 = $models.StackingStatus.createFrom;
+const $$createType33 = $models.ImportOutputsResult.createFrom;
+const $$createType34 = $models.FileEntry.createFrom;
+const $$createType35 = $Create.Array($$createType34);
+const $$createType36 = $models.EnrichedFileEntry.createFrom;
+const $$createType37 = $Create.Array($$createType36);
+const $$createType38 = $Create.Array($$createType4);
+const $$createType39 = store$0.Prefs.createFrom;
+const $$createType40 = $models.StackQueueRef.createFrom;
+const $$createType41 = $Create.Nullable($$createType40);
+const $$createType42 = fits$0.FITSHeader.createFrom;
+const $$createType43 = $Create.Nullable($$createType42);
+const $$createType44 = importer$0.Candidate.createFrom;
+const $$createType45 = $Create.Array($$createType44);
+const $$createType46 = stackqueue$0.Settings.createFrom;
+const $$createType47 = $models.SuggestResult.createFrom;
+const $$createType48 = $Create.Array($$createType47);

@@ -104,7 +104,7 @@ func TestStackQueueCreateDoneUndo(t *testing.T) {
 	if len(q.Entries) != 0 || len(q.Done) != 1 || q.Done[0].Object != "M 42" {
 		t.Fatalf("after done: entries %+v done %+v", q.Entries, q.Done)
 	}
-	must(t, a.UndoStackQueueDone(e.Key))
+	must(t, a.UndoStackQueueDone([]string{e.Key}))
 	q, _ = a.GetStackQueue()
 	if len(q.Entries) != 1 || len(q.Done) != 0 {
 		t.Errorf("after undo: entries %+v done %+v", q.Entries, q.Done)
@@ -115,7 +115,7 @@ func TestStackQueueCreateDoneUndo(t *testing.T) {
 	if ref, _ := a.ProjectStackQueueEntry(q.Entries[0].LastProject.ID); ref != nil {
 		t.Errorf("entry already done, got %+v", ref)
 	}
-	must(t, a.UndoStackQueueDone(e.Key))
+	must(t, a.UndoStackQueueDone([]string{e.Key}))
 
 	// Once the done period is over, the old nights don't count any more.
 	must(t, a.MarkStackQueueDone(e.Key))
@@ -148,5 +148,75 @@ func TestStackQueueNeedsProjectsFolder(t *testing.T) {
 	a := newTestApp(t)
 	if _, err := a.CreateStackQueueProjects([]StackQueueCreate{{Key: "x"}}, ""); err == nil {
 		t.Error("created without a projects folder")
+	}
+}
+
+// TestStackQueueMergesNamesAtTheSameSpot: the Helix shot as "NGC 7293" one
+// night and "C 63" the next is one entry, one project, one done mark.
+func TestStackQueueMergesNamesAtTheSameSpot(t *testing.T) {
+	skipInServer(t)
+	a, _ := stackQueueApp(t)
+	root := a.store().Load().RootFolder
+	now := queueNow()
+	at := func(name, object string, daysAgo int, ra, dec float64) {
+		p := filepath.Join(root, object, name)
+		writeTestFile(t, p, "fits")
+		must(t, a.store().UpsertFrame(p, store.Frame{
+			CachedAt: 1, FrameType: store.FrameTypeLight, Object: object,
+			Telescope: "Seestar S50", Filter: "IRCUT", ExpTime: 10, RA: &ra, Dec: &dec,
+			DateObs: now.AddDate(0, 0, -daysAgo).Add(7 * time.Hour).UTC().Format("2006-01-02T15:04:05"),
+		}))
+	}
+	at("h1.fit", "NGC 7293", 4, 337.41, -20.84)
+	at("h2.fit", "C 63", 1, 337.44, -20.85)
+	at("h3.fit", "C 63", 1, 337.44, -20.85)
+
+	q, err := a.GetStackQueue()
+	must(t, err)
+	var helix *StackQueueEntry
+	for i := range q.Entries {
+		if q.Entries[i].Object == "C 63" {
+			helix = &q.Entries[i]
+		}
+	}
+	if helix == nil || len(helix.Also) != 1 || helix.Also[0] != "NGC 7293" || helix.Subs != 3 || len(helix.Nights) != 2 {
+		t.Fatalf("want one C 63 entry also tagged NGC 7293, got %+v", q.Entries)
+	}
+
+	res, err := a.CreateStackQueueProjects([]StackQueueCreate{{Key: helix.Key}}, "")
+	must(t, err)
+	if len(res) != 1 || res[0].Project == nil || res[0].Added != 3 {
+		t.Fatalf("create: %+v", res)
+	}
+	p := res[0].Project
+	if ref, err := a.ProjectStackQueueEntry(p.ID); err != nil || ref == nil || ref.Key != helix.Key {
+		t.Errorf("ProjectStackQueueEntry = %+v, %v", ref, err)
+	}
+
+	// Done marks both names, listed as one; undo clears both.
+	must(t, a.MarkStackQueueDone(helix.Key))
+	q, _ = a.GetStackQueue()
+	if len(q.Done) != 1 || len(q.Done[0].Keys) != 2 || len(q.Done[0].Also) != 1 {
+		t.Fatalf("done = %+v", q.Done)
+	}
+	for _, e := range q.Entries {
+		if e.Object == "C 63" || e.Object == "NGC 7293" {
+			t.Errorf("a name of the done entry is still queued: %+v", e)
+		}
+	}
+	must(t, a.UndoStackQueueDone(q.Done[0].Keys))
+	q, _ = a.GetStackQueue()
+	if len(q.Done) != 0 || len(q.Entries) != 2 {
+		t.Errorf("after undo: entries %+v done %+v", q.Entries, q.Done)
+	}
+
+	// Kept apart, neither name has two nights.
+	s := a.stackQueueSettings()
+	s.SeparateNames = true
+	_, err = a.SetStackQueueSettings(s)
+	must(t, err)
+	q, _ = a.GetStackQueue()
+	if len(q.Entries) != 1 || q.Entries[0].Object != "M 42" {
+		t.Errorf("separate names: %+v", q.Entries)
 	}
 }

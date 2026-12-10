@@ -158,5 +158,6 @@ func (a *App) runImport(ctx context.Context, candidates []ImportCandidate, known
 
 	if final.Copied > 0 {
 		a.emitEvent("library:updated", nil)
+		a.autoAnalysis.wake() // analyze the new subs
 	}
 }

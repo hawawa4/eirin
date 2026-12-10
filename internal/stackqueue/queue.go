@@ -30,6 +30,9 @@ type Settings struct {
 	DoneDays int `json:"doneDays"`
 	// Kind is the project kind the queue creates ("standard" or "nightly").
 	Kind string `json:"kind"`
+	// SeparateNames keeps every object name its own entry, even when several
+	// names were shot at the same spot (by default they are one entry).
+	SeparateNames bool `json:"separateNames"`
 }
 
 // DefaultSettings returns the out-of-the-box settings.
@@ -113,6 +116,11 @@ type Sub struct {
 	Telescope string
 	Filter    string
 	ExpTime   float64
+	// RA/Dec (degrees) of the frame centre, when HasPos.
+	RA, Dec float64
+	HasPos  bool
+	// FieldDeg is the short side of its field in degrees (0 = unknown).
+	FieldDeg float64
 }
 
 // Mark is the user's "done" mark on a group: the group is hidden until
@@ -129,15 +137,38 @@ type Night struct {
 	Exposure float64 `json:"exposure"` // seconds
 }
 
-// Entry is a queue entry: a group with subs from enough recent nights.
+// Member is one object name an entry gathers.
+type Member struct {
+	Group
+	Key  string `json:"key"`
+	Subs int    `json:"subs"`
+}
+
+// Entry is a queue entry: a group with subs from enough recent nights. When
+// the target was captured under several names at the same spot (see
+// mergeNearby), Group and Key are those of the name with the most subs and
+// Members lists them all; otherwise Members is just the entry's own group.
+// Done marks and projects are recorded per member.
 type Entry struct {
 	Group
-	Key      string  `json:"key"`
+	Key      string   `json:"key"`
+	Members  []Member `json:"members"` // Group's first, then most subs first
 	Nights   []Night `json:"nights"` // oldest first
 	Subs     int     `json:"subs"`
 	Exposure float64 `json:"exposure"`
 	// Paths are the subs' library paths, in night order.
 	Paths []string `json:"-"`
+}
+
+// Also are the entry's other object names, most subs first.
+func (e Entry) Also() []string {
+	out := []string{}
+	for _, m := range e.Members {
+		if m.Key != e.Key {
+			out = append(out, m.Object)
+		}
+	}
+	return out
 }
 
 // FirstNight and LastNight bound the entry's nights.
@@ -148,6 +179,8 @@ func (e Entry) LastNight() string  { return e.Nights[len(e.Nights)-1].Night }
 // in the last s.WindowDays days, most recently captured first. Subs without
 // an object or a usable DATE-OBS are ignored. A group marked done is left out
 // until its mark expires, and then only its nights after the mark count.
+// Unless s.SeparateNames, names of the same telescope and filter shot at the
+// same spot are one entry (see mergeNearby), and their nights count together.
 // Nights run noon to noon in loc (see stacking.NightOf).
 func Build(subs []Sub, marks map[string]Mark, s Settings, now time.Time, loc *time.Location) []Entry {
 	s = s.Normalize()
@@ -156,12 +189,8 @@ func Build(subs []Sub, marks map[string]Mark, s Settings, now time.Time, loc *ti
 	}
 	cutoff := WindowStart(s.WindowDays, now, loc)
 
-	type acc struct {
-		entry  Entry
-		nights map[string]*Night
-		paths  map[string][]string
-	}
-	groups := map[string]*acc{}
+	groups := map[string]*nameGroup{}
+	var order []*nameGroup
 	for _, sub := range subs {
 		sess := stacking.SessionOf(sub.DateObs, sub.Object, sub.Telescope, sub.Filter, loc)
 		if sess.Object == "" || sess.Night == stacking.NoNight || sess.Night < cutoff {
@@ -177,37 +206,29 @@ func Build(subs []Sub, marks map[string]Mark, s Settings, now time.Time, loc *ti
 				continue
 			}
 		}
-		a := groups[key]
-		if a == nil {
-			a = &acc{entry: Entry{Group: g, Key: key}, nights: map[string]*Night{}, paths: map[string][]string{}}
-			groups[key] = a
+		ng := groups[key]
+		if ng == nil {
+			ng = &nameGroup{group: g, key: key, nights: map[string]*Night{}, paths: map[string][]string{}}
+			groups[key] = ng
+			order = append(order, ng)
 		}
-		n := a.nights[sess.Night]
-		if n == nil {
-			n = &Night{Night: sess.Night}
-			a.nights[sess.Night] = n
+		ng.add(sub, sess.Night)
+	}
+
+	var clusters [][]*nameGroup
+	if s.SeparateNames {
+		for _, g := range order {
+			clusters = append(clusters, []*nameGroup{g})
 		}
-		n.Subs++
-		n.Exposure += sub.ExpTime
-		a.paths[sess.Night] = append(a.paths[sess.Night], sub.Path)
+	} else {
+		clusters = mergeNearby(order)
 	}
 
 	entries := []Entry{}
-	for _, a := range groups {
-		if len(a.nights) < s.MinNights {
+	for _, c := range clusters {
+		e := entryOf(c)
+		if len(e.Nights) < s.MinNights {
 			continue
-		}
-		e := a.entry
-		for _, n := range a.nights {
-			e.Nights = append(e.Nights, *n)
-		}
-		sort.Slice(e.Nights, func(i, j int) bool { return e.Nights[i].Night < e.Nights[j].Night })
-		for _, n := range e.Nights {
-			e.Subs += n.Subs
-			e.Exposure += n.Exposure
-			paths := a.paths[n.Night]
-			sort.Strings(paths)
-			e.Paths = append(e.Paths, paths...)
 		}
 		entries = append(entries, e)
 	}

@@ -235,6 +235,79 @@ export class AtlasIndexEntry {
 }
 
 /**
+ * AutoAnalysisStatus is the background analysis state, emitted as
+ * "autoanalysis:progress".
+ */
+export class AutoAnalysisStatus {
+    "enabled": boolean;
+    "phase": string;
+
+    /**
+     * Total frames to analyze in this pass, Done so far, Errors among them.
+     */
+    "total": number;
+    "done": number;
+    "errors": number;
+
+    /**
+     * Current is the file name being analyzed; WaitingFor what it waits for.
+     */
+    "current": string;
+    "waitingFor": string;
+
+    /**
+     * Error is why the last pass couldn't run (no Siril, unreadable library).
+     */
+    "error": string;
+
+    /**
+     * LastRun is when the last pass ended (RFC 3339, "" = not yet).
+     */
+    "lastRun": string;
+
+    /** Creates a new AutoAnalysisStatus instance. */
+    constructor($$source: Partial<AutoAnalysisStatus> = {}) {
+        if (!("enabled" in $$source)) {
+            this["enabled"] = false;
+        }
+        if (!("phase" in $$source)) {
+            this["phase"] = "";
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("errors" in $$source)) {
+            this["errors"] = 0;
+        }
+        if (!("current" in $$source)) {
+            this["current"] = "";
+        }
+        if (!("waitingFor" in $$source)) {
+            this["waitingFor"] = "";
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("lastRun" in $$source)) {
+            this["lastRun"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AutoAnalysisStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AutoAnalysisStatus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AutoAnalysisStatus($$parsedSource as Partial<AutoAnalysisStatus>);
+    }
+}
+
+/**
  * Capabilities describes which features are available in the current build.
  * Desktop builds (default) expose everything; headless builds (-tags server,
  * used for the Docker deployment) are a read-only viewer of final images fed
@@ -1784,10 +1857,14 @@ export class StackQueueCreated {
 
 /**
  * StackQueueDone is an entry the user marked done, hidden until DoneUntil.
+ * Marking an entry with several names marks each (Keys, Also: the names
+ * besides Object); they are listed, and undone, together.
  */
 export class StackQueueDone {
     "key": string;
+    "keys": string[];
     "object": string;
+    "also": string[];
     "telescope": string;
     "filter": string;
 
@@ -1806,8 +1883,14 @@ export class StackQueueDone {
         if (!("key" in $$source)) {
             this["key"] = "";
         }
+        if (!("keys" in $$source)) {
+            this["keys"] = [];
+        }
         if (!("object" in $$source)) {
             this["object"] = "";
+        }
+        if (!("also" in $$source)) {
+            this["also"] = [];
         }
         if (!("telescope" in $$source)) {
             this["telescope"] = "";
@@ -1829,18 +1912,33 @@ export class StackQueueDone {
      * Creates a new StackQueueDone instance from a string or object.
      */
     static createFrom($$source: any = {}): StackQueueDone {
+        const $$createField1_0 = $$createType0;
+        const $$createField3_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("keys" in $$parsedSource) {
+            $$parsedSource["keys"] = $$createField1_0($$parsedSource["keys"]);
+        }
+        if ("also" in $$parsedSource) {
+            $$parsedSource["also"] = $$createField3_0($$parsedSource["also"]);
+        }
         return new StackQueueDone($$parsedSource as Partial<StackQueueDone>);
     }
 }
 
 /**
  * StackQueueEntry is an object × telescope × filter with subs from enough
- * recent nights.
+ * recent nights. Object names shot at the same spot (see stackqueue.Build)
+ * are one entry: Object is the one with the most subs, Also the others.
  */
 export class StackQueueEntry {
     "key": string;
+
+    /**
+     * Keys are those of all its names (Key first), as done marks store them.
+     */
+    "keys": string[];
     "object": string;
+    "also": string[];
     "telescope": string;
     "filter": string;
 
@@ -1870,8 +1968,14 @@ export class StackQueueEntry {
         if (!("key" in $$source)) {
             this["key"] = "";
         }
+        if (!("keys" in $$source)) {
+            this["keys"] = [];
+        }
         if (!("object" in $$source)) {
             this["object"] = "";
+        }
+        if (!("also" in $$source)) {
+            this["also"] = [];
         }
         if (!("telescope" in $$source)) {
             this["telescope"] = "";
@@ -1902,14 +2006,22 @@ export class StackQueueEntry {
      * Creates a new StackQueueEntry instance from a string or object.
      */
     static createFrom($$source: any = {}): StackQueueEntry {
-        const $$createField4_0 = $$createType31;
-        const $$createField8_0 = $$createType29;
+        const $$createField1_0 = $$createType0;
+        const $$createField3_0 = $$createType0;
+        const $$createField6_0 = $$createType31;
+        const $$createField10_0 = $$createType29;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("keys" in $$parsedSource) {
+            $$parsedSource["keys"] = $$createField1_0($$parsedSource["keys"]);
+        }
+        if ("also" in $$parsedSource) {
+            $$parsedSource["also"] = $$createField3_0($$parsedSource["also"]);
+        }
         if ("nights" in $$parsedSource) {
-            $$parsedSource["nights"] = $$createField4_0($$parsedSource["nights"]);
+            $$parsedSource["nights"] = $$createField6_0($$parsedSource["nights"]);
         }
         if ("lastProject" in $$parsedSource) {
-            $$parsedSource["lastProject"] = $$createField8_0($$parsedSource["lastProject"]);
+            $$parsedSource["lastProject"] = $$createField10_0($$parsedSource["lastProject"]);
         }
         return new StackQueueEntry($$parsedSource as Partial<StackQueueEntry>);
     }
@@ -1931,6 +2043,7 @@ export type StackQueueNight = stackqueue$0.Night;
 export class StackQueueRef {
     "key": string;
     "object": string;
+    "also": string[];
     "telescope": string;
     "filter": string;
 
@@ -1946,6 +2059,9 @@ export class StackQueueRef {
         }
         if (!("object" in $$source)) {
             this["object"] = "";
+        }
+        if (!("also" in $$source)) {
+            this["also"] = [];
         }
         if (!("telescope" in $$source)) {
             this["telescope"] = "";
@@ -1964,7 +2080,11 @@ export class StackQueueRef {
      * Creates a new StackQueueRef instance from a string or object.
      */
     static createFrom($$source: any = {}): StackQueueRef {
+        const $$createField2_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("also" in $$parsedSource) {
+            $$parsedSource["also"] = $$createField2_0($$parsedSource["also"]);
+        }
         return new StackQueueRef($$parsedSource as Partial<StackQueueRef>);
     }
 }

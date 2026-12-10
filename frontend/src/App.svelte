@@ -32,6 +32,7 @@
   import type { LibraryFocusFilter } from "./lib/library/filters";
   import { exitImmersive, immersive } from "./lib/shell/immersive.svelte";
   import { ensureStackingListener } from "./lib/projects/stacking.svelte";
+  import { ensureAutoAnalysisListener } from "./lib/analysis/autoAnalysis.svelte";
 
   const PREF_ROOT_FOLDER = "root_folder";
   const PREF_LIBRARY_COLUMN_CONFIG = "library_column_config";
@@ -146,6 +147,7 @@
     }
     if (desktopMode) {
       ensureStackingListener(); // the header shows a running stack from any tab
+      ensureAutoAnalysisListener(); // and the background analysis
       const [siril, pf] = await Promise.allSettled([CheckSiril(), GetProjectsFolder()]);
       if (siril.status === "fulfilled") sirilInfo = siril.value;
       if (pf.status === "fulfilled") projectsFolder = pf.value;
@@ -278,6 +280,7 @@
         theme = t;
       }}
       onopenproject={desktopMode && projectsFolder ? openProjectById : undefined}
+      showAnalysis={desktopMode}
     />
   {/if}
 

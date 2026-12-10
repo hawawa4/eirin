@@ -52,6 +52,7 @@
   let windowDays = $state(30);
   let doneDays = $state(30);
   let kind = $state<string>("standard");
+  let sameSpot = $state(true);
   $effect(() => {
     const s = queue?.settings;
     if (!s) return;
@@ -59,6 +60,7 @@
     windowDays = s.windowDays;
     doneDays = s.doneDays;
     kind = s.kind;
+    sameSpot = !s.separateNames;
   });
 
   async function saveSettings(patch: Partial<Settings>) {
@@ -137,7 +139,7 @@
     try {
       await MarkStackQueueDone(e.key);
       toast.info(`${queueLabel(e)} is done for ${plural(doneDays, "day")}`, {
-        action: { label: "Undo", run: () => void undoDone(e.key) },
+        action: { label: "Undo", run: () => void undoDone(e.keys ?? [e.key]) },
       });
     } catch (err) {
       toast.error(`Couldn't mark it done: ${String(err)}`);
@@ -145,9 +147,9 @@
     onchanged();
   }
 
-  async function undoDone(key: string) {
+  async function undoDone(keys: string[]) {
     try {
-      await UndoStackQueueDone(key);
+      await UndoStackQueueDone(keys);
     } catch (err) {
       toast.error(`Couldn't undo: ${String(err)}`);
     }
@@ -226,6 +228,17 @@
       aria-label="Days an entry stays done"
     />
     days; after that, only nights shot since bring it back.
+    <label
+      class="opt"
+      title="Shots of the same area count as one object even when tagged with different names (e.g. NGC 7293 and C 63), going by where the subs point and the telescope's field"
+    >
+      <input
+        type="checkbox"
+        bind:checked={sameSpot}
+        onchange={() => void saveSettings({ separateNames: !sameSpot })}
+      />
+      Group names shot at the same spot
+    </label>
   </div>
 
   {#if !rootFolder}
@@ -243,7 +256,7 @@
         minNights,
         "night",
       )} in the last {plural(windowDays, "day")} with the same telescope and filter (light frames in the
-      library, not rejected).
+      library, not rejected){sameSpot ? "; names shot at the same spot count as one object" : ""}.
     </div>
   {:else}
     <table class="tbl">
@@ -280,6 +293,13 @@
             <td>
               <span class="obj">
                 <span class="object">{e.object}</span>
+                {#if e.also?.length}
+                  <span
+                    class="also"
+                    title="Shot at the same spot under these names too; their subs are part of this entry"
+                    >also tagged {e.also.join(", ")}</span
+                  >
+                {/if}
                 <span class="dim">{[e.telescope, e.filter].filter(Boolean).join(" · ") || "—"}</span
                 >
               </span>
@@ -352,7 +372,7 @@
             <button
               class="btn-ghost tiny"
               title="Back into the queue, with all its nights"
-              onclick={() => void undoDone(d.key)}>Undo</button
+              onclick={() => void undoDone(d.keys ?? [d.key])}>Undo</button
             >
           </li>
         {/each}
@@ -502,6 +522,19 @@
   }
   .object {
     color: var(--text-primary);
+  }
+  .also {
+    font-size: var(--fs-sm);
+    color: var(--accent);
+  }
+  .opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 12px;
+    color: var(--text-primary);
+    cursor: pointer;
+    white-space: nowrap;
   }
   .nights {
     display: flex;

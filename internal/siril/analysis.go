@@ -54,7 +54,7 @@ func AnalyzeSingleFrame(ctx context.Context, exe, nasPath string, hintRA, hintDe
 	defer cancel()
 
 	cmd := exec.CommandContext(runCtx, exe, "-s", tmp.Name())
-	output, _ := cmd.CombinedOutput() // Siril exits non-zero even on success
+	output, _ := runCombined(cmd, isLowPriority(ctx)) // Siril exits non-zero even on success
 
 	// A timeout or cancellation says nothing about the file: retryable.
 	if runCtx.Err() != nil {

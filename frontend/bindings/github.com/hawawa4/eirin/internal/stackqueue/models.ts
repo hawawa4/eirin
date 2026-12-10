@@ -68,6 +68,12 @@ export class Settings {
      */
     "kind": string;
 
+    /**
+     * SeparateNames keeps every object name its own entry, even when several
+     * names were shot at the same spot (by default they are one entry).
+     */
+    "separateNames": boolean;
+
     /** Creates a new Settings instance. */
     constructor($$source: Partial<Settings> = {}) {
         if (!("windowDays" in $$source)) {
@@ -81,6 +87,9 @@ export class Settings {
         }
         if (!("kind" in $$source)) {
             this["kind"] = "";
+        }
+        if (!("separateNames" in $$source)) {
+            this["separateNames"] = false;
         }
 
         Object.assign(this, $$source);

@@ -23,6 +23,8 @@ type App struct {
 	stacks stackJob
 	// checks is the projects' frame check queue (see projectcheck.go).
 	checks checkJob
+	// autoAnalysis analyzes the library in the background (autoanalyze.go).
+	autoAnalysis autoAnalysisJob
 	// previews caches Blink previews across calls (see fits.PreviewCache).
 	previews fits.PreviewCache
 	// images renders and caches the display images served on PreviewRoute

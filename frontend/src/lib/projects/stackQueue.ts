@@ -1,9 +1,18 @@
 import type * as app from "$models/app";
 import { plural } from "../utils";
 
-/** What a queue entry (or done mark) covers, for people: "M 42 · S50 · IRCUT". */
-export function queueLabel(g: { object: string; telescope: string; filter: string }): string {
-  return [g.object, g.telescope, g.filter].filter(Boolean).join(" · ");
+/**
+ * What a queue entry (or done mark) covers, for people: "M 42 · S50 · IRCUT",
+ * or "C 63 / NGC 7293 · S50 · IRCUT" when it gathers names shot at the same spot.
+ */
+export function queueLabel(g: {
+  object: string;
+  also?: string[] | null;
+  telescope: string;
+  filter: string;
+}): string {
+  const names = [g.object, ...(g.also ?? [])].join(" / ");
+  return [names, g.telescope, g.filter].filter(Boolean).join(" · ");
 }
 
 /** A night (YYYY-MM-DD) as a short date: "28 Nov". */

@@ -10,9 +10,11 @@ import (
 
 	"log/slog"
 
+	"github.com/hawawa4/eirin/internal/catalog"
 	"github.com/hawawa4/eirin/internal/fits"
 	"github.com/hawawa4/eirin/internal/importer"
 	"github.com/hawawa4/eirin/internal/indexer"
+	"github.com/hawawa4/eirin/internal/stacking"
 	"github.com/hawawa4/eirin/internal/store"
 )
 
@@ -238,13 +240,7 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 					Instrument: hdr.Instrument,
 					FrameType:  store.ClassifyFrameType(p),
 				}
-				if hdr.RA != 0 && hdr.PixelScale > 0 {
-					ra, dec, ps, rot := hdr.RA, hdr.Dec, hdr.PixelScale, hdr.Rotation
-					f.RA = &ra
-					f.Dec = &dec
-					f.PixelScale = &ps
-					f.Rotation = &rot
-				}
+				headerPosition(&f, hdr)
 				if hash, hashErr := importer.HashFilePrefix(p); hashErr == nil {
 					f.FileHash = hash
 				}
@@ -353,6 +349,7 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 		if phase == "done" && (newlyIndexed > 0 || pruned > 0) {
 			a.syncPublicPairs() // a new export of a public FITS is public too
 			a.emitEvent("library:updated", nil)
+			a.autoAnalysis.wake() // analyze the new frames
 		}
 	}()
 }
@@ -369,4 +366,38 @@ func (a *App) CancelIndex() {
 
 func (a *App) emitIndexProgress(evt indexProgressEvent) {
 	a.emitEvent("index:progress", evt)
+}
+
+// headerPosition copies a FITS header's position into f: where the
+// telescope pointed (RA/DEC, which a Seestar writes on every sub) even
+// without a WCS, so lights are placed before Siril analyzes them, plus the
+// pixel scale and rotation when the header has a WCS. Footprints (Atlas,
+// processed outlines) need the pixel scale, so a bare pointing never draws one.
+func headerPosition(f *store.Frame, hdr *fits.FITSHeader) {
+	if hdr.RA == 0 && hdr.Dec == 0 {
+		return
+	}
+	ra, dec := hdr.RA, hdr.Dec
+	if isJNow(hdr) {
+		if at, ok := stacking.ParseDateObs(hdr.DateObs); ok {
+			ra, dec = catalog.PrecessToJ2000(ra, dec, at)
+		}
+	}
+	f.RA, f.Dec = &ra, &dec
+	if hdr.PixelScale > 0 {
+		ps, rot := hdr.PixelScale, hdr.Rotation
+		f.PixelScale, f.Rotation = &ps, &rot
+	}
+}
+
+// isJNow reports whether the header's RA/DEC are of the equinox of date: a
+// Seestar writes its pointing that way and says nothing about it (about
+// 0.34° off J2000 in 2026, measured against plate solves of the user's
+// subs). Anything that states an EQUINOX (Siril writes 2000) is taken as is.
+func isJNow(hdr *fits.FITSHeader) bool {
+	if _, ok := hdr.Extra["EQUINOX"]; ok {
+		return false
+	}
+	creator, _ := hdr.Extra["CREATOR"].(string)
+	return stacking.DetectModel(hdr.Telescope, hdr.Instrument, creator) != ""
 }

@@ -2,6 +2,7 @@
   import type { AppMode, Theme } from "../lib/types";
   import ModeSelector from "./ModeSelector.svelte";
   import StackingIndicator from "./StackingIndicator.svelte";
+  import AnalysisIndicator from "./AnalysisIndicator.svelte";
   import { MODES } from "../lib/shell/modes";
 
   interface Props {
@@ -12,9 +13,19 @@
     onthemechange: (theme: Theme) => void;
     /** Opens a project; also shows the running stack's project (desktop). */
     onopenproject?: (projectId: number) => void;
+    /** Show the background analysis pill (desktop). */
+    showAnalysis?: boolean;
   }
 
-  let { rootFolder, appMode, theme, onmodechange, onthemechange, onopenproject }: Props = $props();
+  let {
+    rootFolder,
+    appMode,
+    theme,
+    onmodechange,
+    onthemechange,
+    onopenproject,
+    showAnalysis = false,
+  }: Props = $props();
 
   // Swatch colours are each theme's own accent, so they can't come from the
   // (current-theme) CSS tokens.
@@ -35,6 +46,9 @@
   </div>
 
   <div class="header-right">
+    {#if showAnalysis}
+      <AnalysisIndicator onopen={() => onmodechange("settings")} />
+    {/if}
     {#if onopenproject}
       <StackingIndicator onopen={onopenproject} />
     {/if}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hawawa4/eirin/internal/coverage"
 	"github.com/hawawa4/eirin/internal/projectfs"
 	"github.com/hawawa4/eirin/internal/stackqueue"
 	"github.com/hawawa4/eirin/internal/store"
@@ -25,10 +26,14 @@ type StackQueueSettings = stackqueue.Settings
 type StackQueueNight = stackqueue.Night
 
 // StackQueueEntry is an object × telescope × filter with subs from enough
-// recent nights.
+// recent nights. Object names shot at the same spot (see stackqueue.Build)
+// are one entry: Object is the one with the most subs, Also the others.
 type StackQueueEntry struct {
-	Key       string            `json:"key"`
+	Key string `json:"key"`
+	// Keys are those of all its names (Key first), as done marks store them.
+	Keys      []string          `json:"keys"`
 	Object    string            `json:"object"`
+	Also      []string          `json:"also"`
 	Telescope string            `json:"telescope"`
 	Filter    string            `json:"filter"`
 	Nights    []StackQueueNight `json:"nights"` // oldest first
@@ -41,13 +46,17 @@ type StackQueueEntry struct {
 }
 
 // StackQueueDone is an entry the user marked done, hidden until DoneUntil.
+// Marking an entry with several names marks each (Keys, Also: the names
+// besides Object); they are listed, and undone, together.
 type StackQueueDone struct {
-	Key       string `json:"key"`
-	Object    string `json:"object"`
-	Telescope string `json:"telescope"`
-	Filter    string `json:"filter"`
-	DoneAt    string `json:"doneAt"`    // RFC 3339
-	DoneUntil string `json:"doneUntil"` // RFC 3339
+	Key       string   `json:"key"`
+	Keys      []string `json:"keys"`
+	Object    string   `json:"object"`
+	Also      []string `json:"also"`
+	Telescope string   `json:"telescope"`
+	Filter    string   `json:"filter"`
+	DoneAt    string   `json:"doneAt"`    // RFC 3339
+	DoneUntil string   `json:"doneUntil"` // RFC 3339
 }
 
 // StackQueue is the queue: its settings, its entries (most recently
@@ -75,10 +84,11 @@ type StackQueueCreated struct {
 
 // StackQueueRef names a stack queue entry.
 type StackQueueRef struct {
-	Key       string `json:"key"`
-	Object    string `json:"object"`
-	Telescope string `json:"telescope"`
-	Filter    string `json:"filter"`
+	Key       string   `json:"key"`
+	Object    string   `json:"object"`
+	Also      []string `json:"also"`
+	Telescope string   `json:"telescope"`
+	Filter    string   `json:"filter"`
 	// DoneDays is how long marking it done hides it.
 	DoneDays int `json:"doneDays"`
 }
@@ -140,14 +150,41 @@ func (a *App) buildStackQueue(s StackQueueSettings, now time.Time) ([]stackqueue
 	if err != nil {
 		return nil, nil, err
 	}
+	// Positions let names shot at the same spot share an entry: measured
+	// centres, else where the name's other subs were measured, else its
+	// catalog position; the field size sets how close counts as the same.
+	var estimate func(string, *float64, *float64) bool
+	var fields map[string]coverage.Field
+	if !s.SeparateNames {
+		estimate = objectEstimator(frames, nil)
+		fields = a.scopeFields(frames, medianScales(frames))
+	}
 	subs := make([]stackqueue.Sub, len(frames))
 	for i, f := range frames {
-		subs[i] = stackqueue.Sub{
+		sub := stackqueue.Sub{
 			Path: f.NasPath, DateObs: f.DateObs, Object: f.Object,
 			Telescope: f.Telescope, Filter: f.Filter, ExpTime: f.ExpTime,
 		}
+		if !s.SeparateNames {
+			if hasPosition(f) {
+				sub.RA, sub.Dec, sub.HasPos = *f.RA, *f.Dec, true
+			} else {
+				sub.HasPos = estimate(f.Object, &sub.RA, &sub.Dec)
+			}
+			sub.FieldDeg = fields[f.Telescope].ShortSideDeg()
+		}
+		subs[i] = sub
 	}
 	return stackqueue.Build(subs, marks, s, now, time.Local), rows, nil
+}
+
+// memberKeys are the keys of the entry's names.
+func memberKeys(e stackqueue.Entry) []string {
+	keys := make([]string, len(e.Members))
+	for i, m := range e.Members {
+		keys[i] = m.Key
+	}
+	return keys
 }
 
 // GetStackQueue returns the stack queue: objects with subs from at least
@@ -170,30 +207,59 @@ func (a *App) GetStackQueue() (StackQueue, error) {
 	lastProject := map[string]int64{}
 	for _, r := range rows {
 		lastProject[r.GroupKey] = r.LastProjectID
-		if r.DoneUntil == "" {
-			continue
-		}
-		if until, err := time.Parse(time.RFC3339, r.DoneUntil); err == nil && now.Before(until) {
-			q.Done = append(q.Done, StackQueueDone{
-				Key: r.GroupKey, Object: r.Object, Telescope: r.Telescope, Filter: r.Filter,
-				DoneAt: r.DoneAt, DoneUntil: r.DoneUntil,
-			})
-		}
 	}
-	sort.Slice(q.Done, func(i, j int) bool { return q.Done[i].DoneUntil < q.Done[j].DoneUntil })
+	q.Done = doneMarks(rows, now)
 
 	for _, e := range entries {
 		qe := StackQueueEntry{
-			Key: e.Key, Object: e.Object, Telescope: e.Telescope, Filter: e.Filter,
-			Nights: e.Nights, Subs: e.Subs, Exposure: e.Exposure,
+			Key: e.Key, Keys: memberKeys(e), Object: e.Object, Also: e.Also(),
+			Telescope: e.Telescope, Filter: e.Filter, Nights: e.Nights, Subs: e.Subs, Exposure: e.Exposure,
 			SuggestedName: stackqueue.SuggestedName(e),
 		}
-		if p, ok := projects[lastProject[e.Key]]; ok {
-			qe.LastProject = &p
+		// The latest project made from any of its names.
+		for _, k := range memberKeys(e) {
+			if p, ok := projects[lastProject[k]]; ok && (qe.LastProject == nil || p.ID > qe.LastProject.ID) {
+				qe.LastProject = &p
+			}
 		}
 		q.Entries = append(q.Entries, qe)
 	}
 	return q, nil
+}
+
+// doneMarks lists the rows still hidden at now. Names marked together (one
+// entry's names: same mark time, telescope and filter) are one item.
+func doneMarks(rows []store.StackQueueRow, now time.Time) []StackQueueDone {
+	out := []StackQueueDone{}
+	index := map[string]int{}
+	for _, r := range rows {
+		if r.DoneUntil == "" {
+			continue
+		}
+		until, err := time.Parse(time.RFC3339, r.DoneUntil)
+		if err != nil || !now.Before(until) {
+			continue
+		}
+		together := strings.Join([]string{r.DoneAt, r.DoneUntil, r.Telescope, r.Filter}, "\x00")
+		if i, ok := index[together]; ok {
+			d := &out[i]
+			d.Keys = append(d.Keys, r.GroupKey)
+			d.Also = append(d.Also, r.Object)
+			continue
+		}
+		index[together] = len(out)
+		out = append(out, StackQueueDone{
+			Key: r.GroupKey, Keys: []string{r.GroupKey}, Object: r.Object, Also: []string{},
+			Telescope: r.Telescope, Filter: r.Filter, DoneAt: r.DoneAt, DoneUntil: r.DoneUntil,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].DoneUntil != out[j].DoneUntil {
+			return out[i].DoneUntil < out[j].DoneUntil
+		}
+		return out[i].Key < out[j].Key
+	})
+	return out
 }
 
 // ProjectStackQueueEntry returns the stack queue entry the project was last
@@ -210,11 +276,13 @@ func (a *App) ProjectStackQueueEntry(projectID int64) (*StackQueueRef, error) {
 			continue
 		}
 		for _, e := range entries {
-			if e.Key == r.GroupKey {
-				return &StackQueueRef{
-					Key: e.Key, Object: e.Object, Telescope: e.Telescope, Filter: e.Filter,
-					DoneDays: s.DoneDays,
-				}, nil
+			for _, k := range memberKeys(e) {
+				if k == r.GroupKey {
+					return &StackQueueRef{
+						Key: e.Key, Object: e.Object, Also: e.Also(), Telescope: e.Telescope, Filter: e.Filter,
+						DoneDays: s.DoneDays,
+					}, nil
+				}
 			}
 		}
 	}
@@ -222,28 +290,52 @@ func (a *App) ProjectStackQueueEntry(projectID int64) (*StackQueueRef, error) {
 }
 
 // MarkStackQueueDone hides the entry for the configured number of days;
-// afterwards only nights captured after now bring it back.
+// afterwards only nights captured after now bring it back. Every name of
+// the entry is marked, with the same time.
 func (a *App) MarkStackQueueDone(key string) error {
 	if err := a.requireWritable(); err != nil {
 		return err
 	}
-	g, ok := stackqueue.ParseKey(key)
-	if !ok {
+	if _, ok := stackqueue.ParseKey(key); !ok {
 		return fmt.Errorf("unknown stack queue entry")
 	}
-	now := queueNow().UTC()
-	until := now.AddDate(0, 0, a.stackQueueSettings().DoneDays)
-	return a.store().SetStackQueueDone(key, g.Object, g.Telescope, g.Filter,
-		now.Format(time.RFC3339), until.Format(time.RFC3339))
+	s := a.stackQueueSettings()
+	now := queueNow()
+	keys := []string{key}
+	entries, _, err := a.buildStackQueue(s, now)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.Key == key {
+			keys = memberKeys(e)
+			break
+		}
+	}
+	doneAt := now.UTC()
+	until := doneAt.AddDate(0, 0, s.DoneDays)
+	for _, k := range keys {
+		g, _ := stackqueue.ParseKey(k)
+		if err := a.store().SetStackQueueDone(k, g.Object, g.Telescope, g.Filter,
+			doneAt.Format(time.RFC3339), until.Format(time.RFC3339)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
-// UndoStackQueueDone removes the entry's done mark: it is back in the queue
-// with all its nights.
-func (a *App) UndoStackQueueDone(key string) error {
+// UndoStackQueueDone removes the done marks of keys (a StackQueueDone's
+// Keys): they are back in the queue with all their nights.
+func (a *App) UndoStackQueueDone(keys []string) error {
 	if err := a.requireWritable(); err != nil {
 		return err
 	}
-	return a.store().ClearStackQueueDone(key)
+	for _, k := range keys {
+		if err := a.store().ClearStackQueueDone(k); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // CreateStackQueueProjects creates one project of kind ("" = the queue's
@@ -292,8 +384,12 @@ func (a *App) CreateStackQueueProjects(items []StackQueueCreate, kind string) ([
 			out = append(out, res)
 			continue
 		}
+		label := e.Label()
+		if also := e.Also(); len(also) > 0 {
+			label += " (also tagged " + strings.Join(also, ", ") + ")"
+		}
 		desc := fmt.Sprintf("From the stack queue: %s, %d nights (%s to %s), %d subs.",
-			e.Label(), len(e.Nights), e.FirstNight(), e.LastNight(), e.Subs)
+			label, len(e.Nights), e.FirstNight(), e.LastNight(), e.Subs)
 		p, err := a.CreateProject(name, desc, kind)
 		if err != nil {
 			res.Error = err.Error()
@@ -301,8 +397,10 @@ func (a *App) CreateStackQueueProjects(items []StackQueueCreate, kind string) ([
 			continue
 		}
 		res.Project = &p
-		if err := a.store().SetStackQueueProject(e.Key, e.Object, e.Telescope, e.Filter, p.ID); err != nil {
-			res.Error = fmt.Sprintf("couldn't remember the project: %v", err)
+		for _, m := range e.Members {
+			if err := a.store().SetStackQueueProject(m.Key, m.Object, m.Telescope, m.Filter, p.ID); err != nil {
+				res.Error = fmt.Sprintf("couldn't remember the project: %v", err)
+			}
 		}
 		added, err := a.AddFramesToProjectDetailed(p.Folder, e.Paths, projectfs.ModeSymlink)
 		res.Added = added.Added + added.AlreadyPresent

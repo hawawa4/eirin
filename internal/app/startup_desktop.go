@@ -33,6 +33,7 @@ func (a *App) startup() error {
 	a.checks.mu.Lock()
 	a.checks.auto = true // check new projects' lights as they are added
 	a.checks.mu.Unlock()
+	a.startAutoAnalysis()
 	return nil
 }
 
@@ -48,6 +49,7 @@ func desktopCacheDir() string {
 
 // shutdown publishes pending snapshot changes, giving a slow NAS a few seconds.
 func (a *App) shutdown() {
+	a.stopAutoAnalysis()
 	if a.snapshots.publisher == nil {
 		return
 	}

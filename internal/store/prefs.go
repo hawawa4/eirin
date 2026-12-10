@@ -29,6 +29,12 @@ const (
 	// KeyStackQueue holds the stack queue's settings (JSON of
 	// stackqueue.Settings); read and written by the queue, not part of Prefs.
 	KeyStackQueue = "stack_queue"
+	// KeyAutoAnalyze is "false" when background analysis of the library is
+	// off (on by default); read by internal/app/autoanalyze.go.
+	KeyAutoAnalyze = "auto_analyze"
+	// KeyPointingBackfilled is set once the header pointing of frames indexed
+	// before it was kept has been filled in.
+	KeyPointingBackfilled = "pointing_backfilled"
 )
 
 // Prefs is the typed snapshot of all user preferences, serialised to/from the

@@ -11,6 +11,7 @@ export {
     AppInfo,
     AtlasFrameSize,
     AtlasIndexEntry,
+    AutoAnalysisStatus,
     Capabilities,
     CatalogObject,
     CheckIssue,
