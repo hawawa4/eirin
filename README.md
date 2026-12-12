@@ -56,9 +56,9 @@ Download the latest build from the [Releases page](https://github.com/hawawa4/ei
 
 - **`.deb`** (Debian, Ubuntu and derivatives): `sudo apt install ./eirin-linux-amd64.deb`
 - **`.AppImage`**: `chmod +x eirin-linux-amd64.AppImage && ./eirin-linux-amd64.AppImage`
-- **`.zip`**: extract it and run the `eirin` binary
+- **`.zip`**: extract it and run the `eirin` binary (keep `eirin-stack` next to it)
 
-All three need `libwebkit2gtk-4.1-0` (the `.deb` pulls it in for you).
+All three include `eirin-stack`, Eirin's own stacker (see below). All three need `libwebkit2gtk-4.1-0` (the `.deb` pulls it in for you).
 
 ### Windows and macOS
 
@@ -68,11 +68,11 @@ No packages are published yet. The app builds on both with `wails3`, but that is
 
 Needed for plate-solving, FWHM analysis and opening projects. Eirin finds it on your `PATH`, or you can point it at the binary in Settings. Without Siril you can still import, browse, preview, cull and use the atlas for frames that already have coordinates in their headers.
 
-### eirin-stack (optional)
+### eirin-stack
 
-Eirin's own stacker. It stacks on the GPU, then can remove the background and colour-calibrate the result (SPCC), without Siril. To use it, pick "Eirin (GPU)" in a project's Stack form.
+Eirin's own stacker, included in the release packages. It stacks on the GPU, then can remove the background and colour-calibrate the result (SPCC), without Siril. To use it, pick "Eirin (GPU)" in a project's Stack form. Settings → Native stacker shows whether Eirin found it.
 
-If Rust is installed, `just build` builds it and puts it next to `eirin`. Otherwise run `just build-stacker` and copy `stacker/target/release/eirin-stack` next to `eirin` or onto your `PATH`. Settings → Native stacker shows whether Eirin found it. More in [stacker/README.md](stacker/README.md).
+From source: if Rust is installed, `just build` builds it and puts it next to `eirin`. More in [stacker/README.md](stacker/README.md).
 
 ## Getting started
 

@@ -16,11 +16,18 @@ import (
 // binaryName is the executable inside the release .zip.
 const binaryName = "eirin"
 
+// stackerName is eirin-stack, the native stacker shipped beside eirin in the
+// release .zip (releases before 2.8.1 don't have it).
+const stackerName = "eirin-stack"
+
+// errNotInArchive: the archive has no entry of that name.
+var errNotInArchive = errors.New("not in the downloaded archive")
+
 // maxBinarySize bounds extraction so a corrupt archive can't fill the disk.
 const maxBinarySize = 1 << 30
 
-// extractBinary writes the executable inside zipPath to dest.
-func extractBinary(zipPath, dest string) error {
+// extractBinary writes the executable called name inside zipPath to dest.
+func extractBinary(zipPath, name, dest string) error {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
 		return err
@@ -28,7 +35,7 @@ func extractBinary(zipPath, dest string) error {
 	defer func() { _ = zr.Close() }()
 
 	for _, zf := range zr.File {
-		if zf.FileInfo().IsDir() || path.Base(zf.Name) != binaryName {
+		if zf.FileInfo().IsDir() || path.Base(zf.Name) != name {
 			continue
 		}
 		src, err := zf.Open()
@@ -49,7 +56,7 @@ func extractBinary(zipPath, dest string) error {
 		}
 		return err
 	}
-	return fmt.Errorf("no %q executable in the downloaded archive", binaryName)
+	return fmt.Errorf("no %q executable: %w", name, errNotInArchive)
 }
 
 // replaceFile atomically swaps newPath in for target. Both must be on the same

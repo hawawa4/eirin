@@ -47,11 +47,25 @@ jobs:
         env:
           EIRIN_VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'dev' }}
 
+      # eirin-stack, the native stacker (stacker/, Rust, GPL-3.0-or-later), ships
+      # next to eirin, where Eirin looks for it. rustup installs the toolchain
+      # pinned in stacker/rust-toolchain.toml; ONNX Runtime is linked in.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: stacker
+
+      - name: Build eirin-stack
+        run: |
+          (cd stacker && cargo build --release --locked)
+          cp stacker/target/release/eirin-stack bin/eirin-stack
+          cp stacker/LICENSE bin/eirin-stack-LICENSE.txt
+          bin/eirin-stack --version
+
       - name: Package .zip
         run: |
           mkdir -p dist
           cd bin
-          zip -r ../dist/${{ env.APP_NAME }}-linux-amd64.zip ${{ env.APP_NAME }}
+          zip -r ../dist/${{ env.APP_NAME }}-linux-amd64.zip ${{ env.APP_NAME }} eirin-stack eirin-stack-LICENSE.txt
 
       - name: Package .deb (nfpm)
         run: |
@@ -67,12 +81,16 @@ jobs:
           maintainer: "Hawawa <me@hawawa.org>"
           description: "Local astrophotography library manager"
           homepage: "https://github.com/${{ github.repository }}"
-          license: "MIT"
+          license: "MIT AND GPL-3.0-or-later"
           depends:
             - libwebkit2gtk-4.1-0
           contents:
             - src: ./bin/${{ env.APP_NAME }}
               dst: /usr/bin/${{ env.APP_NAME }}
+            - src: ./bin/eirin-stack
+              dst: /usr/bin/eirin-stack
+            - src: ./bin/eirin-stack-LICENSE.txt
+              dst: /usr/share/doc/${{ env.APP_NAME }}/eirin-stack-LICENSE.txt
             - src: ./build/appicon.png
               dst: /usr/share/pixmaps/${{ env.APP_NAME }}.png
             - src: ./build/linux/${{ env.APP_NAME }}.desktop
@@ -90,8 +108,10 @@ jobs:
 
       - name: Package .AppImage
         run: |
-          mkdir -p appdir/usr/bin appdir/usr/share/applications appdir/usr/share/icons/hicolor/256x256/apps
+          mkdir -p appdir/usr/bin appdir/usr/share/applications appdir/usr/share/icons/hicolor/256x256/apps appdir/usr/share/doc/${{ env.APP_NAME }}
           cp bin/${{ env.APP_NAME }} appdir/usr/bin/${{ env.APP_NAME }}
+          cp bin/eirin-stack appdir/usr/bin/eirin-stack
+          cp bin/eirin-stack-LICENSE.txt appdir/usr/share/doc/${{ env.APP_NAME }}/
           convert build/appicon.png -resize 256x256 appdir/usr/share/icons/hicolor/256x256/apps/${{ env.APP_NAME }}.png
           cp build/linux/${{ env.APP_NAME }}.desktop appdir/usr/share/applications/${{ env.APP_NAME }}.desktop
           export NO_STRIP=true

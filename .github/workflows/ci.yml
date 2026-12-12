@@ -56,3 +56,18 @@ jobs:
       # The headless viewer (-tags server) compiles different files and must stay read-only
       - name: Test (server build)
         run: just test-server
+
+  stacker:
+    name: Stacker (eirin-stack)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: stacker
+
+      # The GPU tests skip on runners without a GPU
+      - name: Test
+        working-directory: stacker
+        run: cargo test --release --locked --lib

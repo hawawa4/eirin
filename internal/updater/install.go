@@ -55,7 +55,9 @@ func (c Client) installFile(ctx context.Context, asset Asset, want, target strin
 }
 
 // installZip downloads the release archive and replaces target with the
-// executable inside it.
+// executable inside it, and the eirin-stack beside target with the archive's
+// one when it has one. Both are unpacked before either is replaced, so a
+// failed update doesn't leave a new eirin with an old stacker.
 func (c Client) installZip(ctx context.Context, asset Asset, want, target string, report func(Progress)) error {
 	// Fail early, before downloading, if the install directory isn't writable.
 	staged, err := tempBeside(target)
@@ -63,6 +65,12 @@ func (c Client) installZip(ctx context.Context, asset Asset, want, target string
 		return err
 	}
 	defer func() { _ = os.Remove(staged) }()
+	stackerTarget := filepath.Join(filepath.Dir(target), stackerName)
+	stagedStacker, err := tempBeside(stackerTarget)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(stagedStacker) }()
 
 	dir, err := os.MkdirTemp("", "eirin-update-*")
 	if err != nil {
@@ -75,8 +83,19 @@ func (c Client) installZip(ctx context.Context, asset Asset, want, target string
 		return err
 	}
 	report(Progress{Phase: "installing"})
-	if err := extractBinary(zipPath, staged); err != nil {
+	if err := extractBinary(zipPath, binaryName, staged); err != nil {
 		return err
+	}
+	withStacker := true
+	if err := extractBinary(zipPath, stackerName, stagedStacker); errors.Is(err, errNotInArchive) {
+		withStacker = false
+	} else if err != nil {
+		return err
+	}
+	if withStacker {
+		if err := replaceFile(stagedStacker, stackerTarget); err != nil {
+			return err
+		}
 	}
 	return replaceFile(staged, target)
 }
