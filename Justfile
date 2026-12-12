@@ -128,6 +128,36 @@ sharpstar-test ck="runs/v4ft/ship.pt":
 sharpstar-release version ck="runs/v4ft/ship.pt":
     cd siril/sharpstar && ./py tools/make_release.py {{ck}} {{version}}
 
+# Run EirinStack's unit tests (fake Siril, fake eirin-stack; the window offscreen)
+stack-script-test:
+    cd siril/stack && QT_QPA_PLATFORM=offscreen ./py -m unittest discover -s tests
+
+# For testing only: the eirin-stack in it needs this machine's glibc. Releases are built by CI.
+#
+# Build an EirinStack zip (script + this machine's eirin-stack) into siril/stack/dist/
+stack-script-zip version: build-stacker
+    cd siril/stack && ./py tools/make_release.py {{version}}
+
+# Bump VERSION in siril/stack/EirinStack.py and add a CHANGELOG.md section first. Pushes the tag
+# stack-v<version>; .github/workflows/siril-stack.yml then builds the zip on ubuntu-22.04 and
+# publishes it (never as the latest release). Example: just stack-script-release 0.1.0
+#
+# Release EirinStack: check the version, push the tag, let CI build and publish
+[script("bash")]
+stack-script-release version:
+    set -euo pipefail
+    (cd siril/stack && ./py tools/make_release.py --check {{version}})
+    git fetch -q origin main
+    if ! git merge-base --is-ancestor HEAD origin/main; then
+        echo "HEAD isn't on origin/main: push it first" >&2; exit 1
+    fi
+    if [ -n "$(git status --porcelain -- siril/stack)" ]; then
+        echo "siril/stack has uncommitted changes" >&2; exit 1
+    fi
+    git tag -a "stack-v{{version}}" -m "EirinStack {{version}}"
+    git push origin "stack-v{{version}}"
+    echo "Tagged stack-v{{version}}; follow the build with: gh run watch \$(gh run list --workflow siril-stack.yml -L1 --json databaseId -q '.[0].databaseId')"
+
 # Regenerate the TypeScript Wails bindings into frontend/bindings/
 bindings:
     wails3 generate bindings -f '-tags gtk3' -clean=true -ts

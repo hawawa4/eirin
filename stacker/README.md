@@ -18,7 +18,7 @@ Added here:
 
 Like darkroom, eirin-stack is under the GNU GPL, version 3 or later (see [LICENSE](LICENSE)). The rest of Eirin is MIT; the two only talk through files and a process boundary.
 
-On first use it downloads GraXpert's background-extraction model, Siril's SPCC database (GPL-3.0) and Gaia DR3 XP spectra as needed.
+On first use it downloads GraXpert's background-extraction model, Siril's SPCC database (GPL-3.0; Siril's own copy is used when Siril has one) and Gaia DR3 XP spectra as needed.
 
 ## Building
 
@@ -45,7 +45,7 @@ Exit codes for `job`: 0 done, 1 failed, 2 bad spec.
 
 ## The job contract
 
-Eirin's side is `internal/nativestack` and `internal/stacking/native.go`. Change both sides together. The spec has a version (`1`), and unknown fields are refused.
+Eirin's side is `internal/nativestack` and `internal/stacking/native.go`; the EirinStack Siril script (`siril/stack/eirinstack/stacker.py`) writes the same spec. Change all sides together. The spec has a version (`1`), and unknown fields are refused.
 
 ```jsonc
 {

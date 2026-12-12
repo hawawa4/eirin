@@ -183,6 +183,11 @@ pub fn spcc_db_dir() -> PathBuf {
     }
     if let Some(data) = dirs::data_dir() {
         candidates.push(data.join("siril/siril-spcc-database"));
+        // Where Siril itself keeps the database it syncs (GLib's user data dir).
+        candidates.push(data.join("siril-spcc-database"));
+    }
+    if let Some(data) = dirs::data_local_dir() {
+        candidates.push(data.join("siril-spcc-database"));
     }
     candidates.push(PathBuf::from("/usr/share/siril/siril-spcc-database"));
     for c in candidates {

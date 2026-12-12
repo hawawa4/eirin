@@ -71,3 +71,14 @@ jobs:
       - name: Test
         working-directory: stacker
         run: cargo test --release --locked --lib
+
+  siril-scripts:
+    name: Siril scripts (EirinStack)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # Pure Python with a fake Siril and a fake eirin-stack; the window tests skip without PyQt6
+      - name: Test
+        working-directory: siril/stack
+        run: python3 -m unittest discover -s tests

@@ -1,0 +1,75 @@
+name: EirinStack (Siril script)
+
+# EirinStack (siril/stack/) ships eirin-stack inside its zip, so its releases are built here, on
+# the same Ubuntu as the app's packages: a binary built on a newer distro needs a newer glibc and
+# won't start on older ones. Released by pushing a stack-v<version> tag
+# (`just stack-script-release <version>`); app releases (bare X.Y.Z tags) are release.yml's.
+on:
+  push:
+    tags:
+      - 'stack-v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch: # builds the zip as an artifact only; publishes nothing
+
+jobs:
+  build:
+    name: Build the zip (Linux x86-64)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: stacker
+
+      - name: Build eirin-stack
+        run: |
+          (cd stacker && cargo build --release --locked)
+          stacker/target/release/eirin-stack --version
+
+      # PyQt6 isn't installed here, so the window tests skip; the rest needs only Python.
+      - name: Test the script
+        working-directory: siril/stack
+        run: python3 -m unittest discover -s tests
+
+      - name: Version
+        id: version
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            V="${GITHUB_REF_NAME#stack-v}"
+          else
+            V=$(sed -n 's/^VERSION = "\(.*\)"$/\1/p' siril/stack/EirinStack.py)
+          fi
+          echo "version=${V}" >> "$GITHUB_OUTPUT"
+
+      # Refuses a tag that doesn't match EirinStack.py's VERSION or has no CHANGELOG.md entry.
+      - name: Build the zip
+        working-directory: siril/stack
+        run: python3 tools/make_release.py "${{ steps.version.outputs.version }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EirinStack
+          path: siril/stack/dist/*
+
+  release:
+    name: Publish
+    if: startsWith(github.ref, 'refs/tags/stack-v')
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: EirinStack
+          path: dist
+
+      # Never --latest: the app's updater reads the repository's latest release.
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${GITHUB_REF_NAME#stack-v}"
+          gh release create "${GITHUB_REF_NAME}" dist/*.zip dist/*.zip.sha256 \
+            --repo "${GITHUB_REPOSITORY}" --verify-tag --latest=false \
+            --title "EirinStack ${V}" --notes-file dist/notes.md
