@@ -56,6 +56,7 @@ export class Prefs {
     "libraryColumnConfig": string;
     "sirilPath": string;
     "graxpertPath": string;
+    "nativeStackerPath": string;
     "projectsFolder": string;
     "theme": string;
 
@@ -98,6 +99,9 @@ export class Prefs {
         }
         if (!("graxpertPath" in $$source)) {
             this["graxpertPath"] = "";
+        }
+        if (!("nativeStackerPath" in $$source)) {
+            this["nativeStackerPath"] = "";
         }
         if (!("projectsFolder" in $$source)) {
             this["projectsFolder"] = "";

@@ -6,6 +6,7 @@
   import SirilSection from "./settings/SirilSection.svelte";
   import AnalysisSection from "./settings/AnalysisSection.svelte";
   import GraXpertSection from "./settings/GraXpertSection.svelte";
+  import NativeStackerSection from "./settings/NativeStackerSection.svelte";
   import AppearanceSection from "./settings/AppearanceSection.svelte";
   import DatabaseSection from "./settings/DatabaseSection.svelte";
   import ApiServerSection from "./settings/ApiServerSection.svelte";
@@ -58,6 +59,7 @@
       <SirilSection {onsirilchange} />
       <AnalysisSection />
       <GraXpertSection />
+      <NativeStackerSection />
       <SnapshotPublishSection />
     {/if}
 

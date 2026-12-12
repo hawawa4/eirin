@@ -54,6 +54,7 @@ func TestWriteMethodsReadOnlyInServer(t *testing.T) {
 		"RemoveFramesFromProject": func() error { return a.RemoveFramesFromProject(dir, []string{path}) },
 		"SetSirilPath":            func() error { return a.SetSirilPath("/usr/bin/siril") },
 		"SetGraXpertPath":         func() error { return a.SetGraXpertPath("/usr/bin/graxpert") },
+		"SetNativeStackerPath":    func() error { return a.SetNativeStackerPath("/usr/bin/eirin-stack") },
 		"BackupDatabase":          func() error { _, err := a.BackupDatabase(); return err },
 		"PublishSnapshot":         a.PublishSnapshot,
 	}

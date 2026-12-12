@@ -10,6 +10,7 @@ vendor/
 
 # Wails build output
 build/bin/
+bin/
 dist/
 
 # Frontend
@@ -37,3 +38,6 @@ Thumbs.db
 bin/eirin
 eirin-server
 .dev-server/
+
+# Native stacker (Rust) build output
+stacker/target/

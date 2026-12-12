@@ -6,12 +6,64 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * MosaicSpread describes how far a set of subs' pointings spread.
+ */
+export class MosaicSpread {
+    /**
+     * subs with a position
+     */
+    "pointings": number;
+
+    /**
+     * the 95th percentile of their distances from the centre
+     */
+    "spreadDeg": number;
+
+    /**
+     * the field's short side
+     */
+    "fieldDeg": number;
+    "mosaic": boolean;
+
+    /** Creates a new MosaicSpread instance. */
+    constructor($$source: Partial<MosaicSpread> = {}) {
+        if (!("pointings" in $$source)) {
+            this["pointings"] = 0;
+        }
+        if (!("spreadDeg" in $$source)) {
+            this["spreadDeg"] = 0;
+        }
+        if (!("fieldDeg" in $$source)) {
+            this["fieldDeg"] = 0;
+        }
+        if (!("mosaic" in $$source)) {
+            this["mosaic"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MosaicSpread instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MosaicSpread {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MosaicSpread($$parsedSource as Partial<MosaicSpread>);
+    }
+}
+
+/**
  * Options are the stacking form's values. A nightly (per-night) stack uses
  * only the frame filters, weighting, clean-up, DeleteSubs and Destination:
  * it is "just the stack" (full framing, no background extraction, no
  * feathering, no SPCC); see ForNight.
  */
 export class Options {
+    /**
+     * Engine is EngineSiril or EngineNative.
+     */
+    "engine": string;
+
     /**
      * Frame filters (seqapplyreg -filter-*): each keeps the best N% of frames
      * by that criterion; 100 keeps all.
@@ -34,6 +86,14 @@ export class Options {
      * (-framing=current) instead of the union of all frames (-framing=max).
      */
     "restrictFraming": boolean;
+
+    /**
+     * Native engine only: Framing is a Framing* choice (RestrictFraming is
+     * Siril's), and BGESmoothing the smoothing of its background extraction,
+     * which runs once on the stack rather than on every frame.
+     */
+    "framing": string;
+    "bgeSmoothing": number;
 
     /**
      * BackgroundExtraction extracts the background of every frame before
@@ -81,6 +141,9 @@ export class Options {
 
     /** Creates a new Options instance. */
     constructor($$source: Partial<Options> = {}) {
+        if (!("engine" in $$source)) {
+            this["engine"] = "";
+        }
         if (!("filterFrames" in $$source)) {
             this["filterFrames"] = false;
         }
@@ -107,6 +170,12 @@ export class Options {
         }
         if (!("restrictFraming" in $$source)) {
             this["restrictFraming"] = false;
+        }
+        if (!("framing" in $$source)) {
+            this["framing"] = "";
+        }
+        if (!("bgeSmoothing" in $$source)) {
+            this["bgeSmoothing"] = 0;
         }
         if (!("backgroundExtraction" in $$source)) {
             this["backgroundExtraction"] = false;

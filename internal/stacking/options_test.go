@@ -37,3 +37,28 @@ func TestOptionsNormalizeBackground(t *testing.T) {
 		t.Error("GraXpert is only used when background extraction is on")
 	}
 }
+
+func TestOptionsNormalizeNative(t *testing.T) {
+	// Options remembered before the native engine existed: Siril, auto framing, 0.1.
+	o := Options{}.Normalize()
+	if o.Engine != EngineSiril || o.Framing != FramingAuto || o.Native() {
+		t.Errorf("legacy options = %+v", o)
+	}
+	if o.BGESmoothing != 0 {
+		t.Errorf("an explicit 0 smoothing must stay 0, got %v", o.BGESmoothing)
+	}
+	o = Options{Engine: "gpu", Framing: "cog", BGESmoothing: 3}.Normalize()
+	if o.Engine != EngineSiril || o.Framing != FramingAuto || o.BGESmoothing != 1 {
+		t.Errorf("unknown values = %+v", o)
+	}
+	o = Options{Engine: EngineNative, Framing: FramingMosaic, BGESmoothing: 0.123, BackgroundExtraction: true, BackgroundMethod: BGEGraXpert}.Normalize()
+	if !o.Native() || o.Framing != FramingMosaic || o.BGESmoothing != 0.12 {
+		t.Errorf("native = %+v", o)
+	}
+	if o.UsesGraXpert() {
+		t.Error("the native engine never runs GraXpert")
+	}
+	if d := DefaultOptions(); d.Engine != EngineSiril || d.BGESmoothing != DefaultBGESmoothing || d.Framing != FramingAuto {
+		t.Errorf("defaults = %+v", d)
+	}
+}

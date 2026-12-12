@@ -17,6 +17,9 @@ type Hooks struct {
 	Step func(label string) // a step started
 	Line func(msg string)   // one line of Siril's log
 	Warn func(msg string)   // something went wrong but the run carries on
+	// Progress updates the current step's label with how far it got (e.g.
+	// "Measuring frames — 120 of 981"), without starting a new step.
+	Progress func(label string)
 }
 
 func (h Hooks) step(label string) {
@@ -28,6 +31,12 @@ func (h Hooks) step(label string) {
 func (h Hooks) line(msg string) {
 	if h.Line != nil {
 		h.Line(msg)
+	}
+}
+
+func (h Hooks) progress(label string) {
+	if h.Progress != nil {
+		h.Progress(label)
 	}
 }
 
@@ -102,17 +111,23 @@ func IsFITSName(name string) bool {
 
 // CountFITS counts the FITS files (or links to them) directly in dir.
 func CountFITS(dir string) int {
+	return len(ListFITS(dir))
+}
+
+// ListFITS returns the FITS files (or links to them) directly in dir, by
+// name.
+func ListFITS(dir string) []string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return 0
+		return nil
 	}
-	n := 0
-	for _, e := range entries {
+	var out []string
+	for _, e := range entries { // ReadDir sorts by name
 		if !e.IsDir() && !strings.HasPrefix(e.Name(), ".") && IsFITSName(e.Name()) {
-			n++
+			out = append(out, filepath.Join(dir, e.Name()))
 		}
 	}
-	return n
+	return out
 }
 
 type pipeline struct {

@@ -19,6 +19,22 @@ const (
 	WeightWFWHM   = "wfwhm"
 )
 
+// Stacking engines (Options.Engine).
+const (
+	EngineSiril  = "siril"  // Siril scripts, step by step
+	EngineNative = "native" // eirin-stack, Eirin's GPU stacker (internal/nativestack)
+)
+
+// Framing choices of the native engine (Options.Framing).
+const (
+	FramingAuto   = ""       // mosaic if the subs look like one (DetectMosaic), else min
+	FramingMin    = "min"    // the area every kept frame covers: no ragged edges or empty corners
+	FramingMosaic = "mosaic" // every frame on one large canvas, cropped to the data
+)
+
+// DefaultBGESmoothing is the native engine's background smoothing (0–1).
+const DefaultBGESmoothing = 0.1
+
 // Background extraction methods (Options.BackgroundMethod).
 const (
 	BGESiril    = "siril"    // Siril's seqsubsky: a polynomial fit, on every frame
@@ -47,6 +63,9 @@ const TelescopeAuto = "auto"
 // it is "just the stack" (full framing, no background extraction, no
 // feathering, no SPCC); see ForNight.
 type Options struct {
+	// Engine is EngineSiril or EngineNative.
+	Engine string `json:"engine"`
+
 	// Frame filters (seqapplyreg -filter-*): each keeps the best N% of frames
 	// by that criterion; 100 keeps all.
 	FilterFrames     bool    `json:"filterFrames"`
@@ -64,6 +83,12 @@ type Options struct {
 	// RestrictFraming keeps the output canvas to the reference frame
 	// (-framing=current) instead of the union of all frames (-framing=max).
 	RestrictFraming bool `json:"restrictFraming"`
+
+	// Native engine only: Framing is a Framing* choice (RestrictFraming is
+	// Siril's), and BGESmoothing the smoothing of its background extraction,
+	// which runs once on the stack rather than on every frame.
+	Framing      string  `json:"framing"`
+	BGESmoothing float64 `json:"bgeSmoothing"`
 
 	// BackgroundExtraction extracts the background of every frame before
 	// registration (of every stack, when stacks are merged), with
@@ -96,6 +121,7 @@ type Options struct {
 // DefaultOptions returns the form's initial values.
 func DefaultOptions() Options {
 	return Options{
+		Engine:            EngineSiril,
 		FilterFrames:      true,
 		FilterRoundness:   97,
 		FilterWFWHM:       97,
@@ -108,6 +134,8 @@ func DefaultOptions() Options {
 		BackgroundMethod:  BGESiril,
 		GraXpertPasses:    DefaultGraXpertPasses,
 		GraXpertSmoothing: DefaultGraXpertSmoothing,
+		Framing:           FramingAuto,
+		BGESmoothing:      DefaultBGESmoothing,
 		SPCC:              false,
 		SPCCFilter:        SPCCFilterAuto,
 		Telescope:         TelescopeAuto,
@@ -128,6 +156,24 @@ func (o Options) Normalize() Options {
 	o.FilterWFWHM = clampPct(o.FilterWFWHM)
 	o.FilterBackground = clampPct(o.FilterBackground)
 	o.FilterStarCount = clampPct(o.FilterStarCount)
+	switch o.Engine {
+	case EngineSiril, EngineNative:
+	default:
+		o.Engine = EngineSiril
+	}
+	switch o.Framing {
+	case FramingAuto, FramingMin, FramingMosaic:
+	default:
+		o.Framing = FramingAuto
+	}
+	switch {
+	case math.IsNaN(o.BGESmoothing) || o.BGESmoothing < 0:
+		o.BGESmoothing = DefaultBGESmoothing
+	case o.BGESmoothing > 1:
+		o.BGESmoothing = 1
+	default:
+		o.BGESmoothing = math.Round(o.BGESmoothing*100) / 100
+	}
 	switch o.Weighting {
 	case WeightNone, WeightNoise, WeightNbStars, WeightWFWHM:
 	default:
@@ -171,8 +217,11 @@ func (o Options) Normalize() Options {
 
 // UsesGraXpert reports whether the run will call GraXpert.
 func (o Options) UsesGraXpert() bool {
-	return o.BackgroundExtraction && o.BackgroundMethod == BGEGraXpert
+	return o.Engine != EngineNative && o.BackgroundExtraction && o.BackgroundMethod == BGEGraXpert
 }
+
+// Native reports whether the native engine stacks the lights.
+func (o Options) Native() bool { return o.Engine == EngineNative }
 
 // ForNight returns the options a per-night stack actually uses: the stack
 // only, with full framing and nothing applied on top.

@@ -2,6 +2,7 @@
   import type * as app from "$models/app";
   import {
     CheckGraXpert,
+    CheckNativeStacker,
     GetStackingOptions,
     GetStackPlan,
     StartNightStacks,
@@ -40,12 +41,17 @@
   let confirmDelete = $state(false);
   /** Whether GraXpert can be found (null until checked). */
   let graxpert = $state<app.GraXpertInfo | null>(null);
+  /** Whether eirin-stack can be found (null until checked). */
+  let nativeStacker = $state<app.NativeStackerInfo | null>(null);
 
   $effect(() => {
     void load();
     CheckGraXpert()
       .then((info) => (graxpert = info))
       .catch(() => (graxpert = null));
+    CheckNativeStacker()
+      .then((info) => (nativeStacker = info))
+      .catch(() => (nativeStacker = null));
   });
 
   async function load() {
@@ -68,14 +74,26 @@
   let destInvalid = $derived(
     !destSub.trim() || destSub.split(/[\\/]/).some((p) => p.trim() === ".."),
   );
+  let validStacks = $derived(plan?.stacks.filter((s) => !s.missing) ?? []);
+  let native = $derived(opts?.engine === "native");
+  let nativeMissing = $derived(native && nativeStacker != null && !nativeStacker.available);
+  /** The native engine stacks the lights; merging with stacks stays Siril's. */
+  let nativeMerges = $derived(native && !nightly && validStacks.length > 0);
+  /** What auto framing would pick, from the lights' positions. */
+  let autoFraming = $derived.by(() => {
+    const m = plan?.mosaic;
+    if (!m) return null;
+    const how = `${plural(m.pointings, "sub")} within ${m.spreadDeg.toFixed(2)}° of their centre, ${m.fieldDeg.toFixed(2)}° field`;
+    return { mosaic: m.mosaic, how };
+  });
   let graxpertMissing = $derived(
     !nightly &&
+      !native &&
       !!opts?.backgroundExtraction &&
       opts.backgroundMethod === "graxpert" &&
       graxpert != null &&
       !graxpert.available,
   );
-  let validStacks = $derived(plan?.stacks.filter((s) => !s.missing) ?? []);
   let unweighted = $derived(validStacks.filter((s) => s.stackCount <= 0).length);
   /** Standard project with nothing a stack can be made of (the backend says why). */
   let nothing = $derived(
@@ -136,9 +154,11 @@
           <p>
             {plural(sessions.length, "night")} · {plural(subsTotal, "sub")} · {formatTotalExposure(
               exposureTotal,
-            )}. Each night is stacked on its own (debayer, plate-solve registration, full framing,
-            sigma-clipped average) and saved to the library. Nothing else is applied: no crop, no
-            background extraction, no colour calibration.
+            )}. Each night is stacked on its own (debayer, {native
+              ? "star registration"
+              : "plate-solve registration"}, full framing, sigma-clipped average) and saved to the
+            library. Nothing else is applied: no crop, no background extraction, no colour
+            calibration.
           </p>
         {:else if plan}
           <p>
@@ -182,6 +202,34 @@
           {/if}
         {/if}
       </div>
+
+      <!-- Engine -->
+      <fieldset class="group">
+        <div class="engine">
+          <span>Stack with</span>
+          <div class="seg" role="radiogroup" aria-label="Stacking engine">
+            <label class:on={!native}>
+              <input type="radio" name="engine" value="siril" bind:group={opts.engine} />Siril
+            </label>
+            <label class:on={native}>
+              <input type="radio" name="engine" value="native" bind:group={opts.engine} />Eirin
+              (GPU)
+            </label>
+          </div>
+        </div>
+        {#if native}
+          <span class="hint">
+            Eirin's own stacker: much faster, on the GPU. Frames are weighted and filtered as below.
+            {#if nativeMerges}Merging with the stacks is still done by Siril.{/if}
+          </span>
+          {#if nativeMissing}
+            <span class="warn-text" role="alert">
+              eirin-stack wasn't found ({nativeStacker?.executable}). Set its location in Settings,
+              or stack with Siril.
+            </span>
+          {/if}
+        {/if}
+      </fieldset>
 
       <!-- Frame filters -->
       <fieldset class="group">
@@ -253,6 +301,44 @@
 
       {#if !nightly}
         <fieldset class="group">
+          {#if native}
+            <div class="engine">
+              <span>Framing</span>
+              <div class="seg" role="radiogroup" aria-label="Framing">
+                <label class:on={opts.framing === ""}>
+                  <input type="radio" name="framing" value="" bind:group={opts.framing} />Auto
+                </label>
+                <label class:on={opts.framing === "min"}>
+                  <input type="radio" name="framing" value="min" bind:group={opts.framing} />Min
+                </label>
+                <label class:on={opts.framing === "mosaic"}>
+                  <input
+                    type="radio"
+                    name="framing"
+                    value="mosaic"
+                    bind:group={opts.framing}
+                  />Mosaic
+                </label>
+              </div>
+            </div>
+            <span class="hint">
+              {#if opts.framing === "min"}
+                Only the area every frame covers: clean edges, no empty corners.
+              {:else if opts.framing === "mosaic"}
+                Every frame plate-solved onto one large canvas, cropped to the data.
+              {:else if autoFraming}
+                Looks like {autoFraming.mosaic ? "a mosaic" : "one field (Min)"}: {autoFraming.how}.
+              {:else}
+                Mosaic if the frames' pointings spread over much of the field, else Min.
+              {/if}
+            </span>
+          {:else}
+            <label class="check">
+              <input type="checkbox" bind:checked={opts.restrictFraming} />
+              <span>Restrict to the reference frame</span>
+              <span class="hint">otherwise the canvas grows to cover every frame</span>
+            </label>
+          {/if}
           <label class="check">
             <input type="checkbox" bind:checked={opts.feather} />
             <span>Feathering</span>
@@ -270,16 +356,29 @@
             <span class="hint">blends frame edges</span>
           </label>
           <label class="check">
-            <input type="checkbox" bind:checked={opts.restrictFraming} />
-            <span>Restrict to the reference frame</span>
-            <span class="hint">otherwise the canvas grows to cover every frame</span>
-          </label>
-          <label class="check">
             <input type="checkbox" bind:checked={opts.backgroundExtraction} />
             <span>Background extraction</span>
-            <span class="hint">on every frame, before registration</span>
+            <span class="hint"
+              >{native
+                ? nativeMerges
+                  ? "Siril's, on every stack before merging"
+                  : "GraXpert's AI model, once on the stack (saved as a _bge file)"
+                : "on every frame, before registration"}</span
+            >
           </label>
-          {#if opts.backgroundExtraction}
+          {#if opts.backgroundExtraction && native && !nativeMerges}
+            <div class="bge">
+              <label class="num narrow"
+                >Smoothing<input
+                  type="number"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  bind:value={opts.bgeSmoothing}
+                /></label
+              >
+            </div>
+          {:else if opts.backgroundExtraction && !native}
             <div class="bge">
               <div class="seg" role="radiogroup" aria-label="Background extraction method">
                 <label class:on={opts.backgroundMethod !== "graxpert"}>
@@ -367,7 +466,11 @@
         <label class="check">
           <input type="checkbox" bind:checked={opts.cleanUp} />
           <span>Clean up intermediate files</span>
-          <span class="hint">the work files take several times the size of the subs</span>
+          <span class="hint"
+            >{native
+              ? "the stacker's work folder"
+              : "the work files take several times the size of the subs"}</span
+          >
         </label>
       </fieldset>
 
@@ -417,6 +520,7 @@
         starting ||
         nothing ||
         graxpertMissing ||
+        nativeMissing ||
         (nightly && (destInvalid || sessions.length === 0 || (opts.deleteSubs && !confirmDelete)))}
     >
       {starting
@@ -435,6 +539,12 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+  .engine {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: var(--fs-sm);
   }
   .summary p {
     margin: 0 0 4px;

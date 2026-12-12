@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/hawawa4/eirin/internal/importer"
+	"github.com/hawawa4/eirin/internal/nativestack"
 	"github.com/hawawa4/eirin/internal/projectfs"
 	sirilpkg "github.com/hawawa4/eirin/internal/siril"
 	"github.com/hawawa4/eirin/internal/stacking"
@@ -63,12 +64,18 @@ func (a *App) StartProjectStack(projectFolder string, opts StackingOptions) erro
 	case plan.Lights == 0 && len(stacks) == 1:
 		return errors.New("a single stack has nothing to merge with: add more stacks or lights")
 	}
-	exe, err := a.stackingExecutable()
+	// The native engine stacks the lights; merging with stacks/ is Siril's.
+	exe, err := a.stackingExecutableIf(!opts.Native() || len(stacks) > 0)
 	if err != nil {
 		return err
 	}
 	if err := a.requireGraXpert(opts); err != nil {
 		return err
+	}
+	if plan.Lights >= 2 {
+		if err := a.requireNativeStacker(opts); err != nil {
+			return err
+		}
 	}
 	a.rememberStackOptions(p.ID, opts)
 
@@ -116,8 +123,11 @@ func (a *App) StartNightStacks(projectFolder string, sessionKeys []string, opts 
 			return fmt.Errorf("the night %s has %d light frame(s): at least 2 are needed", k, n)
 		}
 	}
-	exe, err := a.stackingExecutable()
+	exe, err := a.stackingExecutableIf(!opts.Native())
 	if err != nil {
+		return err
+	}
+	if err := a.requireNativeStacker(opts); err != nil {
 		return err
 	}
 	a.rememberStackOptions(p.ID, saved)
@@ -128,6 +138,14 @@ func (a *App) StartNightStacks(projectFolder string, sessionKeys []string, opts 
 	}
 	go a.runNightStacks(ctx, exe, p, sessionKeys, opts)
 	return nil
+}
+
+// stackingExecutableIf is stackingExecutable when Siril is needed, else "".
+func (a *App) stackingExecutableIf(needed bool) (string, error) {
+	if !needed {
+		return "", nil
+	}
+	return a.stackingExecutable()
 }
 
 func (a *App) stackingExecutable() (string, error) {
@@ -149,12 +167,13 @@ func (a *App) rememberStackOptions(projectID int64, opts StackingOptions) {
 }
 
 // stackRun is the plumbing shared by a project stack and a run of nights:
-// the Siril and GraXpert runners, the hooks that feed progress, and the log
-// file.
+// the Siril, GraXpert and native runners, the hooks that feed progress, and
+// the log file.
 type stackRun struct {
 	a        *App
 	runner   stacking.SirilRunner
 	graxpert stacking.GraXpertRunner
+	native   nativestack.Runner
 	hooks    stacking.Hooks
 	logMu    sync.Mutex
 	log      *os.File
@@ -171,10 +190,16 @@ func (a *App) newStackRun(exe, workDir string) *stackRun {
 	}
 	r.runner = stacking.SirilRunner{Exe: exe, Raw: r.writeLog}
 	r.graxpert = stacking.GraXpertRunner{Exe: a.graxpertExecutable(), Raw: r.writeLog}
+	r.native = nativestack.ExecRunner{Exe: a.nativeStackerExecutable(), Raw: r.writeLog}
 	r.hooks = stacking.Hooks{
 		Step: func(label string) {
 			r.writeLog("=== " + label)
 			a.emitStacking(true, func(s *StackingStatus) { s.Step = label })
+		},
+		// Progress within a step (the native engine's frame counts): shown,
+		// not logged.
+		Progress: func(label string) {
+			a.emitStacking(false, func(s *StackingStatus) { s.Step = label })
 		},
 		Line: func(msg string) {
 			a.emitStacking(false, func(s *StackingStatus) { s.Log = append(s.Log, msg) })
@@ -241,9 +266,18 @@ func (a *App) runProjectStack(ctx context.Context, exe, projectFolder string, pl
 // stackProject runs a standard project's stack and returns the files saved
 // in the project folder (the stack, then its SPCC copy) and its sub count.
 func (a *App) stackProject(ctx context.Context, run *stackRun, projectFolder, workDir string, plan StackPlan, stacks []string, opts StackingOptions) ([]string, int, error) {
+	if opts.Native() && plan.Lights >= 2 && len(stacks) == 0 {
+		return a.stackProjectNative(ctx, run, projectFolder, workDir, plan, opts)
+	}
 	var result string
 	if plan.Lights >= 2 {
-		lights, err := stacking.StackLights(ctx, run.runner, run.graxpert, run.hooks, filepath.Join(projectFolder, projectfs.DirLights), workDir, opts)
+		var lights string
+		var err error
+		if opts.Native() {
+			lights, err = a.stackLightsNativeOnly(ctx, run, projectFolder, workDir, opts)
+		} else {
+			lights, err = stacking.StackLights(ctx, run.runner, run.graxpert, run.hooks, filepath.Join(projectFolder, projectfs.DirLights), workDir, opts)
+		}
 		if err != nil {
 			return nil, 0, err
 		}
@@ -254,7 +288,14 @@ func (a *App) stackProject(ctx context.Context, run *stackRun, projectFolder, wo
 		if result != "" {
 			inputs = append(append([]string{}, stacks...), result)
 		}
-		merged, err := stacking.MergeStacks(ctx, run.runner, run.graxpert, run.hooks, inputs, workDir, opts)
+		mergeOpts := opts
+		if opts.Native() {
+			// No native merge yet: Siril merges, with its own background
+			// extraction (never GraXpert, which the form didn't offer).
+			mergeOpts.Engine, mergeOpts.BackgroundMethod = stacking.EngineSiril, stacking.BGESiril
+			run.hooks.Line("Merging with Siril: the native engine doesn't merge stacks yet.")
+		}
+		merged, err := stacking.MergeStacks(ctx, run.runner, run.graxpert, run.hooks, inputs, workDir, mergeOpts)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -393,23 +434,19 @@ func (a *App) stackNight(ctx context.Context, run *stackRun, p store.ProjectRow,
 		}
 	}
 
-	stack, err := stacking.StackLights(ctx, run.runner, run.graxpert, run.hooks, lightsDir, workDir, opts)
-	if err != nil {
-		return fail(err)
-	}
-	info, err := stacking.ReadStackInfo(stack)
-	if err != nil {
-		return fail(fmt.Errorf("reading the stack: %w", err))
-	}
-	res.StackCount = info.StackCount
-	stem := stacking.OutputStem(info, session.Night, "night", time.Local)
-	local, err := stacking.SaveStack(ctx, run.runner, run.hooks, stack, stacking.UniqueStem(workDir, stem), []stacking.Keyword{
+	keys := []stacking.Keyword{
 		{Key: stacking.KeyStackKind, Value: "night", Comment: "Eirin per-night stack"},
 		{Key: stacking.KeyNight, Value: session.Night, Comment: "Observing night (local, evening date)"},
-	})
+	}
+	stackNight := a.stackNightSiril
+	if opts.Native() {
+		stackNight = a.stackNightNative
+	}
+	local, info, stem, err := stackNight(ctx, run, lightsDir, workDir, session.Night, keys, opts)
 	if err != nil {
 		return fail(err)
 	}
+	res.StackCount = info.StackCount
 
 	// Into the library, under a name no other file has.
 	run.hooks.Step("Saving to the library")
@@ -465,6 +502,23 @@ func (a *App) stackNight(ctx context.Context, run *stackRun, p store.ProjectRow,
 		_ = os.RemoveAll(workDir) // the stack is in the library now
 	}
 	return res
+}
+
+// stackNightSiril stacks a night's lights with Siril and saves the stack in
+// workDir with keys, under the night's output name. Returns the saved file,
+// its header info and the name's stem.
+func (a *App) stackNightSiril(ctx context.Context, run *stackRun, lightsDir, workDir, night string, keys []stacking.Keyword, opts StackingOptions) (string, stacking.StackInfo, string, error) {
+	stack, err := stacking.StackLights(ctx, run.runner, run.graxpert, run.hooks, lightsDir, workDir, opts)
+	if err != nil {
+		return "", stacking.StackInfo{}, "", err
+	}
+	info, err := stacking.ReadStackInfo(stack)
+	if err != nil {
+		return "", info, "", fmt.Errorf("reading the stack: %w", err)
+	}
+	stem := stacking.OutputStem(info, night, "night", time.Local)
+	local, err := stacking.SaveStack(ctx, run.runner, run.hooks, stack, stacking.UniqueStem(workDir, stem), keys)
+	return local, info, stem, err
 }
 
 // deleteSessionSubs deletes a session's subs from the library (files and

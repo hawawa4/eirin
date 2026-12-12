@@ -75,6 +75,10 @@ type StackPlan struct {
 	// Filter is their FILTER (IRCUT, LP).
 	Telescope string `json:"telescope"`
 	Filter    string `json:"filter"`
+	// Mosaic is how far the lights' pointings spread, for the native engine's
+	// framing (auto = mosaic when Mosaic.Mosaic); nil when too few lights
+	// have a position.
+	Mosaic *stacking.MosaicSpread `json:"mosaic"`
 }
 
 // GetStackPlan reports a standard project's stacking inputs: how many lights,
@@ -102,6 +106,9 @@ func (a *App) GetStackPlan(projectFolder string) (StackPlan, error) {
 		plan.Stacks = append(plan.Stacks, in)
 	}
 	plan.Telescope, plan.Filter = a.detectScope(paths)
+	if spread, err := a.mosaicSpread(projectFolder); err == nil {
+		plan.Mosaic = &spread
+	}
 	return plan, nil
 }
 

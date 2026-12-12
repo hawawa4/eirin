@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/hawawa4/eirin)](https://github.com/hawawa4/eirin/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE.md)
 
-Eirin is a desktop app for managing astrophotography data. It keeps your subs, calibration frames and finished images in one folder (ideally on a NAS), lets you preview and cull FITS frames, and builds the project folders [Siril](https://siril.org) needs for stacking. It doesn't stack or process anything itself.
+Eirin is a desktop app for managing astrophotography data. It keeps your subs, calibration frames and finished images in one folder (ideally on a NAS), lets you preview and cull FITS frames, and builds the project folders [Siril](https://siril.org) needs for stacking. It can also stack Seestar projects, with Siril or with its own stacker. Processing after that is up to you.
 
 It was built around the Seestar S30 Pro and S50 Pro, so that's the workflow it fits best. Other cameras may work, but they haven't been tested much.
 
@@ -67,6 +67,12 @@ No packages are published yet. The app builds on both with `wails3`, but that is
 ### Siril
 
 Needed for plate-solving, FWHM analysis and opening projects. Eirin finds it on your `PATH`, or you can point it at the binary in Settings. Without Siril you can still import, browse, preview, cull and use the atlas for frames that already have coordinates in their headers.
+
+### eirin-stack (optional)
+
+Eirin's own stacker. It stacks on the GPU, then can remove the background and colour-calibrate the result (SPCC), without Siril. To use it, pick "Eirin (GPU)" in a project's Stack form.
+
+If Rust is installed, `just build` builds it and puts it next to `eirin`. Otherwise run `just build-stacker` and copy `stacker/target/release/eirin-stack` next to `eirin` or onto your `PATH`. Settings → Native stacker shows whether Eirin found it. More in [stacker/README.md](stacker/README.md).
 
 ## Getting started
 
@@ -153,6 +159,7 @@ A picture is up to two files: the processed FITS (full dynamic range, heavy) and
 | Node.js | 22+ |
 | [Wails CLI](https://v3alpha.wails.io) | v3 (alpha) |
 | [just](https://github.com/casey/just) | any recent |
+| Rust | 1.86 (only for `eirin-stack`, `just build-stacker`) |
 | staticcheck | for `just lint` |
 
 On Linux you also need the WebKit GTK development package: `sudo apt install libwebkit2gtk-4.1-dev` (Ubuntu 22.04+ and derivatives).
@@ -185,6 +192,8 @@ Everything goes through `just`. Run `just` on its own to list every recipe.
 | `just build-server` | Headless binary, `eirin-server` (run `just build-gallery` first) |
 | `just docker-build` | Extract the static server binary to `./dist/` |
 | `just bindings` | Regenerate the Wails TypeScript bindings |
+| `just build-stacker` / `just test-stacker` | Build or test `eirin-stack` (`stacker/`, Rust) |
+| `just test-stacker-e2e <lights>` | Stack the first 12 subs of a folder with the real `eirin-stack`, through Eirin |
 
 CI runs lint, type-check and both test suites on pull requests. To run one Go test: `go test ./internal/store/... -run TestName`.
 
@@ -203,6 +212,8 @@ The backend is under `internal/`, split by responsibility. `app` is the Wails-bo
 | `importer`, `indexer` | Scanning and copying files from the device; FITS file detection |
 | `fits` | FITS parsing, pixel processing, previews |
 | `siril` | Siril detection, execution and output parsing |
+| `stacking` | Project and per-night stacking, with Siril or `eirin-stack` |
+| `nativestack` | Running `eirin-stack`: the job file, its events, the setup check |
 | `projectfs` | Building project folders and symlinks |
 | `catalog`, `coverage`, `telescopes` | Star and object catalogue, annotations, moon phase; framing clustering for the Coverage view; identifying the Seestar model from a frame's field of view |
 | `fileman` | Reveal files and open folders in the OS file manager |
@@ -269,4 +280,6 @@ I built it for my own Seestar data, so bug reports and suggestions are welcome b
 
 ## License
 
-MIT, see [LICENSE.md](LICENSE.md).
+MIT, see [LICENSE.md](LICENSE.md), except `stacker/`.
+
+`stacker/` (`eirin-stack`) is a separate program under the GNU GPL v3 or later (see [stacker/LICENSE](stacker/LICENSE)). It started as a copy of [darkroom](https://github.com/tks98/darkroom). Eirin runs it as an external program and shares no code with it.

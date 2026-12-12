@@ -1,5 +1,5 @@
 # Ensure Go tools and Wails are on PATH for every recipe
-export PATH := env_var('HOME') + "/go/bin:/usr/local/go/bin:" + env_var('PATH')
+export PATH := env_var('HOME') + "/go/bin:/usr/local/go/bin:" + env_var('HOME') + "/.cargo/bin:" + env_var('PATH')
 
 # List available recipes
 default:
@@ -7,8 +7,11 @@ default:
 
 # ── Development ──────────────────────────────────────────────────────────────
 
-# Live-reload dev mode: Wails rebuilds Go on source change, Vite handles Svelte HMR
-dev:
+# Also builds eirin-stack (if Rust is installed) and links it next to bin/eirin, where
+# Eirin looks for it: no setting needed, and `just build-stacker` updates it live.
+#
+# Live-reload dev mode (Wails rebuilds Go, Vite does Svelte HMR; eirin-stack linked into bin/)
+dev: (stacker-into-bin "link")
     wails3 dev -config ./build/config.yml
 
 # ── Build ─────────────────────────────────────────────────────────────────────
@@ -43,6 +46,7 @@ check:
 # Build a production binary — Linux
 build:
     wails3 build
+    @just stacker-into-bin copy
 
 # Build for Linux (explicit)
 build-linux:
@@ -70,6 +74,43 @@ server-dev root port="8090": build-gallery
     @echo "Eirin gallery: http://127.0.0.1:{{port}}  (library: {{root}})"
     EIRIN_ROOT="{{root}}" EIRIN_DB_PATH="{{justfile_directory()}}/.dev-server/library.db" \
         WAILS_SERVER_HOST=127.0.0.1 WAILS_SERVER_PORT={{port}} ./eirin-server
+
+# ── Native stacker (stacker/: eirin-stack, Rust, GPL-3.0-or-later) ─────────
+
+# Build eirin-stack into stacker/target/release/ (one file: ONNX Runtime is linked in)
+build-stacker:
+    cd stacker && cargo build --release
+
+# mode: link = a symlink, for dev; copy = a real file, for builds. Skipped without Rust.
+#
+# Build eirin-stack and put it in bin/ next to eirin, where Eirin finds it on its own
+[script("bash")]
+stacker-into-bin mode="copy":
+    set -euo pipefail
+    if ! command -v cargo >/dev/null; then
+        echo "eirin-stack: no Rust toolchain (cargo), skipped; the native stacker won't be available" >&2
+        exit 0
+    fi
+    just build-stacker
+    mkdir -p bin
+    if [ "{{mode}}" = link ]; then
+        ln -sfn ../stacker/target/release/eirin-stack bin/eirin-stack
+    else
+        cp --remove-destination stacker/target/release/eirin-stack bin/eirin-stack
+    fi
+
+# Run eirin-stack's unit tests (the GPU ones skip without a GPU)
+test-stacker:
+    cd stacker && cargo test --release --lib
+
+# The job contract, then a whole project stack through the app; uses the binary
+# `just build-stacker` made. Example: just test-stacker-e2e /path/to/lights
+#
+# Run Eirin's Go side against the real eirin-stack on the first 12 subs of a folder
+test-stacker-e2e subs:
+    EIRIN_STACK_E2E_EXE="{{justfile_directory()}}/stacker/target/release/eirin-stack" \
+        EIRIN_STACK_E2E_SUBS="{{subs}}" \
+        go test ./internal/stacking ./internal/app -run 'NativeReal$' -v -count=1
 
 # Regenerate the TypeScript Wails bindings into frontend/bindings/
 bindings:

@@ -27,6 +27,8 @@ export {
     ImportProgress,
     LibraryFrame,
     LightCoverage,
+    NativeStackerInfo,
+    NativeStackerReport,
     NightSession,
     NightStack,
     PagedLightFrames,

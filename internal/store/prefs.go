@@ -11,18 +11,21 @@ import (
 // Preference keys — shared with the frontend via the Prefs struct so both
 // sides stay in sync.
 const (
-	KeyRootFolder        = "root_folder"
-	KeyBasicCollapsed    = "basic_collapsed"
-	KeyAdvancedCollapsed = "advanced_collapsed"
-	KeyStretchEnabled    = "stretch_enabled"
-	KeyStretchLevel      = "stretch_level"
+	KeyRootFolder          = "root_folder"
+	KeyBasicCollapsed      = "basic_collapsed"
+	KeyAdvancedCollapsed   = "advanced_collapsed"
+	KeyStretchEnabled      = "stretch_enabled"
+	KeyStretchLevel        = "stretch_level"
 	KeyColumnConfig        = "column_config"
 	KeyLibraryColumnConfig = "library_column_config"
 	KeySirilPath           = "siril_path"
 	KeyGraXpertPath        = "graxpert_path"
-	KeyProjectsFolder      = "projects_folder"
-	KeyTheme               = "theme"
-	KeyUIState             = "ui_state"
+	// KeyNativeStackerPath is the eirin-stack executable ("" = next to Eirin,
+	// else PATH).
+	KeyNativeStackerPath = "native_stacker_path"
+	KeyProjectsFolder    = "projects_folder"
+	KeyTheme             = "theme"
+	KeyUIState           = "ui_state"
 	// KeySnapshotEnabled turns on publishing a library snapshot to
 	// <root>/.eirin/library.db for the read-only server viewer.
 	KeySnapshotEnabled = "snapshot_enabled"
@@ -49,6 +52,7 @@ type Prefs struct {
 	LibraryColumnConfig string `json:"libraryColumnConfig"`
 	SirilPath           string `json:"sirilPath"`
 	GraXpertPath        string `json:"graxpertPath"`
+	NativeStackerPath   string `json:"nativeStackerPath"`
 	ProjectsFolder      string `json:"projectsFolder"`
 	Theme               string `json:"theme"`
 	// UIState is an opaque JSON blob owned by the frontend (layout, last
@@ -61,11 +65,11 @@ type Prefs struct {
 // DefaultPrefs returns the out-of-the-box preference values.
 func DefaultPrefs() Prefs {
 	return Prefs{
-		BasicCollapsed:    false,
-		AdvancedCollapsed: true,
-		StretchEnabled:    true,
-		StretchLevel:      2,
-		ColumnConfig:      "",
+		BasicCollapsed:      false,
+		AdvancedCollapsed:   true,
+		StretchEnabled:      true,
+		StretchLevel:        2,
+		ColumnConfig:        "",
 		LibraryColumnConfig: "",
 	}
 }
@@ -102,6 +106,9 @@ func (s *Store) Load() Prefs {
 	}
 	if v, ok := s.getString(KeyGraXpertPath); ok {
 		p.GraXpertPath = v
+	}
+	if v, ok := s.getString(KeyNativeStackerPath); ok {
+		p.NativeStackerPath = v
 	}
 	if v, ok := s.getString(KeyProjectsFolder); ok {
 		p.ProjectsFolder = v
