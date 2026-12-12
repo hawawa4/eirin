@@ -112,6 +112,22 @@ test-stacker-e2e subs:
         EIRIN_STACK_E2E_SUBS="{{subs}}" \
         go test ./internal/stacking ./internal/app -run 'NativeReal$' -v -count=1
 
+# ── Siril scripts (siril/: Python, run inside Siril) ─────────────────────────
+
+# Needs siril/.venv (see siril/README.md). Builds dist/EirinSharpStar/ from the shipped model first.
+#
+# Test EirinSharpStar: build the script, then the GUI self-test with a fake Siril
+sharpstar-test ck="runs/v4ft/ship.pt":
+    cd siril/sharpstar && ./py tools/build_plugin.py {{ck}} test
+    cd siril/sharpstar && QT_QPA_PLATFORM=offscreen ./py tools/gui_selftest.py data_cache/bench/m15_lin.npy
+
+# Publish with the gh command in siril/sharpstar/tools/make_release.py (tag sharpstar-v<version>,
+# --latest=false so the app's updater never sees it). Example: just sharpstar-release 0.5.0
+#
+# Build the EirinSharpStar release zip into siril/sharpstar/dist/ (needs a CHANGELOG.md entry)
+sharpstar-release version ck="runs/v4ft/ship.pt":
+    cd siril/sharpstar && ./py tools/make_release.py {{ck}} {{version}}
+
 # Regenerate the TypeScript Wails bindings into frontend/bindings/
 bindings:
     wails3 generate bindings -f '-tags gtk3' -clean=true -ts
