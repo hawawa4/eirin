@@ -35,6 +35,7 @@ const (
 	ViewGrid      = "grid"
 	ViewAtlas     = "atlas"
 	ViewSlideshow = "slideshow"
+	ViewUniverse  = "universe"
 )
 
 // Config is what the gallery's visitors see around the pictures. The JSON
@@ -116,7 +117,7 @@ func (c Config) normalized() Config {
 		c.Theme = d.Theme
 	}
 	c.View = strings.ToLower(strings.TrimSpace(c.View))
-	if c.View != ViewGrid && c.View != ViewAtlas && c.View != ViewSlideshow {
+	if c.View != ViewGrid && c.View != ViewAtlas && c.View != ViewSlideshow && c.View != ViewUniverse {
 		c.View = d.View
 	}
 	if !safeLink(c.HomeURL) {

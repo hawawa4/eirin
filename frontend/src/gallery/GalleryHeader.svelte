@@ -18,6 +18,7 @@
   let tabs = $derived<{ id: GalleryView; label: string; disabled?: boolean }[]>([
     { id: "grid", label: "Gallery" },
     { id: "atlas", label: "Sky Atlas", disabled: !hasSky },
+    { id: "universe", label: "Universe", disabled: info.images.length === 0 },
     { id: "slideshow", label: "Slideshow", disabled: info.images.length === 0 },
   ]);
 </script>

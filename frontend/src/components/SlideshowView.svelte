@@ -160,6 +160,20 @@
     );
   }
 
+  /** A picture asked for by showPicture before the pictures had loaded. */
+  let pendingShow: string | null = null;
+
+  /** Moves the reel to the picture whose primary file is `path` (Universe → "Open in Slideshow"). */
+  export function showPicture(path: string) {
+    const i = frames.findIndex((f) => f.nasPath === path);
+    if (i >= 0) {
+      reel.index = i;
+      pendingShow = null;
+    } else {
+      pendingShow = path;
+    }
+  }
+
   let loadSeq = 0;
   async function load() {
     const seq = ++loadSeq;
@@ -171,8 +185,9 @@
     try {
       const all = (await GetPictures(rootPath)) ?? [];
       if (seq !== loadSeq) return;
-      const keep = reel.current?.nasPath;
+      const keep = pendingShow ?? reel.current?.nasPath;
       frames = all.filter((f) => !f.isRejected).sort(byObjectThenName);
+      if (pendingShow && frames.some((f) => f.nasPath === pendingShow)) pendingShow = null;
       // A library update shouldn't throw the viewer back to the first picture.
       const i = keep ? frames.findIndex((f) => f.nasPath === keep) : -1;
       reel.index = Math.max(0, i);

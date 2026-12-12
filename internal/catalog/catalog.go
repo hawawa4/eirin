@@ -21,18 +21,25 @@ type Annotation struct {
 var catalogTSV string
 
 type catalogEntry struct {
-	RA, Dec float64
-	Name    string
-	Mag     float64
-	Type    string
+	RA, Dec    float64
+	Name       string
+	Mag        float64
+	Type       string
+	DistanceLY float64
+	Kind       string
 }
 
 // Entry is a catalog object exposed to callers outside this package.
+// DistanceLY is the distance from the Sun in light years, 0 when unknown.
+// Kind is what the object is: galaxy, nebula, cluster, star or other ("" in
+// rows that don't say).
 type Entry struct {
-	RA, Dec float64
-	Name    string
-	Mag     float64
-	Type    string
+	RA, Dec    float64
+	Name       string
+	Mag        float64
+	Type       string
+	DistanceLY float64
+	Kind       string
 }
 
 // AllEntries returns all catalog objects.
@@ -51,16 +58,22 @@ func AllEntries() []Entry {
 // the catalog name ("M 31" finds "M31 Andromeda Galaxy"). Returns (0,0,false)
 // if not found.
 func LookupByName(query string) (ra, dec float64, ok bool) {
+	e, ok := LookupEntry(query)
+	return e.RA, e.Dec, ok
+}
+
+// LookupEntry is LookupByName returning the whole catalog entry.
+func LookupEntry(query string) (Entry, bool) {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
-		return 0, 0, false
+		return Entry{}, false
 	}
 	entries := loadCatalog()
 
 	// 1. Exact match (case-insensitive)
 	for _, e := range entries {
 		if strings.ToLower(e.Name) == q {
-			return e.RA, e.Dec, true
+			return Entry(e), true
 		}
 	}
 
@@ -72,7 +85,7 @@ func LookupByName(query string) (ra, dec float64, ok bool) {
 	qn := normalize(q)
 	for _, e := range entries {
 		if normalize(e.Name) == qn {
-			return e.RA, e.Dec, true
+			return Entry(e), true
 		}
 	}
 
@@ -83,12 +96,12 @@ func LookupByName(query string) (ra, dec float64, ok bool) {
 		words := strings.Fields(e.Name)
 		for n := 1; n <= 2 && n <= len(words); n++ {
 			if normalize(strings.Join(words[:n], "")) == qn {
-				return e.RA, e.Dec, true
+				return Entry(e), true
 			}
 		}
 	}
 
-	return 0, 0, false
+	return Entry{}, false
 }
 
 var (
@@ -116,16 +129,39 @@ func loadCatalog() []catalogEntry {
 			}
 			mag, _ := strconv.ParseFloat(strings.TrimSpace(fields[3]), 64)
 			entries = append(entries, catalogEntry{
-				RA:   ra,
-				Dec:  dec,
-				Name: strings.TrimSpace(fields[2]),
-				Mag:  mag,
-				Type: strings.TrimSpace(fields[4]),
+				RA:         ra,
+				Dec:        dec,
+				Name:       strings.TrimSpace(fields[2]),
+				Mag:        mag,
+				Type:       strings.TrimSpace(fields[4]),
+				DistanceLY: parseDistance(fields),
+				Kind:       column(fields, 6),
 			})
 		}
 		catalogEntries = entries
 	})
 	return catalogEntries
+}
+
+// column returns the trimmed n-th (0-based) field, "" when missing.
+func column(fields []string, n int) string {
+	if n >= len(fields) {
+		return ""
+	}
+	return strings.TrimSpace(fields[n])
+}
+
+// parseDistance reads the optional 6th column (distance in light years);
+// empty, missing or invalid means unknown (0).
+func parseDistance(fields []string) float64 {
+	if len(fields) < 6 {
+		return 0
+	}
+	d, err := strconv.ParseFloat(strings.TrimSpace(fields[5]), 64)
+	if err != nil || d <= 0 || math.IsInf(d, 0) {
+		return 0
+	}
+	return d
 }
 
 // GetAnnotations returns catalog objects visible within the frame defined by the
@@ -194,4 +230,3 @@ func GetAnnotations(raCenter, decCenter, pixelScale, rotation float64, width, he
 	}
 	return out
 }
-

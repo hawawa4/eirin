@@ -31,6 +31,14 @@ export const MODES: readonly ModeDef[] = [
     requiresRoot: true,
   },
   {
+    value: "universe",
+    label: "Universe",
+    icon: "◍",
+    group: "visualize",
+    hint: "Your targets in 3-D, out to their true distances",
+    requiresRoot: true,
+  },
+  {
     value: "slideshow",
     label: "Slideshow",
     icon: "▶",

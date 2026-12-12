@@ -1075,3 +1075,40 @@ func scanFrame(rows *sql.Rows) (string, Frame, error) {
 
 	return path, f, nil
 }
+
+// LightExposure is what the Universe view needs of a light frame.
+type LightExposure struct {
+	Object  string
+	ExpTime float64 // seconds
+	DateObs string
+}
+
+// GetLightExposures returns the object, exposure and date of every
+// non-rejected light frame under rootPath (a lean query: there may be tens
+// of thousands).
+func (s *Store) GetLightExposures(rootPath string) ([]LightExposure, error) {
+	prefix := rootPath
+	if len(prefix) > 0 && prefix[len(prefix)-1] != '/' {
+		prefix += "/"
+	}
+	rows, err := s.db.Query(
+		`SELECT object, exptime, date_obs FROM frames
+		 WHERE frame_type = ? AND rejected = 0 AND cached_at > 0 AND nas_path LIKE ?`,
+		FrameTypeLight, prefix+"%")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LightExposure
+	for rows.Next() {
+		var l LightExposure
+		var obj, date sql.NullString
+		var exp sql.NullFloat64
+		if err := rows.Scan(&obj, &exp, &date); err != nil {
+			return nil, err
+		}
+		l.Object, l.ExpTime, l.DateObs = obj.String, exp.Float64, date.String
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}

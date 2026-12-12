@@ -21,6 +21,8 @@
     onclearall: () => void;
     onfixchange: (fix: OrientationFix) => void;
     onopen?: (nasPath: string) => void;
+    /** Opens the Universe view on this picture's target. */
+    onshowin3d?: (nasPath: string) => void;
     /** Right-click on the panel or an overlay row: the atlas's frame menu. */
     onmenu?: (nasPath: string, x: number, y: number) => void;
     /** The public gallery: no file names or frame type. */
@@ -39,6 +41,7 @@
     onclearall,
     onfixchange,
     onopen,
+    onshowin3d,
     onmenu,
     gallery = false,
   }: Props = $props();
@@ -120,6 +123,9 @@
 
     {#if onopen}
       <button class="ap-open-btn" onclick={() => onopen(entry.nasPath)}>Open in Library →</button>
+    {/if}
+    {#if onshowin3d}
+      <button class="ap-link ap-3d" onclick={() => onshowin3d(entry.nasPath)}>Show in 3-D →</button>
     {/if}
 
     {#if overlay.length > 1}
@@ -280,6 +286,11 @@
   }
   .ap-open-btn:hover {
     filter: brightness(1.1);
+  }
+
+  .ap-3d {
+    align-self: flex-start;
+    font-size: var(--fs-sm);
   }
 
   .ap-overlay {

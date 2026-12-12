@@ -1,6 +1,6 @@
 // ── Routing by URL hash ─────────────────────────────────────────────────────
 // A gallery is meant to be linked to: "#/atlas", "#/slideshow", and
-// "#/image/<id>" for one picture opened on the grid. No hash is the
+// "#/universe", "#/image/<id>" for one picture opened on the grid. No hash is the
 // configured home view.
 
 import type { GalleryView } from "./types";
@@ -16,7 +16,12 @@ export function parseHash(hash: string): Route {
   if (parts[0] === "image" && /^[\w.-]+$/.test(parts[1] ?? "")) {
     return { view: "grid", image: `/g/${parts[1]}` };
   }
-  if (parts[0] === "grid" || parts[0] === "atlas" || parts[0] === "slideshow") {
+  if (
+    parts[0] === "grid" ||
+    parts[0] === "atlas" ||
+    parts[0] === "universe" ||
+    parts[0] === "slideshow"
+  ) {
     return { view: parts[0], image: null };
   }
   return { view: null, image: null };

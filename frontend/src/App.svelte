@@ -19,6 +19,7 @@
   import StorageView from "./components/StorageView.svelte";
   import SkyAtlas from "./components/SkyAtlas.svelte";
   import SlideshowView from "./components/SlideshowView.svelte";
+  import UniverseView from "./components/UniverseView.svelte";
   import CoverageView from "./components/CoverageView.svelte";
   import Toaster from "./components/Toaster.svelte";
   import { loadUiState } from "./lib/uiState.svelte";
@@ -113,6 +114,8 @@
   } | null>(null);
   let projectsView = $state<{ selectProjectById: (id: number) => void } | null>(null);
   let skyAtlas = $state<{ focusFrame: (nasPath: string) => void } | null>(null);
+  let universeView = $state<{ focusPicture: (path: string) => void } | null>(null);
+  let slideshowView = $state<{ showPicture: (path: string) => void } | null>(null);
 
   // Fullscreen belongs to the view that asked for it (slideshow / atlas tour).
   $effect(() => {
@@ -256,6 +259,18 @@
     skyAtlas?.focusFrame(nasPath);
   }
 
+  async function showIn3d(nasPath: string) {
+    setMode("universe");
+    await tick();
+    universeView?.focusPicture(nasPath);
+  }
+
+  async function showInSlideshow(nasPath: string) {
+    setMode("slideshow");
+    await tick();
+    slideshowView?.showPicture(nasPath);
+  }
+
   async function openProject(project: Project) {
     await openProjectById(project.id);
   }
@@ -371,6 +386,21 @@
               onnavigate={setMode}
               onshowobject={(object) => showFilteredInLibrary({ object })}
               onready={preloadLibrary}
+              onshowin3d={showIn3d}
+            />
+          </div>
+        {/if}
+
+        {#if visited.universe}
+          <div class="view" class:hidden={appMode !== "universe"}>
+            <UniverseView
+              bind:this={universeView}
+              rootPath={rootFolder}
+              active={appMode === "universe"}
+              {theme}
+              onshowonatlas={showOnAtlas}
+              onslideshow={showInSlideshow}
+              onscan={() => startScan()}
             />
           </div>
         {/if}
@@ -378,6 +408,7 @@
         {#if visited.slideshow}
           <div class="view" class:hidden={appMode !== "slideshow"}>
             <SlideshowView
+              bind:this={slideshowView}
               rootPath={rootFolder}
               active={appMode === "slideshow"}
               {desktopMode}

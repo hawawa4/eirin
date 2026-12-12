@@ -481,6 +481,18 @@ export function GetStackingStatus(): $CancellablePromise<$models.StackingStatus>
 }
 
 /**
+ * GetUniverse returns the public pictures under rootPath grouped into
+ * targets, as GetAtlasIndex picks them. Unlike the Atlas, a picture needs no
+ * plate solution: a header pointing, or an object name the catalog knows, is
+ * enough to place it.
+ */
+export function GetUniverse(rootPath: string): $CancellablePromise<$models.UniverseTarget[]> {
+    return $Call.ByID(1975427969, rootPath).then(($result: any) => {
+        return $$createType34($result);
+    });
+}
+
+/**
  * HardDeleteFile permanently removes a file from disk and cleans up its frame record.
  * A file that is already gone from disk is not an error: its stale record is
  * still removed, which is the only way to clear such an entry from the library.
@@ -506,7 +518,7 @@ export function HardDeleteFile(path: string): $CancellablePromise<void> {
  */
 export function ImportOutputFiles(filePaths: string[], destFolder: string): $CancellablePromise<$models.ImportOutputsResult> {
     return $Call.ByID(3674431189, filePaths, destFolder).then(($result: any) => {
-        return $$createType33($result);
+        return $$createType35($result);
     });
 }
 
@@ -540,7 +552,7 @@ export function LinkImages(procPath: string, imgPath: string): $CancellablePromi
 
 export function ListDirectory(path: string): $CancellablePromise<$models.FileEntry[]> {
     return $Call.ByID(1182641653, path).then(($result: any) => {
-        return $$createType35($result);
+        return $$createType37($result);
     });
 }
 
@@ -551,7 +563,7 @@ export function ListDirectory(path: string): $CancellablePromise<$models.FileEnt
  */
 export function ListDirectoryEnriched(path: string): $CancellablePromise<$models.EnrichedFileEntry[]> {
     return $Call.ByID(2240621337, path).then(($result: any) => {
-        return $$createType37($result);
+        return $$createType39($result);
     });
 }
 
@@ -560,7 +572,7 @@ export function ListDirectoryEnriched(path: string): $CancellablePromise<$models
  */
 export function ListProjects(): $CancellablePromise<$models.Project[]> {
     return $Call.ByID(217387348).then(($result: any) => {
-        return $$createType38($result);
+        return $$createType40($result);
     });
 }
 
@@ -569,7 +581,7 @@ export function ListProjects(): $CancellablePromise<$models.Project[]> {
  */
 export function LoadPrefs(): $CancellablePromise<store$0.Prefs> {
     return $Call.ByID(361579588).then(($result: any) => {
-        return $$createType39($result);
+        return $$createType41($result);
     });
 }
 
@@ -619,7 +631,7 @@ export function OpenWithSiril(filePath: string): $CancellablePromise<void> {
  */
 export function ProjectStackQueueEntry(projectID: number): $CancellablePromise<$models.StackQueueRef | null> {
     return $Call.ByID(3870170972, projectID).then(($result: any) => {
-        return $$createType41($result);
+        return $$createType43($result);
     });
 }
 
@@ -633,7 +645,7 @@ export function PublishSnapshot(): $CancellablePromise<void> {
 
 export function ReadFITSHeader(path: string): $CancellablePromise<fits$0.FITSHeader | null> {
     return $Call.ByID(1775527807, path).then(($result: any) => {
-        return $$createType43($result);
+        return $$createType45($result);
     });
 }
 
@@ -694,7 +706,7 @@ export function RunAutoAnalysisNow(): $CancellablePromise<void> {
  */
 export function ScanImportCandidates(sourceFolder: string, extensions: string[]): $CancellablePromise<$models.ImportCandidate[]> {
     return $Call.ByID(2590149388, sourceFolder, extensions).then(($result: any) => {
-        return $$createType45($result);
+        return $$createType47($result);
     });
 }
 
@@ -768,6 +780,14 @@ export function SetGraXpertPath(path: string): $CancellablePromise<void> {
 }
 
 /**
+ * SetObjectDistance sets the distance (light years) of a Universe target by
+ * its key, for objects the catalog lacks or gets wrong; ly <= 0 forgets it.
+ */
+export function SetObjectDistance(key: string, ly: number): $CancellablePromise<void> {
+    return $Call.ByID(3705588086, key, ly);
+}
+
+/**
  * SetPref persists a single preference by key. Both key and value are strings;
  * booleans are "true"/"false" and integers are their decimal string form.
  */
@@ -796,7 +816,7 @@ export function SetSirilPath(path: string): $CancellablePromise<void> {
  */
 export function SetStackQueueSettings(s: $models.StackQueueSettings): $CancellablePromise<$models.StackQueueSettings> {
     return $Call.ByID(370784152, s).then(($result: any) => {
-        return $$createType46($result);
+        return $$createType48($result);
     });
 }
 
@@ -856,7 +876,7 @@ export function StartProjectStack(projectFolder: string, opts: $models.StackingO
  */
 export function SuggestRejects(rootPath: string, threshold: number): $CancellablePromise<$models.SuggestResult[]> {
     return $Call.ByID(3483751288, rootPath, threshold).then(($result: any) => {
-        return $$createType48($result);
+        return $$createType50($result);
     });
 }
 
@@ -932,19 +952,21 @@ const $$createType29 = $models.StackPlan.createFrom;
 const $$createType30 = $models.StackQueue.createFrom;
 const $$createType31 = stacking$0.Options.createFrom;
 const $$createType32 = $models.StackingStatus.createFrom;
-const $$createType33 = $models.ImportOutputsResult.createFrom;
-const $$createType34 = $models.FileEntry.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = $models.EnrichedFileEntry.createFrom;
+const $$createType33 = $models.UniverseTarget.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = $models.ImportOutputsResult.createFrom;
+const $$createType36 = $models.FileEntry.createFrom;
 const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = $Create.Array($$createType4);
-const $$createType39 = store$0.Prefs.createFrom;
-const $$createType40 = $models.StackQueueRef.createFrom;
-const $$createType41 = $Create.Nullable($$createType40);
-const $$createType42 = fits$0.FITSHeader.createFrom;
+const $$createType38 = $models.EnrichedFileEntry.createFrom;
+const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = $Create.Array($$createType4);
+const $$createType41 = store$0.Prefs.createFrom;
+const $$createType42 = $models.StackQueueRef.createFrom;
 const $$createType43 = $Create.Nullable($$createType42);
-const $$createType44 = importer$0.Candidate.createFrom;
-const $$createType45 = $Create.Array($$createType44);
-const $$createType46 = stackqueue$0.Settings.createFrom;
-const $$createType47 = $models.SuggestResult.createFrom;
-const $$createType48 = $Create.Array($$createType47);
+const $$createType44 = fits$0.FITSHeader.createFrom;
+const $$createType45 = $Create.Nullable($$createType44);
+const $$createType46 = importer$0.Candidate.createFrom;
+const $$createType47 = $Create.Array($$createType46);
+const $$createType48 = stackqueue$0.Settings.createFrom;
+const $$createType49 = $models.SuggestResult.createFrom;
+const $$createType50 = $Create.Array($$createType49);

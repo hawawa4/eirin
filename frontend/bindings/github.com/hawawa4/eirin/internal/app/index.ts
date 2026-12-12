@@ -52,5 +52,7 @@ export {
     StackingResult,
     StackingStatus,
     SuggestResult,
+    UniversePicture,
+    UniverseTarget,
     UpdateInfo
 } from "./models.js";

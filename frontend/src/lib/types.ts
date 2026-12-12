@@ -54,7 +54,15 @@ export interface AnalysisProgress {
 }
 
 export type AppMode =
-  "library" | "atlas" | "slideshow" | "coverage" | "import" | "projects" | "storage" | "settings";
+  | "library"
+  | "atlas"
+  | "universe"
+  | "slideshow"
+  | "coverage"
+  | "import"
+  | "projects"
+  | "storage"
+  | "settings";
 
 export type Theme = "blue" | "red" | "grey";
 

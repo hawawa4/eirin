@@ -59,6 +59,8 @@
     onshowobject?: (object: string) => void;
     /** Called once, when the first load has finished and is drawn on screen. */
     onready?: () => void;
+    /** Opens the Universe view on a picture's target. */
+    onshowin3d?: (nasPath: string) => void;
     /** Switch to another tab (empty-state shortcuts). */
     onnavigate?: (mode: "import" | "library" | "projects" | "coverage") => void;
   }
@@ -76,6 +78,7 @@
     onnavigate,
     onshowobject,
     onready,
+    onshowin3d,
   }: Props = $props();
 
   let palette = $derived(atlasPalette(theme));
@@ -962,6 +965,7 @@
       onclearall={clearSelection}
       onfixchange={(fix) => panelEntry && setFix(panelEntry.nasPath, fix)}
       onopen={onframeopen}
+      {onshowin3d}
       onmenu={openFrameMenu}
       {gallery}
     />

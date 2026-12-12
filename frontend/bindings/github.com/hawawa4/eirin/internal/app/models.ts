@@ -2345,6 +2345,173 @@ export class SuggestResult {
 }
 
 /**
+ * UniversePicture is one picture of a Universe target.
+ */
+export class UniversePicture {
+    /**
+     * Path is the picture's key (its primary file; an opaque id in the
+     * gallery). ImgPath / HQPath are its export and processed FITS, as in
+     * LibraryFrame.
+     */
+    "path": string;
+    "imgPath": string;
+    "hqPath": string;
+
+    /**
+     * Name is the file name (empty in the gallery, which never shows one).
+     */
+    "name": string;
+
+    /**
+     * DATE-OBS
+     */
+    "date": string;
+
+    /**
+     * Solved: it has a plate solution, so the Sky Atlas can show it.
+     */
+    "solved": boolean;
+
+    /** Creates a new UniversePicture instance. */
+    constructor($$source: Partial<UniversePicture> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("imgPath" in $$source)) {
+            this["imgPath"] = "";
+        }
+        if (!("hqPath" in $$source)) {
+            this["hqPath"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("date" in $$source)) {
+            this["date"] = "";
+        }
+        if (!("solved" in $$source)) {
+            this["solved"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UniversePicture instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UniversePicture {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new UniversePicture($$parsedSource as Partial<UniversePicture>);
+    }
+}
+
+/**
+ * UniverseTarget is one object of the user's in the Universe view.
+ */
+export class UniverseTarget {
+    "key": string;
+    "name": string;
+
+    /**
+     * galaxy | nebula | cluster | star | other
+     */
+    "category": string;
+
+    /**
+     * RA/Dec (J2000) and galactic L/B, in degrees.
+     */
+    "ra": number;
+    "dec": number;
+    "l": number;
+    "b": number;
+
+    /**
+     * DistanceLY is the distance from the Sun in light years, 0 if unknown;
+     * DistSource says where it comes from ("catalog", "user" or "").
+     */
+    "distanceLy": number;
+    "distSource": string;
+
+    /**
+     * Names are the object names its pictures carry.
+     */
+    "names": string[];
+
+    /**
+     * Pictures are newest first.
+     */
+    "pictures": UniversePicture[];
+
+    /**
+     * Hours and Nights are the integration of its non-rejected lights
+     * (desktop only; 0 in the gallery, whose snapshot has no lights).
+     */
+    "hours": number;
+    "nights": number;
+
+    /** Creates a new UniverseTarget instance. */
+    constructor($$source: Partial<UniverseTarget> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("category" in $$source)) {
+            this["category"] = "";
+        }
+        if (!("ra" in $$source)) {
+            this["ra"] = 0;
+        }
+        if (!("dec" in $$source)) {
+            this["dec"] = 0;
+        }
+        if (!("l" in $$source)) {
+            this["l"] = 0;
+        }
+        if (!("b" in $$source)) {
+            this["b"] = 0;
+        }
+        if (!("distanceLy" in $$source)) {
+            this["distanceLy"] = 0;
+        }
+        if (!("distSource" in $$source)) {
+            this["distSource"] = "";
+        }
+        if (!("names" in $$source)) {
+            this["names"] = [];
+        }
+        if (!("pictures" in $$source)) {
+            this["pictures"] = [];
+        }
+        if (!("hours" in $$source)) {
+            this["hours"] = 0;
+        }
+        if (!("nights" in $$source)) {
+            this["nights"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UniverseTarget instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UniverseTarget {
+        const $$createField9_0 = $$createType0;
+        const $$createField10_0 = $$createType35;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("names" in $$parsedSource) {
+            $$parsedSource["names"] = $$createField9_0($$parsedSource["names"]);
+        }
+        if ("pictures" in $$parsedSource) {
+            $$parsedSource["pictures"] = $$createField10_0($$parsedSource["pictures"]);
+        }
+        return new UniverseTarget($$parsedSource as Partial<UniverseTarget>);
+    }
+}
+
+/**
  * UpdateInfo is the result of checking GitHub for a newer release.
  */
 export class UpdateInfo {
@@ -2442,3 +2609,5 @@ const $$createType30 = stackqueue$0.Night.createFrom;
 const $$createType31 = $Create.Array($$createType30);
 const $$createType32 = StackingResult.createFrom;
 const $$createType33 = $Create.Array($$createType32);
+const $$createType34 = UniversePicture.createFrom;
+const $$createType35 = $Create.Array($$createType34);

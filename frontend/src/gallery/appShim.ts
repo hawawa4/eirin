@@ -6,7 +6,7 @@
 // but a visitor can never reach (file manager, preferences) is a stub.
 
 import type * as app from "$models/app";
-import { getCatalog, getGallery, getImageSizes } from "./api";
+import { getCatalog, getGallery, getImageSizes, getUniverse } from "./api";
 import { toAtlasEntry, toLibraryFrame } from "./adapt";
 
 export async function GetAtlasIndex(): Promise<app.AtlasIndexEntry[]> {
@@ -26,6 +26,11 @@ export async function GetPictures(): Promise<app.LibraryFrame[]> {
   return (await getGallery()).images.map(toLibraryFrame);
 }
 
+/** The Universe view's targets (the gallery has one library: rootPath is ignored). */
+export async function GetUniverse(): Promise<app.UniverseTarget[]> {
+  return (await getUniverse()) ?? [];
+}
+
 // ── Not available to visitors ───────────────────────────────────────────────
 
 const unavailable = () => Promise.reject(new Error("not available in the gallery"));
@@ -35,3 +40,4 @@ export const RevealPath = unavailable;
 export const OpenFolder = unavailable;
 export const LoadPrefs = () => Promise.resolve({});
 export const SetPref = () => Promise.resolve();
+export const SetObjectDistance = unavailable;

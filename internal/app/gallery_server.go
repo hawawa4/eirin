@@ -66,6 +66,8 @@ type GalleryInfo struct {
 type galleryState struct {
 	info  GalleryInfo
 	index *gallery.Index
+	// universe is the Universe view's targets, with opaque ids.
+	universe []UniverseTarget
 	// warm lists what to pre-render: every picture a visitor can open.
 	warm []previews.Request
 }
@@ -100,7 +102,11 @@ func (a *App) refreshGallery(st *store.Store) {
 	if err != nil {
 		slog.Warn("gallery: reading image links", "err", err)
 	}
-	state := buildGallery(a.snapshots.gallery.cfg, frames, links)
+	dists, err := st.GetObjectDistances()
+	if err != nil {
+		slog.Warn("gallery: reading object distances", "err", err)
+	}
+	state := buildGallery(a.snapshots.gallery.cfg, frames, links, dists)
 	a.snapshots.gallery.state.Store(state)
 	if len(state.info.Images) == 0 {
 		slog.Warn("gallery: no pictures to show; mark processed images as public in the desktop app's Library (Public button, or the p key) and let the snapshot republish")
@@ -109,8 +115,9 @@ func (a *App) refreshGallery(st *store.Store) {
 	slog.Info("gallery: pictures loaded", "count", len(state.info.Images))
 }
 
-// buildGallery picks the pictures to show out of a snapshot's frames.
-func buildGallery(cfg gallery.Config, frames []store.Frame, links map[string]string) *galleryState {
+// buildGallery picks the pictures to show out of a snapshot's frames; dists
+// are the user's object distances, for the Universe view.
+func buildGallery(cfg gallery.Config, frames []store.Frame, links map[string]string, dists map[string]float64) *galleryState {
 	// Only files marked public are paired: a picture never brings along a
 	// file the user didn't mark (the snapshot is pruned the same way).
 	var marked []store.Frame
@@ -147,8 +154,9 @@ func buildGallery(cfg gallery.Config, frames []store.Frame, links map[string]str
 			Images: images,
 			Sky:    sky,
 		},
-		index: gallery.NewIndex(reals),
-		warm:  warm,
+		index:    gallery.NewIndex(reals),
+		universe: buildUniverse(shown, dists, nil, gallery.PublicPath, false),
+		warm:     warm,
 	}
 }
 
@@ -219,6 +227,15 @@ func (g *Gallery) GetGallery() GalleryInfo {
 		return st.info
 	}
 	return GalleryInfo{Config: g.app.snapshots.gallery.cfg}
+}
+
+// GetUniverse returns the pictures grouped into targets for the Universe
+// view, under opaque ids and without file names or integration times.
+func (g *Gallery) GetUniverse() []UniverseTarget {
+	if st := g.app.snapshots.gallery.state.Load(); st != nil {
+		return st.universe
+	}
+	return nil
 }
 
 // GetCatalog returns the star catalog for the Sky Atlas's labels.

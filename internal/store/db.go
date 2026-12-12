@@ -233,4 +233,12 @@ var migrations = []migration{
 			proc_path TEXT NOT NULL
 		)
 	`},
+	// migration 22: distances the user set for objects in the Universe view,
+	// by target key (universe.Target.Key)
+	{22, `
+		CREATE TABLE IF NOT EXISTS object_distances (
+			object      TEXT PRIMARY KEY NOT NULL,
+			distance_ly REAL NOT NULL
+		)
+	`},
 }

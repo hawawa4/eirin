@@ -14,6 +14,14 @@ export interface LibrarySort {
   dir: "asc" | "desc";
 }
 
+/** The Universe view: where the camera was and which layers are on. */
+export interface UniverseUi {
+  z: number;
+  yaw: number;
+  pitch: number;
+  layers: Record<string, boolean>;
+}
+
 export interface UiState {
   splitPct: number;
   libraryGroupBy: string;
@@ -29,6 +37,8 @@ export interface UiState {
    * instead of their PNG/JPEG/TIFF export: Slideshow, Sky Atlas and gallery.
    */
   highQuality: boolean;
+  /** Universe view; null until it has been opened. */
+  universe: UniverseUi | null;
 }
 
 export const ui: UiState = $state({
@@ -40,6 +50,7 @@ export const ui: UiState = $state({
   libraryFilterRow: false,
   atlasHintDismissed: false,
   highQuality: false,
+  universe: null,
 });
 
 const SAVE_DEBOUNCE_MS = 400;
@@ -64,6 +75,17 @@ function merge(raw: unknown) {
   if (typeof s.libraryFilterRow === "boolean") ui.libraryFilterRow = s.libraryFilterRow;
   if (typeof s.atlasHintDismissed === "boolean") ui.atlasHintDismissed = s.atlasHintDismissed;
   if (typeof s.highQuality === "boolean") ui.highQuality = s.highQuality;
+  const u = s.universe as Partial<UniverseUi> | null | undefined;
+  if (
+    u &&
+    [u.z, u.yaw, u.pitch].every((v) => typeof v === "number" && Number.isFinite(v)) &&
+    u.layers &&
+    typeof u.layers === "object"
+  ) {
+    const layers: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(u.layers)) if (typeof v === "boolean") layers[k] = v;
+    ui.universe = { z: u.z!, yaw: u.yaw!, pitch: u.pitch!, layers };
+  }
 }
 
 /**

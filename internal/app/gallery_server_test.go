@@ -17,7 +17,7 @@ import (
 // by its opaque id. It publishes a gallery containing that one file.
 func publicPath(a *App, real string) string {
 	frame := store.Frame{NasPath: real, FrameType: store.FrameTypeImage, Public: true}
-	a.snapshots.gallery.state.Store(buildGallery(gallery.Default(), []store.Frame{frame}, nil))
+	a.snapshots.gallery.state.Store(buildGallery(gallery.Default(), []store.Frame{frame}, nil, nil))
 	return gallery.PublicPath(real)
 }
 
@@ -39,7 +39,7 @@ func TestBuildGalleryShowsOnlyFinals(t *testing.T) {
 		frame("/lib/light.fit", store.FrameTypeLight, "M 42"),
 		frame("/lib/stack.fit", store.FrameTypeStacked, "M 42"),
 		frame("/lib/final.fit", store.FrameTypeProcessed, "M 42"),
-	}, nil)
+	}, nil, nil)
 	// The FITS and the export are not twins by name: two pictures, one file each.
 	if len(st.info.Images) != 2 || st.info.Images[0].Title != "M 42" || st.info.Images[1].Title != "M 42" {
 		t.Fatalf("images = %+v, want the M 42 FITS and the M 42 export", st.info.Images)
@@ -57,7 +57,7 @@ func TestBuildGalleryShowsOnlyFinals(t *testing.T) {
 
 func TestBuildGalleryNeverLeaksPaths(t *testing.T) {
 	f := frame("/library/Secret Nebula/Stacked_30_Secret_10.0s_S50_20240101-221530.jpg", store.FrameTypeImage, "")
-	st := buildGallery(gallery.Default(), []store.Frame{f}, nil)
+	st := buildGallery(gallery.Default(), []store.Frame{f}, nil, nil)
 	data, err := json.Marshal(st.info)
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestBuildGalleryLinksAPicturesFiles(t *testing.T) {
 	onlyFits := frame("/lib/M 42/m42_final.fit", store.FrameTypeProcessed, "M 42")
 	onlyPNG := frame("/lib/Moon/moon.jpg", store.FrameTypeImage, "Moon")
 	links := map[string]string{renamed.NasPath: m31.NasPath}
-	st := buildGallery(gallery.Default(), []store.Frame{fits, export, renamed, m31, onlyFits, onlyPNG}, links)
+	st := buildGallery(gallery.Default(), []store.Frame{fits, export, renamed, m31, onlyFits, onlyPNG}, links, nil)
 
 	if len(st.info.Images) != 4 {
 		t.Fatalf("images = %+v, want 4 pictures", st.info.Images)
@@ -160,5 +160,23 @@ func TestGalleryBeforeFirstSnapshot(t *testing.T) {
 	info := NewGallery(a).GetGallery()
 	if info.Loaded || len(info.Images) != 0 {
 		t.Errorf("GetGallery before a snapshot = %+v, want empty and not loaded", info)
+	}
+}
+
+func TestGalleryUniverseHidesPaths(t *testing.T) {
+	m31 := frame("/lib/secret/M31_final.png", store.FrameTypeImage, "M 31")
+	m31.RA, m31.Dec = ptr(10.68), ptr(41.27)
+	unnamed := frame("/lib/secret/untitled.png", store.FrameTypeImage, "")
+	unnamed.RA, unnamed.Dec = ptr(120), ptr(-75)
+	st := buildGallery(gallery.Default(), []store.Frame{m31, unnamed}, nil, map[string]float64{"cat:M31 Andromeda Galaxy": 2.5e6})
+	if len(st.universe) != 2 {
+		t.Fatalf("universe = %+v", st.universe)
+	}
+	b, _ := json.Marshal(st.universe)
+	if strings.Contains(string(b), "/lib") || strings.Contains(string(b), "untitled") || strings.Contains(string(b), "M31_final") {
+		t.Errorf("universe leaks a path or file name: %s", b)
+	}
+	if st.universe[0].DistanceLY != 2.5e6 || st.universe[0].Pictures[0].Path != gallery.PublicPath(m31.NasPath) {
+		t.Errorf("M31 = %+v", st.universe[0])
 	}
 }

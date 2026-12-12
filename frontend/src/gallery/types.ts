@@ -2,7 +2,7 @@
 // gallery service exists only in the server build, so there are no generated
 // bindings for it: these types are written by hand.
 
-export type GalleryView = "grid" | "atlas" | "slideshow";
+export type GalleryView = "grid" | "atlas" | "universe" | "slideshow";
 export type GalleryTheme = "blue" | "red" | "grey";
 
 export interface GalleryImage {

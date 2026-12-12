@@ -140,6 +140,9 @@ func (s *Store) PruneToFinals() error {
 		{`DELETE FROM stack_queue`, nil},
 		{`DELETE FROM project_kept_frames`, nil},
 		{`DELETE FROM preferences WHERE key <> ?`, []any{KeyRootFolder}},
+		// User distances stay for catalog objects and the names of the
+		// remaining (public) pictures; any other name is private.
+		{`DELETE FROM object_distances WHERE object NOT LIKE 'cat:%' AND object NOT IN (SELECT ` + normalizedObject + ` FROM frames)`, nil},
 	}
 	for _, st := range stmts {
 		if _, err := tx.Exec(st.sql, st.args...); err != nil {

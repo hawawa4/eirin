@@ -4,6 +4,7 @@
   import type * as app from "$models/app";
   import SkyAtlas from "../components/SkyAtlas.svelte";
   import SlideshowView from "../components/SlideshowView.svelte";
+  import UniverseView from "../components/UniverseView.svelte";
   import { exitImmersive, immersive } from "../lib/shell/immersive.svelte";
   import { usePrefsLocally } from "../lib/prefs";
   import { hasBoth } from "../lib/pictures";
@@ -32,6 +33,7 @@
   });
 
   let skyAtlas = $state<{ focusFrame: (nasPath: string) => void } | null>(null);
+  let slideshow = $state<{ showPicture: (path: string) => void } | null>(null);
 
   // ── Loading ───────────────────────────────────────────────────────────────
   async function load() {
@@ -80,6 +82,12 @@
     location.hash = hashFor("atlas");
     await tick();
     skyAtlas?.focusFrame(path);
+  }
+
+  async function showInSlideshow(path: string) {
+    location.hash = hashFor("slideshow");
+    await tick();
+    slideshow?.showPicture(path);
   }
 
   // Fullscreen belongs to the view that asked for it (slideshow / atlas tour).
@@ -157,9 +165,23 @@
         </div>
       {/if}
 
+      {#if visited.universe}
+        <div class="view" class:hidden={view !== "universe"}>
+          <UniverseView
+            rootPath="gallery"
+            active={view === "universe"}
+            theme={info.theme}
+            gallery
+            onshowonatlas={hasSky ? showOnSky : undefined}
+            onslideshow={showInSlideshow}
+          />
+        </div>
+      {/if}
+
       {#if visited.slideshow}
         <div class="view" class:hidden={view !== "slideshow"}>
           <SlideshowView
+            bind:this={slideshow}
             rootPath="gallery"
             active={view === "slideshow"}
             gallery
