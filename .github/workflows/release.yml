@@ -184,8 +184,23 @@ jobs:
           cd artifacts/${{ env.APP_NAME }}-linux-amd64
           sha256sum * > SHA256SUMS
 
+      # The repository also holds other release lines (e.g. sharpstar-v<version>
+      # for the Siril scripts), so pin the notes' starting point to the previous
+      # app tag instead of letting GitHub pick the most recent release of any kind.
+      - name: Find previous app tag
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PREV=$(gh api "repos/${GITHUB_REPOSITORY}/tags" --paginate --jq '.[].name' \
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V \
+            | awk -v cur="${GITHUB_REF_NAME}" '$0 == cur { exit } { p = $0 } END { print p }')
+          echo "Previous app tag: ${PREV:-none}"
+          echo "tag=${PREV}" >> "$GITHUB_OUTPUT"
+
       - name: Create release
         uses: softprops/action-gh-release@v3
         with:
           files: artifacts/**/*
           generate_release_notes: true
+          previous_tag: ${{ steps.prev.outputs.tag }}

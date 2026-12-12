@@ -5,3 +5,4 @@ build/*
 !build/appicon.png
 dist/
 *.md
+siril/
