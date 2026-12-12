@@ -19,7 +19,7 @@
 
   let { galaxy, focus, half, targets, theme }: Props = $props();
 
-  const SIZE = 150;
+  const SIZE = 190;
   /** Light years from the Galactic Center to the map's edge. */
   const EXTENT = 62_000;
   const S = SIZE / 2 / EXTENT;

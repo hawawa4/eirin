@@ -20,6 +20,7 @@
   import DistanceLadder from "./universe/DistanceLadder.svelte";
   import LayersMenu from "./universe/LayersMenu.svelte";
   import Minimap from "./universe/Minimap.svelte";
+  import PictureViewer from "./universe/PictureViewer.svelte";
 
   interface Props {
     rootPath: string;
@@ -54,6 +55,9 @@
 
   let selectedKey = $state<string | null>(null);
   let selected = $derived(targets.find((t) => t.key === selectedKey) ?? null);
+  /** A target's pictures shown full size over the 3-D view. */
+  let viewing = $state<{ key: string; index: number } | null>(null);
+  let viewTarget = $derived(viewing ? (targets.find((t) => t.key === viewing!.key) ?? null) : null);
   let placed = $derived(targets.filter((t) => t.distanceLy > 0).length);
 
   // ── Engine ────────────────────────────────────────────────────────────────
@@ -108,7 +112,8 @@
   }
 
   // Keep the engine in step with props and state.
-  $effect(() => engine?.setActive(active));
+  // Nothing moves behind the picture viewer: stop drawing.
+  $effect(() => engine?.setActive(active && !viewTarget));
   $effect(() => engine?.setTheme(theme));
   $effect(() => engine?.setHq(ui.highQuality));
   $effect(() => engine?.setSelected(selectedKey));
@@ -138,7 +143,7 @@
       .filter((r): r is NonNullable<typeof r> => r !== null && r.w > 0);
     const top = topBar ? topBar.offsetTop + topBar.offsetHeight + 6 : 0;
     const bottom = bottomBar ? h - bottomBar.offsetTop + 6 : 0;
-    const panelW = selected ? 300 : 0;
+    const panelW = selected ? 350 : 0;
     engine.setChrome(reserved, { top, bottom, left: 6, right: 6 + panelW });
   }
 
@@ -236,6 +241,7 @@
     key: string | null;
     group: string | null;
     chip: boolean;
+    photo: boolean;
   } | null = null;
   let moved = false;
   let lastClick = { key: "", time: 0 };
@@ -249,12 +255,13 @@
       key: t?.dataset.key ?? null,
       group: g?.dataset.group ?? null,
       chip: !!el?.closest(".uc"),
+      photo: !!el?.closest(".ut-photo"),
     };
   }
 
   function onpointerdown(e: PointerEvent) {
     if (e.button !== 0 && e.pointerType === "mouse") return;
-    if ((e.target as Element).closest(".chrome")) return;
+    if (viewing || (e.target as Element).closest(".chrome")) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     root.setPointerCapture(e.pointerId);
     if (pointers.size === 1) {
@@ -305,17 +312,35 @@
       return;
     }
     const now = performance.now();
-    if (lastClick.key === d.key && now - lastClick.time < 350) {
+    if (lastClick.key === d.key && now - lastClick.time < DOUBLE_MS) {
+      clearTimeout(viewTimer);
       fly(d.key);
       lastClick = { key: "", time: 0 };
       return;
     }
     lastClick = { key: d.key, time: now };
+    // The selected target's picture opens full size, unless a second click
+    // makes it a double click (fly there).
+    if (d.photo && d.key === selectedKey) {
+      const key = d.key;
+      viewTimer = setTimeout(() => openViewer(key, 0), DOUBLE_MS);
+      return;
+    }
     select(d.key);
   }
 
+  const DOUBLE_MS = 350;
+  let viewTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function openViewer(key: string, index: number) {
+    const t = targets.find((x) => x.key === key);
+    if (!t || t.pictures.length === 0) return;
+    selectedKey = key;
+    viewing = { key, index };
+  }
+
   function onwheel(e: WheelEvent) {
-    if ((e.target as Element).closest(".chrome")) return;
+    if (viewing || (e.target as Element).closest(".chrome")) return;
     e.preventDefault();
     const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
     engine?.zoomBy(px * 0.0014);
@@ -337,6 +362,7 @@
     else if (e.key === "ArrowUp") engine.turn(0, TURN);
     else if (e.key === "ArrowDown") engine.turn(0, -TURN);
     else if (e.key === "q" || e.key === "Q") ui.highQuality = !ui.highQuality;
+    else if (e.key === "Enter" && selectedKey) openViewer(selectedKey, 0);
     else if (e.key === "Escape") {
       if (engine.focused) engine.unfocus();
       else if (selectedKey) select(null);
@@ -444,6 +470,7 @@
         {onshowonatlas}
         {onslideshow}
         onsetdistance={gallery ? undefined : setDistance}
+        onview={(i) => selected && openViewer(selected.key, i)}
       />
     </div>
   {/if}
@@ -470,6 +497,17 @@
       (BSD-3) · distances: SIMBAD and the literature · Milky Way: schematic, arms after Reid et al. 2019
     </div>
   </div>
+  {#if viewTarget && viewing}
+    <div class="chrome">
+      <PictureViewer
+        title={viewTarget.name}
+        pictures={viewTarget.pictures}
+        start={viewing.index}
+        {gallery}
+        onclose={() => (viewing = null)}
+      />
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -497,7 +535,7 @@
     inset: 0;
     pointer-events: none;
     overflow: hidden;
-    font-size: 12px;
+    font-size: 14px;
   }
 
   /* Targets (built by lib/universe/overlay.ts). */
@@ -546,6 +584,9 @@
   .u-overlay :global(.ut-photo.loaded img) {
     opacity: 1;
   }
+  .u-overlay :global(.ut.selected .ut-photo) {
+    cursor: zoom-in;
+  }
   .u-overlay :global(.ut-photo.callout) {
     box-shadow: 0 4px 18px rgba(0, 0, 0, 0.7);
   }
@@ -553,8 +594,8 @@
     position: absolute;
     left: 0;
     top: 0;
-    padding: 1px 5px;
-    line-height: 16px;
+    padding: 1px 6px;
+    line-height: 18px;
     white-space: nowrap;
     color: color-mix(in srgb, var(--c) 45%, white);
     text-shadow:
@@ -575,8 +616,8 @@
     left: 0;
     top: 0;
     padding-left: 16px;
-    margin-top: -9px;
-    line-height: 18px;
+    margin-top: -10px;
+    line-height: 20px;
     white-space: nowrap;
     color: #e8eeff;
     text-shadow: 0 0 3px #000;
@@ -588,8 +629,8 @@
     position: absolute;
     left: -7px;
     top: 2px;
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
     border: 1.6px solid #e8eeff;
   }
@@ -597,16 +638,16 @@
     position: absolute;
     left: 0;
     top: 0;
-    height: 22px;
+    height: 26px;
     align-items: center;
     gap: 6px;
-    padding: 0 8px;
+    padding: 0 10px;
     white-space: nowrap;
-    font-size: 11px;
+    font-size: var(--fs-sm);
     color: var(--text-primary);
     background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
     border: 1px solid var(--border);
-    border-radius: 11px;
+    border-radius: 13px;
     pointer-events: auto;
     cursor: pointer;
   }
@@ -621,9 +662,9 @@
     position: absolute;
     left: 0;
     top: 0;
-    margin: -8px 0 0 4px;
-    font-size: 11px;
-    line-height: 16px;
+    margin: -9px 0 0 4px;
+    font-size: var(--fs-sm);
+    line-height: 18px;
     white-space: nowrap;
     color: #9fb0d8;
     text-shadow: 0 0 3px #000;
@@ -660,7 +701,7 @@
     border-left: none;
   }
   .u-readout {
-    font-size: var(--fs-xs);
+    font-size: var(--fs-md);
     color: var(--text-secondary);
     text-shadow: 0 0 3px #000;
     white-space: nowrap;
@@ -671,8 +712,8 @@
     flex: 1;
   }
   .universe :global(.ctl-btn) {
-    padding: 5px 12px;
-    font-size: var(--fs-xs);
+    padding: 6px 14px;
+    font-size: var(--fs-md);
     font-weight: 600;
     color: var(--text-secondary);
     background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
@@ -697,7 +738,7 @@
     right: 10px;
     bottom: 6px;
     z-index: 35;
-    padding: 2px 6px 2px;
+    padding: 4px 8px 3px;
     background: color-mix(in srgb, var(--bg-panel) 80%, transparent);
     border: 1px solid var(--border);
     border-radius: 6px;
@@ -709,7 +750,7 @@
     bottom: calc(100% + 8px);
   }
   .u-credits {
-    font-size: 10px;
+    font-size: var(--fs-xs);
     color: var(--text-secondary);
     opacity: 0.7;
     padding: 0 4px 2px;

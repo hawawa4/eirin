@@ -95,8 +95,11 @@ interface Node {
   distW: number;
 }
 
-const FONT = "12px system-ui, sans-serif";
-const LABEL_H = 18;
+/** Labels are 14px in the page's own font (see .u-overlay); measured to place them. */
+const FONT_PX = 14;
+const LABEL_H = 20;
+/** Edge chip height. */
+const CHIP_H = 26;
 
 /** The style values each element was last given, so unchanged ones aren't rewritten. */
 const written = new WeakMap<HTMLElement, Record<string, string>>();
@@ -146,11 +149,14 @@ export class Overlay {
     private readonly root: HTMLElement,
     private readonly cb: OverlayCallbacks,
   ) {
-    if (this.measure) this.measure.font = FONT;
+    if (this.measure) {
+      const family = getComputedStyle(root).fontFamily || "system-ui, sans-serif";
+      this.measure.font = `${FONT_PX}px ${family}`;
+    }
   }
 
   private textWidth(s: string): number {
-    return this.measure ? this.measure.measureText(s).width : s.length * 6.5;
+    return this.measure ? this.measure.measureText(s).width : s.length * 7.5;
   }
 
   setTargets(targets: readonly app.UniverseTarget[]) {
@@ -381,7 +387,7 @@ export class Overlay {
       if (e.el.textContent !== text) e.el.textContent = text;
       setStyle(e.el, "display", "block");
       setStyle(e.el, "transform", `translate(${g.x.toFixed(1)}px, ${g.y.toFixed(1)}px)`);
-      placed.push({ x: g.x + 12, y: g.y - 9, w: this.textWidth(text) + 12, h: LABEL_H });
+      placed.push({ x: g.x + 12, y: g.y - LABEL_H / 2, w: this.textWidth(text) + 12, h: LABEL_H });
     }
     for (const [k, e] of this.groupEls) if (!seen.has(k)) setStyle(e.el, "display", "none");
   }
@@ -409,8 +415,8 @@ export class Overlay {
         const w = this.textWidth(text) + 30;
         // Keep the chip on screen, its arrow end at the edge point.
         const rx = Math.min(Math.max(x - w / 2, ins.left), f.w - ins.right - w);
-        const ry = Math.min(Math.max(y - 11, ins.top), f.h - ins.bottom - 22);
-        const rect = { x: rx, y: ry, w, h: 22 };
+        const ry = Math.min(Math.max(y - CHIP_H / 2, ins.top), f.h - ins.bottom - CHIP_H);
+        const rect = { x: rx, y: ry, w, h: CHIP_H };
         const hit = chips.find((c) => overlaps(c.rect, rect, 4));
         if (hit) {
           hit.extra++;

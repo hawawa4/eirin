@@ -20,6 +20,8 @@
     onslideshow?: (path: string) => void;
     /** Saves the user's distance (ly; 0 forgets it). Absent: distances can't be edited. */
     onsetdistance?: (ly: number) => Promise<void>;
+    /** Shows the target's pictures full size, from the i-th. */
+    onview: (index: number) => void;
   }
 
   let {
@@ -33,9 +35,10 @@
     onshowonatlas,
     onslideshow,
     onsetdistance,
+    onview,
   }: Props = $props();
 
-  const THUMB = 64;
+  const THUMB = 72;
 
   let category = $derived(asCategory(target.category));
   let otherNames = $derived(target.names.filter((n) => n !== target.name));
@@ -189,20 +192,23 @@
         {target.pictures.length} picture{target.pictures.length === 1 ? "" : "s"}
       </h3>
       <ul>
-        {#each target.pictures as p (p.path)}
+        {#each target.pictures as p, i (p.path)}
           <li class="up-pic">
-            <img
-              class="up-thumb"
-              src={previewUrl(pictureFile(p, hq).path, levelFor(THUMB), 0)}
-              alt=""
-              width={THUMB}
-              height={THUMB}
-              loading="lazy"
-            />
+            <button class="up-thumb-btn" onclick={() => onview(i)} title="View full size (Enter)">
+              <img
+                class="up-thumb"
+                src={previewUrl(pictureFile(p, hq).path, levelFor(THUMB), 0)}
+                alt=""
+                width={THUMB}
+                height={THUMB}
+                loading="lazy"
+              />
+            </button>
             <div class="up-pic-text">
               {#if !gallery && p.name}<span class="up-pic-name" title={p.name}>{p.name}</span>{/if}
               {#if dateOf(p)}<span class="up-pic-date">{dateOf(p)}</span>{/if}
               <span class="up-pic-actions">
+                <button class="up-link" onclick={() => onview(i)}>View</button>
                 {#if onslideshow}
                   <button class="up-link" onclick={() => onslideshow(p.path)}>Slideshow</button>
                 {/if}
@@ -219,11 +225,24 @@
 </aside>
 
 <style>
+  .up-thumb-btn {
+    flex: none;
+    padding: 0;
+    border: none;
+    background: none;
+    border-radius: 50%;
+    cursor: zoom-in;
+  }
+  .up-thumb-btn:hover .up-thumb,
+  .up-thumb-btn:focus-visible .up-thumb {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
   .up {
     position: absolute;
-    top: 48px;
+    top: 52px;
     right: 10px;
-    width: 280px;
+    width: 330px;
     max-height: calc(100% - 140px);
     display: flex;
     flex-direction: column;
@@ -247,7 +266,7 @@
     min-width: 0;
   }
   .up-title {
-    font-size: var(--fs-md);
+    font-size: var(--fs-lg);
     font-weight: 600;
     color: var(--text-primary);
     overflow: hidden;
@@ -258,7 +277,7 @@
     display: flex;
     align-items: center;
     gap: 5px;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
     color: var(--text-secondary);
   }
   .up-dot {
@@ -276,7 +295,7 @@
     border-radius: 4px;
     color: var(--text-secondary);
     cursor: pointer;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-md);
   }
   .up-close:hover {
     color: var(--text-primary);
@@ -296,7 +315,7 @@
     grid-template-columns: auto 1fr;
     gap: 3px 10px;
     margin: 0;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-md);
   }
   .up-grid dt {
     color: var(--text-secondary);
@@ -312,16 +331,16 @@
   }
   .up-note {
     color: var(--text-secondary);
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
   }
   .up-hint {
     margin: 0;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
     color: var(--text-secondary);
   }
   .up-error {
     margin: 0;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
     color: var(--danger, #e06c6c);
   }
   .up-row {
@@ -341,7 +360,7 @@
   }
   .up-btn {
     padding: 4px 8px;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
     font-weight: 600;
     color: var(--text-primary);
     background: var(--bg-row-hover);
@@ -356,7 +375,7 @@
   }
   .up-btn.wide {
     padding: 7px 0;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-md);
   }
   .up-btn:disabled {
     opacity: 0.55;
@@ -367,7 +386,7 @@
     border: none;
     padding: 0;
     color: var(--accent);
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
     cursor: pointer;
   }
   .up-link:hover {
@@ -379,7 +398,7 @@
   }
   .up-pics-head {
     margin: 0 0 6px;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
     font-weight: 600;
     color: var(--text-secondary);
   }
@@ -397,20 +416,21 @@
     align-items: center;
   }
   .up-thumb {
-    width: 64px;
-    height: 64px;
+    width: 72px;
+    height: 72px;
     flex-shrink: 0;
     object-fit: cover;
     border-radius: 50%;
     border: 1px solid var(--c);
     background: var(--bg-row-hover);
+    display: block;
   }
   .up-pic-text {
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-    font-size: var(--fs-xs);
+    font-size: var(--fs-sm);
   }
   .up-pic-name {
     color: var(--text-primary);

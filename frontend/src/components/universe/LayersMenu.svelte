@@ -77,7 +77,7 @@
     gap: 8px;
     padding: 4px 6px;
     border-radius: 4px;
-    font-size: var(--fs-sm);
+    font-size: var(--fs-md);
     color: var(--text-primary);
     cursor: pointer;
   }
