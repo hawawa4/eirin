@@ -79,7 +79,7 @@ Each layer's opacity is a product of smoothsteps of `t` and of `log10(half-width
 Markers, labels and photos are **DOM elements in an overlay**. Each frame, every target's position is projected with the camera, then:
 
 - **Rings:** each imaged target gets a ring whose radius grows with integration time (`7 + 3.2·√hours`, clamped to 8–22 px).
-- **Photos:** a target shows its picture in a round frame only where there is room. The size is `0.6 ×` the on-screen distance to the nearest neighbour, capped. The photo fades in between 40 and 70 px and is hidden while targets are travelling (`t` between ~0.12 and ~0.88). A hovered or selected target always shows its photo, as a callout to the side if it's crowded.
+- **Photos:** targets are pins (rings and labels); only the selected target shows its picture, in a round frame. It sits on the target when there is room (`0.6 ×` the on-screen distance to the nearest neighbour, at least 90 px, capped, and not while targets are travelling), else as a 120 px callout to the side. (Earlier every target showed its photo where there was room; that took too much space.)
 - **Labels:** greedy placement, most important first, skipping any that would overlap other labels, the bars or the panel.
 - **Merging:** once the Milky Way fits in a few pixels, its targets fold into one label on the Galactic Center's marker ("Milky Way · 9 of your targets"), and later the Local Group does too.
 - **Edge chips:** at true scale, off-screen targets get a chip on the screen edge pointing their way ("← Andromeda Galaxy · 2.54 Mly"). Clicking a chip flies there.

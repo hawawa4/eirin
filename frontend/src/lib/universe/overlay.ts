@@ -1,8 +1,8 @@
 // ── Targets as HTML over the 3-D view ───────────────────────────────────────
 // Markers, labels and photos are DOM elements, positioned every frame from
 // the targets' projected positions (the renderer projects them). Each target
-// gets a ring sized by its integration time and, where there is room, its
-// newest picture in a round frame. Labels are placed greedily, most important
+// is a pin: a ring sized by its integration time. The selected one also shows
+// its newest picture in a round frame. Labels are placed greedily, most important
 // first, skipping any that would overlap. Once the Milky Way (later the Local
 // Group) is only a few pixels wide, its targets fold into one label; at true
 // scale, targets off screen get a chip on the screen edge pointing their way.
@@ -250,20 +250,20 @@ export class Overlay {
     );
     const showDist = f.t > 0.5;
 
-    // Photo sizes from the room around each target.
+    // Targets are pins (rings); only the selected one shows its picture: on
+    // the target when there's room around it, else to the side.
     const near = nearestDistances(shown.map((s) => [s.x, s.y] as const));
     const travel = travelAlpha(f.t);
     const plan = new Map<string, { size: number; photoA: number; r: number; callout: boolean }>();
     shown.forEach((s, i) => {
       const n = this.nodes.get(s.key)!;
       const r = ringRadius(n.t.hours);
-      let size = photoSize(near[i]);
-      let photoA = f.photos ? photoAlpha(size) * travel : 0;
+      let size = 0;
+      let photoA = 0;
       let callout = false;
-      const focus = s.key === this.selected || s.key === this.hovered;
-      if (focus && f.photos && n.t.pictures.length > 0) {
-        // Always show the picture of the target in hand; to the side when crowded.
-        if (size < 90 || photoA < 0.99) {
+      if (s.key === this.selected && f.photos && n.t.pictures.length > 0) {
+        size = photoSize(near[i]);
+        if (size < 90 || photoAlpha(size) * travel < 0.99) {
           callout = true;
           size = 120;
         }
