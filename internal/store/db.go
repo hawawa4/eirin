@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 
 	sq "github.com/Masterminds/squirrel"
 	_ "modernc.org/sqlite"
@@ -20,6 +21,8 @@ type Store struct {
 	db   *sql.DB
 	qb   sq.StatementBuilderType
 	path string // filesystem path of the database file
+
+	backupMu sync.Mutex // one Backup at a time: they share a temporary file
 }
 
 // DBPath returns the filesystem path of the SQLite database file.

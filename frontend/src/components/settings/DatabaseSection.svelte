@@ -71,7 +71,11 @@
     </div>
   {/if}
 
-  <p class="action-hint">A timestamped copy is also made automatically every 30 minutes.</p>
+  <p class="action-hint">
+    A copy is also made automatically every 30 minutes if something changed. Automatic copies are
+    deleted after 48 hours, except the newest one. Backups you make here are kept until you delete
+    them.
+  </p>
 </section>
 
 <style>

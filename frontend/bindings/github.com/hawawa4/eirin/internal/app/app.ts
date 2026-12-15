@@ -72,8 +72,9 @@ export function AnalyzeFrames(nasPaths: string[]): $CancellablePromise<void> {
 
 /**
  * BackupDatabase writes a consistent copy of the SQLite database (including
- * changes still in the WAL) to the same directory with a timestamp suffix,
- * e.g. prefs_2026-06-05T153000.db. Returns the backup path.
+ * changes still in the WAL) to the same directory, e.g.
+ * prefs_manual_2026-06-05T153000.db. Unlike the automatic backups, it is never
+ * deleted by Eirin. Returns the backup path.
  */
 export function BackupDatabase(): $CancellablePromise<string> {
     return $Call.ByID(1996342665);
