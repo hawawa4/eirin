@@ -128,6 +128,23 @@ sharpstar-test ck="runs/v4ft/ship.pt":
 sharpstar-release version ck="runs/v4ft/ship.pt":
     cd siril/sharpstar && ./py tools/make_release.py {{ck}} {{version}}
 
+# Needs siril/.venv, the model in siril/bge/runs/, GraXpert's AI model and the test stacks in
+# siril/bge/data_cache/realneb/ (see siril/bge/docs/DEVELOPMENT.md). Builds dist/EirinBGE/ first.
+#
+# Test EirinBGE: unit tests, then the built script (command line, GraXpert options, window) with a fake Siril
+bge-test ck="runs/a9/ck_16000.pt" image="data_cache/realneb/Stacked_1356_NGC1909deep_20.0s.fit":
+    cd siril/bge && ./py tests/test_graxpert_model.py && ./py tests/test_level.py
+    cd siril/bge && ./py tools/build_plugin.py {{ck}} --version test
+    cd siril/bge && ./py tests/plugin/t_install.py && ./py tests/plugin/t_cli.py && ./py tests/plugin/t_plus.py
+    cd siril/bge && ./py tests/plugin/t_gui.py "{{image}}" && ./py tests/plugin/t_gui2.py "{{image}}"
+
+# Publish with the gh command in siril/bge/tools/make_release.py (tag bge-v<version>,
+# --latest=false so the app's updater never sees it). Example: just bge-release 0.5.0
+#
+# Build the EirinBGE release zip into siril/bge/dist/ (needs a CHANGELOG.md entry)
+bge-release version ck="runs/a9/ck_16000.pt":
+    cd siril/bge && ./py tools/make_release.py {{ck}} {{version}}
+
 # Run EirinStack's unit tests (fake Siril, fake eirin-stack; the window offscreen)
 stack-script-test:
     cd siril/stack && QT_QPA_PLATFORM=offscreen ./py -m unittest discover -s tests

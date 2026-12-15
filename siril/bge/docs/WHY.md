@@ -19,14 +19,15 @@ specifically for these bad cases.
 | Strong, coloured light pollution; GraXpert leaves colour bands or blotches | **EirinBGE** |
 | Stacks from several nights / framings, with brightness steps near the edges | **EirinBGE** (it also levels the steps) |
 | GraXpert's result looks worse than the original | **EirinBGE** |
-| Very large, faint nebulosity (IFN, nebula fields that fill the frame) under a mild gradient | **GraXpert** keeps more of it (see test 3). With a strong gradient, try EirinBGE at a low Strength. |
+| Very large, faint nebulosity (IFN, nebula fields that fill the frame) | **GraXpert** keeps most of it (see test 3). If it leaves gradients or colour blotches, tick *Large nebula in the frame* in EirinBGE and compare. |
 
 ## Side by side
 
-Each comparison uses the same stack, cropped to the area with data in all corners, linear and processed
+The images below were made with EirinBGE 0.4.0; the released version uses a newer model (a9), and
+[the numbers](#the-numbers) further down are for that one. Each comparison uses the same stack, cropped to the area with data in all corners, linear and processed
 with default settings:
 - **GraXpert:** Siril's GraXpert-AI script, AI model 1.0.1, subtraction, smoothing 0.5.
-- **EirinBGE:** v0.4.0, Strength 67.
+- **EirinBGE:** v0.4.0, Strength 67 (today's *General* option).
 
 **Top row:** Siril's default autostretch. **Bottom row:** a much harder stretch, which shows what is left of the
 gradient. All stacks are from a Seestar S30/S50, and none of these objects were used to train EirinBGE.
@@ -68,6 +69,8 @@ where either tool is fine.
 
 ## The numbers
 
+All for EirinBGE's *General* option with the released model (a9), and for GraXpert at smoothing 0.5.
+
 ### 1. How flat is the result? (12 stacks)
 Flatness is the spread of the sky brightness after extraction (5th to 95th percentile of 64-pixel block medians,
 in units of the pixel noise). **Lower is flatter.** Removing real objects also lowers it, so test 3 checks that
@@ -75,31 +78,34 @@ EirinBGE isn't simply erasing things.
 
 | Stack | Original | GraXpert | EirinBGE |
 |---|---|---|---|
-| NGC 6755 | 2037 | 323 | **58** |
-| NGC 247 | 6982 | 450 | **34** |
-| C63 | 3785 | 196 | **33** |
-| M27 | 853 | 174 | **41** |
-| M74 | 496 | 101 | **26** |
-| M16 | 428 | 474 | **98** |
-| M45 | 411 | 153 | **47** |
-| M66 | 385 | 206 | **29** |
-| M86 | 338 | 270 | **35** |
-| IC 1284 | 271 | 101 | **57** |
-| M33 | 236 | 185 | **117** |
-| M46 | 173 | 116 | **24** |
+| NGC 6755 | 2037 | 323 | **61** |
+| NGC 247 | 6982 | 450 | **29** |
+| C63 | 3785 | 196 | **26** |
+| M27 | 853 | 174 | **38** |
+| M74 | 496 | 101 | **49** |
+| M16 | 428 | 474 | **99** |
+| M45 | 411 | 153 | **49** |
+| M66 | 385 | 206 | **28** |
+| M86 | 338 | 270 | **37** |
+| IC 1284 | 271 | 101 | **44** |
+| M33 | 236 | 185 | **125** |
+| M46 | 173 | 116 | **25** |
+| **Mean** | | 229 | **50.9** |
 
-EirinBGE is flatter on all 12 stacks, by a median factor of 4.9. GraXpert made one stack (M16) worse than the
-original.
+EirinBGE (Strength 67) is flatter on all 12 stacks, by a median factor of 4.7. GraXpert made one stack (M16) worse
+than the original.
 
 ### 2. How accurately is a known gradient removed?
 Here a realistic simulated background is added to real stacks: light domes, session-to-session changes,
 stacking steps and vignetting. A perfect tool would return the same image with and without it. The score is
-the residual difference in units of the noise. **Lower is better.**
+the residual difference in units of the noise, after one pass of each. **Lower is better.**
 
 | | Average residual | Worst 5% |
 |---|---|---|
 | GraXpert | 57.1 | 127.1 |
-| **EirinBGE** | **13.5** | **28.8** |
+| **EirinBGE** | **15.1** | **30.2** |
+
+Colour blotches left on NGC 6755: GraXpert 53.9, EirinBGE **4.64**.
 
 ### 3. Are real objects kept?
 Synthetic galaxies (bulge, disk, spiral arms, dust lanes) and nebulae of known brightness are added to the 12
@@ -109,26 +115,27 @@ the pixel noise, which is where real data gets lost. **Higher is better.**
 | | Galaxies kept | Galaxies, faint outskirts | Nebulae kept | Nebulae, faint outskirts |
 |---|---|---|---|---|
 | GraXpert | 40% | 19% | 42% | 29% |
-| **EirinBGE** | **65%** | **36%** | **48%** | **38%** |
+| **EirinBGE** | **85%** | **71%** | **54%** | **48%** |
 
 The same test with **large, faint objects** (galaxy disks or nebulae spanning a large part of the frame):
 
 | Large objects | Galaxies kept | Galaxies, faint outskirts | Nebulae kept | Nebulae, faint outskirts |
 |---|---|---|---|---|
 | GraXpert | 11% | 3% | **45%** | **38%** |
-| EirinBGE | **26%** | **9%** | 31% | 22% |
+| EirinBGE | **45%** | **36%** | 41% | 29% |
 
-EirinBGE keeps clearly more of a galaxy at both sizes, and slightly more of a normal-sized nebula. **GraXpert
-keeps large, faint nebulae better.** The reason is that EirinBGE was tuned to remove strong, uneven gradients,
-and a faint nebula that fills the frame looks a lot like one. Neither tool keeps everything: the faint
-outskirts of large objects are the hard part for both, and improving EirinBGE there is the current work.
+EirinBGE keeps far more of a galaxy at both sizes, and more of a normal-sized nebula. **GraXpert still keeps large,
+faint nebulae better.** The reason is that EirinBGE was tuned to remove strong, uneven gradients, and a faint nebula
+that fills the frame looks a lot like one. On real stacks the hardest cases are the Witch Head nebula, where
+*General* keeps 38% of the structure GraXpert keeps and *Large nebulae* 59%, and M45's Merope nebula (48% and 63%).
+On the other nebula fields we tried, both keep about as much as GraXpert.
 
 ## Limitations
 - **Data in all four corners.** EirinBGE is designed for frames with data in all four corners. Crop the empty
   stacking borders first; the plugin can do this for you.
 - **Large faint nebulae.** Large, faint nebulosity and the faint outer parts of large objects are still partly
-  removed (see test 3); for large faint nebulae GraXpert currently does better. Lower the Strength for targets
-  where that matters, or use GraXpert if the gradient is mild.
+  removed (see test 3). For those targets tick *Large nebula in the frame*, and compare with GraXpert's own result,
+  which the window shows next to it.
 - **Low-coverage borders** stay noisier than the centre. That's fewer subframes, not a gradient; the plugin's
   *Also trim noisy edges* option crops them off.
 - **Tested setups.** EirinBGE was trained and tested mainly on Seestar-type data (one-shot colour, small sensor).

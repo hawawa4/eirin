@@ -1,5 +1,5 @@
 """Does applying the model 2-3 times (like re-running GraXpert) help?
-    ./gpu bench/multipass.py OUTDIR CKPT [--names m33 ngc247 ...] [--preserve 0.5] [--passes 3]
+    ./py bench/multipass.py OUTDIR CKPT [--names m33 ngc247 ...] [--preserve 0.5] [--passes 3]
 Per image: hard-stretch panel original | 1 pass | 2 passes | 3 passes, and per pass the flatness metric
 (lower = flatter, but also lowered by removing real objects) and how much the extra pass changed the
 image (spread of block medians of the difference, pixel-noise units).

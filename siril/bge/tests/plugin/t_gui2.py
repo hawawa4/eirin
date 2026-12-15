@@ -1,43 +1,88 @@
-import sys, os, time, numpy as np
-S = os.path.dirname(os.path.abspath(__file__))
-SCRIPT = os.environ.get('EIRINBGE_SCRIPT', 'dist_rc/EirinBGE.py')   # the built script to test
-OUT = os.environ.get('EIRINBGE_TEST_OUT', '/tmp'); sys.path.insert(0, S + '/stub')
+""""Large nebula in the frame", offscreen: it switches the option set, maps the selection and frees the other set's
+results and pass caches, also when switched while computing.
+    ./py tests/plugin/t_gui2.py IMAGE.fit
+"""
+import os
+import sys
+import time
+
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
 from astropy.io import fits
-x = fits.getdata(sys.argv[1])
-import importlib.util
-spec = importlib.util.spec_from_file_location('EB', SCRIPT); EB = importlib.util.module_from_spec(spec)
-sys.argv = ['EirinBGE.py']; spec.loader.exec_module(EB)
-import sirilpy
-sirilpy.SirilInterface.IMG = x
-Orig = EB.Engine; EB.Engine = lambda use_gpu=True: Orig(False)
-from PyQt6.QtWidgets import QApplication
-from PyQt6.QtCore import QTimer
+from harness import OUT, load_script
+
+IMAGE = os.path.abspath(sys.argv[1])
+EB = load_script()
+import sirilpy  # noqa: E402
+from PyQt6.QtCore import QTimer  # noqa: E402
+from PyQt6.QtWidgets import QApplication  # noqa: E402
+
+NORMAL = ['general', 'graxpert', 'graxpert_plus']
+NEBULA = ['nebula', 'graxpert', 'graxpert_plus_nebula']
+sirilpy.SirilInterface.IMG = fits.getdata(IMAGE)
 app = QApplication(sys.argv)
-def win(): return [w for w in app.topLevelWidgets() if hasattr(w, 'grid')][0]
-def ready(w): return w.worker is None and all(k in w.res and not w.res[k]['stale'] for k in w.keys)
-st = dict(i=0, t=time.time())
-def snap(n): win().grab().save(f'{OUT}/gui2_{n}.png')
-def info(w, tag): print(tag, 'keys', w.keys, 'res', sorted(w.res), 'cache', sorted({(k[0], k[3]) for k in w.proc.cache}, key=str), '|', w.info.text())
-def act():
-    w = win()
-    if time.time() < st.get('until', 0):
-        return
-    if st['i'] == 2 and w.worker is not None and not st.get('mid'):
-        st['mid'] = 1; w.ck_neb.setChecked(False); info(w, 'switched back mid-run:'); st['until'] = time.time() + 1.5; return
-    if not ready(w):
-        if time.time() - st['t'] > 300: print('TIMEOUT'); app.quit()
-        return
-    i = st['i']; st['i'] += 1; st['t'] = time.time(); st['until'] = time.time() + 1.0
+state = dict(i=0, t=time.time(), until=0, mid=False, error=None, done=False)
+
+
+def win():
+    return [w for w in app.topLevelWidgets() if hasattr(w, 'grid')][0]
+
+
+def ready(w):
+    return w.worker is None and all(k in w.res and not w.res[k]['stale'] for k in w.keys)
+
+
+def check_set(w, keys):
+    """Only this option set is shown, computed and cached."""
+    assert w.keys == keys, w.keys
+    assert [k for k, (rb, _) in w.opt_w.items() if not rb.isHidden()] == keys
+    assert set(w.res) == set(keys), set(w.res)
+    assert {(k[0], k[3]) for k in w.proc.cache} <= EB.Processor.uses(keys), w.proc.cache.keys()
+    print('option set', keys, '|', w.info.text())
+
+
+def step(w, i):
     if i == 0:
-        info(w, 'normal:'); snap('normal')
-        w.opt_btn['graxpert_plus'].setChecked(True); w.ck_neb.setChecked(True)
-        print('  sel after switch:', w.sel, '| visible radios:', [k for k, (rb, d) in w.opt_w.items() if not rb.isHidden()])
-    elif i == 1:
-        info(w, 'nebula set:'); snap('neb')
-        w.sl.setValue(50); w.ck_neb.setChecked(False); w.ck_neb.setChecked(True)   # recompute, then switch mid-run below
+        check_set(w, NORMAL)
+        w.opt_btn['graxpert_plus'].setChecked(True)
         w.ck_neb.setChecked(True)
-    elif i == 2:
-        info(w, 'after mid-run switch (settled):'); print('  sel:', w.sel); app.quit()
-t = QTimer(); t.timeout.connect(act); t.start(100)
+        assert w.sel == 'graxpert_plus_nebula', w.sel
+    elif i == 1:
+        check_set(w, NEBULA)
+        assert win().grab().save(f'{OUT}/gui2_neb.png')
+        w.sl.setValue(50)                             # recompute; act() switches back while it runs
+    else:
+        assert state['mid'], 'never switched while computing'
+        check_set(w, NORMAL)
+        assert w.sel == 'graxpert_plus', w.sel
+        state['done'] = True
+        app.quit()
+
+
+def act():
+    if state['done'] or state['error'] or time.time() < state['until']:
+        return
+    try:
+        w = win()
+        if state['i'] == 2 and w.worker is not None and not state['mid']:
+            state.update(mid=True, until=time.time() + 1.5)
+            w.ck_neb.setChecked(False)
+            return
+        if not ready(w):
+            assert time.time() - state['t'] < 300, 'timed out'
+            return
+        i = state['i']
+        state.update(i=i + 1, t=time.time(), until=time.time() + (0 if i == 1 else 1))
+        step(w, i)
+    except BaseException as e:                        # an exception in a Qt slot would abort without a summary
+        state['error'] = e
+        app.quit()
+
+
+timer = QTimer()
+timer.timeout.connect(act)
+timer.start(50)
 EB.run_gui(sirilpy.SirilInterface())
+if state['error']:
+    raise state['error']
+assert state['done'], 'the window closed early'
+print('OK')

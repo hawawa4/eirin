@@ -79,6 +79,7 @@ From source: if Rust is installed, `just build` builds it and puts it next to `e
 Standalone Python scripts for Siril, in [`siril/`](siril/). They don't need the Eirin app and are released separately (look for their names on the Releases page):
 
 - [EirinSharpStar](siril/sharpstar/): AI star sharpening for linear and stretched images.
+- [EirinBGE](siril/bge/): AI background and gradient extraction for linear images.
 
 ## Getting started
 
@@ -200,6 +201,7 @@ Everything goes through `just`. Run `just` on its own to list every recipe.
 | `just bindings` | Regenerate the Wails TypeScript bindings |
 | `just build-stacker` / `just test-stacker` | Build or test `eirin-stack` (`stacker/`, Rust) |
 | `just sharpstar-test` / `just sharpstar-release <version>` | Test EirinSharpStar or build its release zip (`siril/sharpstar/`, Python; see [siril/README.md](siril/README.md)) |
+| `just bge-test` / `just bge-release <version>` | The same for EirinBGE (`siril/bge/`) |
 | `just test-stacker-e2e <lights>` | Stack the first 12 subs of a folder with the real `eirin-stack`, through Eirin |
 
 CI runs lint, type-check and both test suites on pull requests. To run one Go test: `go test ./internal/store/... -run TestName`.
@@ -289,8 +291,8 @@ I built it for my own Seestar data, so bug reports and suggestions are welcome b
 
 ## License
 
-MIT, see [LICENSE.md](LICENSE.md), except `stacker/` and `siril/sharpstar/baselines/graxpert_deconv.py`.
+MIT, see [LICENSE.md](LICENSE.md), except `stacker/`, `siril/sharpstar/baselines/graxpert_deconv.py` and `siril/bge/baselines/graxpert_bge.py`.
 
 `stacker/` (`eirin-stack`) is a separate program under the GNU GPL v3 or later (see [stacker/LICENSE](stacker/LICENSE)). It started as a copy of [darkroom](https://github.com/tks98/darkroom). Eirin runs it as an external program and shares no code with it.
 
-`siril/sharpstar/baselines/graxpert_deconv.py` is a port of GraXpert's code under the GPL v3, used only to benchmark EirinSharpStar against GraXpert. It is not part of the Siril script.
+`siril/sharpstar/baselines/graxpert_deconv.py` and `siril/bge/baselines/graxpert_bge.py` are ports of GraXpert's code under the GPL v3, used only to benchmark EirinSharpStar and EirinBGE against GraXpert. They are not part of the Siril scripts.

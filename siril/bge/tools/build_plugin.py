@@ -1,5 +1,5 @@
-"""Assemble dist/EirinBGE.py (single file) + model weights (fp16 .pt and .onnx) + the optional GraXpert helper.
-    ./py tools/build_plugin.py CKPT [--version 0.1.0] [--no-onnx] [--out dist]
+"""Assemble dist/EirinBGE/EirinBGE.py (single file) + model weights (fp16 .pt and .onnx), README and LICENSE.
+    ./py tools/build_plugin.py CKPT [--version 0.1.0] [--no-onnx] [--out dist/EirinBGE]
 """
 import argparse, os, re, shutil, sys
 import torch
@@ -11,7 +11,7 @@ from model import BGNet
 ap = argparse.ArgumentParser()
 ap.add_argument('ckA')
 ap.add_argument('--version', default='0.1.0'); ap.add_argument('--no-onnx', action='store_true')
-ap.add_argument('--out', default=os.path.join(ROOT, 'dist'))
+ap.add_argument('--out', default=os.path.join(ROOT, 'dist', 'EirinBGE'))
 a = ap.parse_args()
 os.makedirs(a.out, exist_ok=True)
 
@@ -64,10 +64,6 @@ def export(ck_path, cls, stem, n_in, n_cond, hw):
 
 
 export(a.ckA, BGNet, 'EirinBGE_global', 6, 2, (256, 192))
-shutil.copy(os.path.join(ROOT, 'plugin', 'EirinBGE_graxpert.py'), a.out)   # optional GPL-3.0 helper
-shutil.copy(os.path.join(ROOT, 'LICENSES', 'GPL-3.0.txt'), os.path.join(a.out, 'LICENSE-GPL-3.0.txt'))
-for f in ('README.md', 'LICENSE'):
-    p = os.path.join(ROOT, f)
-    if os.path.exists(p):
-        shutil.copy(p, a.out)
+shutil.copy(os.path.join(ROOT, 'plugin', 'README.md'), a.out)   # user guide
+shutil.copy(os.path.join(ROOT, 'LICENSE'), a.out)
 print('built', a.out, sorted(os.listdir(a.out)))

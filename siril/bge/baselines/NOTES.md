@@ -190,6 +190,3 @@ resolution, they pass through almost untouched apart from added dipole seams.
 - The ±25 MAD input clip means very bright extended objects are seen as saturated.
 - The subtraction mode neutralises the background colour to the mean over all channels.
 - There is no uncertainty output, and no protection for faint extended signal beyond the model's learned prior.
-
-Scratch artefacts (reference GraXpert outputs, test scripts `verify.py`, `verify_siril.py`, `steptest*.py`):
-`/tmp/claude-1000/-home-hawa-codeprojects-hawabge/0654afe7-af14-4e23-9f5b-8aad2dd8409b/scratchpad/gxbge/`.

@@ -10,12 +10,12 @@ Usage (CLI):  pyscript EirinBGE.py [-option=NAME] [-strength=67] [-noedges] [-no
               -option: general (default) = flattest background; nebula = keeps large faint nebulosity;
               graxpert = GraXpert alone; graxpert_plus = GraXpert, then EirinBGE removes the colour blotches and
               gradients it leaves; graxpert_plus_nebula = the same for large nebulae (keeps the nebulosity).
-              The GraXpert options need EirinBGE_graxpert.py and GraXpert's model.
+              The GraXpert options need GraXpert's AI model (Siril's GraXpert-AI script downloads it).
               -strength 0..100: 0 = gentlest (keeps the most faint signal), 33 = one pass,
               67 = two passes (default), 100 = three passes (strong light pollution).
               By default the image is cropped to the data area and noisy low-coverage edges are trimmed first;
               -notrim: crop only; -nocrop: neither.
-Files: keep EirinBGE_global.(pt|onnx) next to this script (and optionally EirinBGE_graxpert.py, GPL-3.0).
+Files: keep EirinBGE_global.(pt|onnx) next to this script.
 License: MIT
 """
 # SPDX-License-Identifier: MIT
@@ -33,7 +33,6 @@ VERSION = "@@VERSION@@"
 SCRIPT_DIR = Path(__file__).resolve().parent
 PT_A = SCRIPT_DIR / "EirinBGE_global.pt"
 ONNX_A = SCRIPT_DIR / "EirinBGE_global.onnx"
-GX_FILE = SCRIPT_DIR / "EirinBGE_graxpert.py"
 
 s.ensure_installed("numpy")
 import numpy as np  # noqa: E402
@@ -41,6 +40,20 @@ import numpy as np  # noqa: E402
 # AI runtimes must be imported before PyQt6.
 HAVE_TORCH = False
 HAVE_ORT = False
+
+
+def _have(mod):
+    import importlib.util
+    return importlib.util.find_spec(mod) is not None
+
+
+# Neither runtime in Siril's Python: install ONNX Runtime (CPU, ~20 MB) so the script works out of
+# the box. PyTorch is used instead when it is already there (faster on a GPU).
+if ONNX_A.exists() and not (PT_A.exists() and _have("torch")) and not _have("onnxruntime"):
+    try:
+        s.ensure_installed("onnxruntime")
+    except Exception as e:  # reported later as "needs PyTorch or ONNX Runtime"
+        print(f"EirinBGE: could not install onnxruntime: {e}", file=sys.stderr)
 if PT_A.exists():
     try:
         import torch  # noqa: F401
@@ -82,22 +95,21 @@ PAIR = {"general": "nebula", "nebula": "general", "graxpert": "graxpert",
 OPT = {o["key"]: o for o in OPTIONS}
 
 
-def load_gx(siril):
-    """The optional GraXpert helper module, or (None, reason)."""
-    if not GX_FILE.exists():
-        return None, "EirinBGE_graxpert.py is not next to the script."
+# ----------------------------------------------------------------------------- GraXpert's model
+@@INLINE eirinbge/graxpert_model.py@@
+
+
+def prepare_graxpert(siril):
+    """GraXpert's model is there but ONNX Runtime isn't (EirinBGE itself runs on PyTorch): install it.
+    Call before PyQt6 is imported."""
+    if find_model(siril) is None or _have("onnxruntime"):
+        return
     try:
-        import importlib.util
-        spec = importlib.util.spec_from_file_location("eirinbge_graxpert", str(GX_FILE))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        ok, why = mod.available(siril)
-        if not ok:
-            return None, why
-        mod.MODEL = why
-        return mod, None
-    except Exception as e:
-        return None, f"could not load EirinBGE_graxpert.py ({e})"
+        s.ensure_installed("onnxruntime")
+        import onnxruntime  # noqa: F401
+    except Exception as e:  # available() then says why the GraXpert options are off
+        print(f"EirinBGE: could not install onnxruntime: {e}", file=sys.stderr)
+
 
 # ----------------------------------------------------------------------------- preprocessing
 @@INLINE eirinbge/prep.py@@
@@ -221,7 +233,8 @@ class Cancelled(Exception):
 
 class Processor:
     """Holds the image; computes each option's correction (out = x - corr on valid pixels) and caches the
-    passes, so moving the Strength slider within the multi-pass range only re-blends cached passes."""
+    passes, so moving the Strength slider within the multi-pass range only re-blends cached passes.
+    gx: path of GraXpert's model, or None when the GraXpert options are not available."""
 
     def __init__(self, img, eng, gx=None):
         self.img = img
@@ -280,7 +293,7 @@ class Processor:
         if self.gx is None:
             raise RuntimeError("the GraXpert option is not available")
         if self.g is None:
-            self.g = self.gx.graxpert(self.x, self.gx.MODEL)
+            self.g = graxpert(self.x, self.gx)
             # GraXpert invents values where there is no data, and clips to 0 where it over-subtracts: use neither
             self.vg = self.v & valid_mask_np(self.g)
         prog(0.1)
@@ -425,7 +438,7 @@ def run_cli(siril, args):
         siril.log("EirinBGE: this image looks stretched; EirinBGE is designed for LINEAR data", LogColor.SALMON)
     gx = None
     if OPT[option]["gx"]:
-        gx, why = load_gx(siril)
+        gx, why = available(siril)
         if gx is None:
             siril.log(f"EirinBGE: the GraXpert option is not available: {why}", LogColor.RED)
             return
@@ -643,7 +656,7 @@ def run_gui(siril):
             # default: crop to the data area and trim noisy low-coverage edges
             self.trim_box = find_crop(self.full, force=True, trim=True) or (0, 0) + self.full.shape[-2:]
             self.box = self.trim_box if tuple(self.trim_box[2:]) != tuple(self.full.shape[-2:]) else None
-            self.gx, self.gx_why = load_gx(siril)
+            self.gx, self.gx_why = available(siril)
             self.mode = "normal"     # "neb" when 'Large nebula in the frame' is ticked: the nebula option set
             self.prune_later = False
             self.keys = self._keys()
@@ -1061,6 +1074,7 @@ def main():
         siril.error_messagebox("EirinBGE: load an image first")
         sys.exit(1)
     args = sys.argv[1:]
+    prepare_graxpert(siril)
     try:
         if any(a.startswith("-") for a in args) or siril.is_cli():
             run_cli(siril, args)

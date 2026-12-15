@@ -6,10 +6,10 @@ core-relative threshold (coverage_crop max_noise, core_threshold_sheet.png) over
 (M46/M45 keep 9-26%) and cuts through bright nebulae (M27).
     ./py bench/trim_eval.py bench/out_trim/peel_sheet.png
 """
-import sys, warnings
+import os, sys, warnings
 import numpy as np
 from PIL import Image, ImageDraw
-R='/home/hawa/codeprojects/hawabge'; sys.path[:0]=[R, R+'/bench']
+R=os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path[:0]=[R, R+'/bench']
 from real_eval import BENCH
 from eirinbge.io import load, autostretch
 from eirinbge.pipeline import valid_mask_np, coverage_crop, block_noise
