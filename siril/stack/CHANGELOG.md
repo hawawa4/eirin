@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 (2026-12-26)
+
+- Fixed wrong colours in the stack. Each colour was normalized to its own background, which left
+  blue close to zero and an unprocessed stack deep orange. All colours are now normalized to the
+  green background, as Siril's `-rgb_equal` does. Restack images made with 0.1.0 (the SPCC copy
+  was not visibly affected).
+
 ## 0.1.0 (2026-12-12)
 
 First version.
