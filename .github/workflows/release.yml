@@ -99,10 +99,17 @@ jobs:
           nfpm package -f /tmp/nfpm.yaml -p deb -t dist/${{ env.APP_NAME }}-linux-amd64.deb
 
       - name: Install linuxdeploy + AppImage tooling
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Pinned: the plugin has no releases. Fetched through the authenticated API because
+          # anonymous raw.githubusercontent.com downloads from runners can be refused.
+          GTK_PLUGIN_COMMIT: 3b67a1d1c1b0c8268f57f2bce40fe2d33d409cea
         run: |
-          curl -Lo /tmp/linuxdeploy.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -fL --retry 3 -o /tmp/linuxdeploy.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
           chmod +x /tmp/linuxdeploy.AppImage
-          curl -Lo /tmp/linuxdeploy-plugin-gtk.sh https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/linuxdeploy/linuxdeploy-plugin-gtk/contents/linuxdeploy-plugin-gtk.sh?ref=$GTK_PLUGIN_COMMIT" \
+            > /tmp/linuxdeploy-plugin-gtk.sh
           chmod +x /tmp/linuxdeploy-plugin-gtk.sh
           echo "/tmp" >> "$GITHUB_PATH"
 
