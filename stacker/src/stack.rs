@@ -152,6 +152,36 @@ pub struct StackSummary {
     pub frames: Vec<FrameReport>,
 }
 
+const GREEN: usize = 1;
+
+/// The scale and offset per colour (`v * scale + offset`) that put a frame on the reference
+/// frame. As in Siril's `-rgb_equal`, every colour goes to the reference's **green** background
+/// and dispersion, so the sky comes out neutral. This matters because the stack is then rescaled
+/// by one minimum for all colours: with unequal backgrounds that leaves the weakest colour
+/// (blue) close to zero. Mosaics are matched additively (scale 1) so bright-nebula panels do
+/// not rescale dark-sky panels; feathering blends the panel edges.
+fn channel_normalization(
+    ref_med: [f32; 3],
+    ref_mad: [f32; 3],
+    med: [f32; 3],
+    mad: [f32; 3],
+    mosaic: bool,
+) -> ([f32; 3], [f32; 3]) {
+    let mut scale = [1.0f32; 3];
+    let mut offset = [0.0f32; 3];
+    for c in 0..3 {
+        if !mosaic {
+            // The clamp limits how far a frame may differ from the reference; the equalization
+            // of the reference's own colours is applied on top of it.
+            let to_ref = (ref_mad[c] / mad[c].max(1e-6)).clamp(0.5, 2.0);
+            let equalize = if ref_mad[c] > 1e-6 { ref_mad[GREEN] / ref_mad[c] } else { 1.0 };
+            scale[c] = to_ref * equalize;
+        }
+        offset[c] = ref_med[GREEN] - med[c] * scale[c];
+    }
+    (scale, offset)
+}
+
 /// Weights of the kept frames (`kept`) under `mode`, per colour, with mean 1. The min and max
 /// of wFWHM and star counts come from `pool` (all registered frames), as in a Siril stack.
 /// A frame whose noise could not be measured gets the median weight of the others.
@@ -1168,9 +1198,7 @@ pub fn run_stack<F: FnMut(&str)>(cfg: &StackConfig, mut log: F) -> Result<StackS
         canvas.width, canvas.height, canvas.ox, canvas.oy, cfg.framing
     ));
 
-    // Per-channel normalization relative to the reference frame, then weights (`compute_weights`).
-    // For mosaics, use additive-only sky-floor matching (scale = 1.0) so bright-nebula
-    // panels do not rescale dark-sky panels; feathering blends the panel edges.
+    // Per-channel normalization onto the reference frame, then weights (`compute_weights`).
     let ref_med = metrics[ref_idx_num].rgb_median;
     let ref_mad = metrics[ref_idx_num].rgb_mad;
     let feather_px: f32 = cfg.feather_px.max(0.0);
@@ -1180,18 +1208,7 @@ pub fn run_stack<F: FnMut(&str)>(cfg: &StackConfig, mut log: F) -> Result<StackS
     for &i in &kept_indices {
         homographies.push(regs[i].as_ref().unwrap().ref_to_src);
         let m = &metrics[i];
-        let mut sc = [1.0f32; 3];
-        let mut of = [0.0f32; 3];
-        for c in 0..3 {
-            if cfg.mosaic {
-                sc[c] = 1.0;
-                of[c] = ref_med[c] - m.rgb_median[c];
-            } else {
-                let s = (ref_mad[c] / m.rgb_mad[c].max(1e-6)).clamp(0.5, 2.0);
-                sc[c] = s;
-                of[c] = ref_med[c] - m.rgb_median[c] * s;
-            }
-        }
+        let (sc, of) = channel_normalization(ref_med, ref_mad, m.rgb_median, m.rgb_mad, cfg.mosaic);
         scales.push(sc);
         offsets.push(of);
     }
@@ -1883,6 +1900,21 @@ mod tests {
             rgb_median: [0.01; 3],
             rgb_mad: [0.001; 3],
             noise: [noise; 3],
+        }
+    }
+
+    #[test]
+    fn normalization_equalizes_every_colour_to_the_reference_green() {
+        let (ref_med, ref_mad) = ([22000.0, 18000.0, 14000.0], [300.0, 200.0, 160.0]);
+        let (med, mad) = ([33000.0, 27000.0, 21000.0], [450.0, 300.0, 240.0]);
+        for mosaic in [false, true] {
+            let (scale, offset) = channel_normalization(ref_med, ref_mad, med, mad, mosaic);
+            for c in 0..3 {
+                let background = med[c] * scale[c] + offset[c];
+                assert!((background - 18000.0).abs() < 0.1, "colour {c}: {background}");
+                let dispersion = if mosaic { mad[c] } else { 200.0 };
+                assert!((mad[c] * scale[c] - dispersion).abs() < 0.01, "colour {c}");
+            }
         }
     }
 

@@ -14,6 +14,7 @@ Added here:
 
 - the `job` and `doctor --json` commands Eirin uses (`src/job.rs`, `src/doctor.rs`), and FITS header writing (`src/fitscards.rs`);
 - frame weighting as in Siril: by noise (1/σ², with σ measured like CFITSIO's FnNoise1 on the raw CFA, `src/noise.rs`), weighted FWHM or star count, per colour channel;
+- RGB equalization as in Siril's `-rgb_equal`: every colour is normalized to the reference frame's green background, so the sky is neutral;
 - a report of which subs were left out and why, adjustable feathering, and `min`/`max`/`mosaic`/`auto` framing.
 
 Like darkroom, eirin-stack is under the GNU GPL, version 3 or later (see [LICENSE](LICENSE)). The rest of Eirin is MIT; the two only talk through files and a process boundary.
