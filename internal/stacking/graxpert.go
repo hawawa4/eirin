@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/hawawa4/eirin/internal/procgroup"
 )
 
 // BackgroundExtractor runs GraXpert's AI background extraction on one image.
@@ -46,6 +48,7 @@ func ExtractArgs(in, outStem string, smoothing float64) []string {
 // Extract implements BackgroundExtractor.
 func (r GraXpertRunner) Extract(ctx context.Context, in, outStem string, smoothing float64) ([]string, error) {
 	cmd := exec.CommandContext(ctx, r.Exe, ExtractArgs(in, outStem, smoothing)...)
+	procgroup.Set(cmd)
 	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.StdoutPipe()
 	if err != nil {

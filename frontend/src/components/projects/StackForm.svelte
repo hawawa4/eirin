@@ -103,6 +103,8 @@
       graxpert != null &&
       !graxpert.available,
   );
+  /** Stacks are merged by noise too, else by their number of subs. */
+  let byNoise = $derived(opts?.weighting === "noise");
   let unweighted = $derived(validStacks.filter((s) => s.stackCount <= 0).length);
   /** Standard project with nothing a stack can be made of (the backend says why). */
   let nothing = $derived(
@@ -175,7 +177,11 @@
               +
             {/if}
             {#if validStacks.length}{plural(validStacks.length, "stack")}
-              <InfoTip text="Merged into one, each weighted by how many subs went into it." />{/if}
+              <InfoTip
+                text={byNoise
+                  ? "Merged into one: matched by the brightness of their stars and weighted by noise."
+                  : "Merged into one, each weighted by how many subs went into it."}
+              />{/if}
             {#if !plan.lights && !validStacks.length}Nothing to stack yet.{/if}
             {#if plan.telescope}<span class="dim">
                 · {plan.telescope}{plan.filter ? ` ${plan.filter}` : ""}</span
@@ -187,12 +193,16 @@
                 <li>
                   <span class="mono">{s.name}</span>
                   <span class="w"
-                    >{s.stackCount > 0 ? plural(s.stackCount, "sub") : "weight unknown (1)"}</span
+                    >{s.stackCount > 0
+                      ? plural(s.stackCount, "sub")
+                      : byNoise
+                        ? "subs unknown"
+                        : "weight unknown (1)"}</span
                   >
                 </li>
               {/each}
             </ul>
-            {#if unweighted}
+            {#if unweighted && !byNoise}
               <p class="warn">
                 {plural(unweighted, "stack")} without STACKCNT, counted as a single sub.
               </p>
@@ -301,9 +311,12 @@
                     bind:group={opts.framing}
                   />Mosaic
                 </label>
+                <label class:on={opts.framing === "full"}>
+                  <input type="radio" name="framing" value="full" bind:group={opts.framing} />Full
+                </label>
               </div>
               <InfoTip
-                text={`Min: only the area every frame covers.\nMosaic: one canvas holding every frame.\nAuto: ${autoFraming ? autoFraming.how : "Mosaic when the frames point far apart"}.`}
+                text={`Min: only the area every frame covers.\nMosaic: one canvas holding every frame, cropped to a clean rectangle.\nFull: everything any frame covers, uncropped.\nAuto: ${autoFraming ? autoFraming.how : "Mosaic when the frames point far apart"}.`}
               />
             </div>
           {:else}
@@ -465,9 +478,9 @@
             <div class="danger-box">
               <p>
                 Each night's subs are deleted from the library once its stack is saved, even those
-                left out of the stack.
+                the frame filters left out.
                 <InfoTip
-                  text="A night that fails keeps its subs. Deleted subs aren't imported again from the Seestar."
+                  text="A night keeps its subs if it fails, if more of them than the filters leave out are missing from the stack, or if another project uses them. Deleted subs aren't imported again from the Seestar."
                 />
               </p>
               <label class="check">

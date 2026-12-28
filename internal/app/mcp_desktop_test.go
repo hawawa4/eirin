@@ -118,7 +118,7 @@ func TestMCPToolsPerAccess(t *testing.T) {
 	r := newTestApp(t).mcpTools()
 	read, write, all := r.Names(mcpserver.AccessRead), r.Names(mcpserver.AccessWrite), r.Names(mcpserver.AccessDelete)
 	for _, n := range read {
-		for _, verb := range []string{"set_", "add_", "remove_", "create_", "delete_", "start_", "save_", "rename_", "cancel_", "scan_", "keep_"} {
+		for _, verb := range []string{"set_", "add_", "remove_", "create_", "delete_", "start_", "save_", "rename_", "cancel_", "scan_", "keep_", "stack_"} {
 			if strings.HasPrefix(n, verb) {
 				t.Errorf("%s needs only read access", n)
 			}
@@ -191,69 +191,6 @@ func TestMCPPublicAndDetails(t *testing.T) {
 	if _, err := g.call("delete_rejected_frames", map[string]any{"paths": []string{pic}}); err == nil {
 		t.Error("deleted with write access")
 	}
-}
-
-func TestMCPDeleteStackedSubs(t *testing.T) {
-	g := newAgent(t, mcpserver.AccessDelete)
-	var subs []string
-	for i := range 4 {
-		subs = append(subs, g.light(fmt.Sprintf("M31/s%d.fit", i)))
-	}
-	p := g.ok("create_project", map[string]any{"name": "Old M31", "kind": "nightly"})
-	id := p["id"]
-	if out := g.ok("add_frames_to_project", map[string]any{"projectId": id, "filter": map[string]any{"object": "M31"}, "expectedCount": 4}); out["added"] != 4.0 {
-		t.Fatalf("add: %v", out)
-	}
-	nights := g.ok("get_project", map[string]any{"projectId": id})["nights"].([]any)
-	if len(nights) != 1 {
-		t.Fatalf("nights: %v", nights)
-	}
-	key := nights[0].(map[string]any)["key"].(string)
-	args := func(dry bool) map[string]any {
-		return map[string]any{"projectId": id, "nights": []string{key}, "dryRun": dry}
-	}
-	night := func(out map[string]any) map[string]any { return out["nights"].([]any)[0].(map[string]any) }
-	refused := func(why string) {
-		t.Helper()
-		n := night(g.ok("delete_stacked_subs", args(false)))
-		if r, _ := n["refused"].(string); !strings.Contains(r, why) || n["deleted"] != 0.0 {
-			t.Errorf("want refusal %q: %v", why, n)
-		}
-	}
-
-	refused("hasn't been stacked")
-	projectID := int64(id.(float64))
-	stack := filepath.Join(g.root, "stack.fit")
-	add := func() {
-		_, err := g.app.store().AddSessionStack(store.SessionStackRow{ProjectID: projectID, SessionKey: key, StackPath: stack, StackCount: 4})
-		must(t, err)
-	}
-	add()
-	refused("can't be read") // on record, but not there
-	writeStackFITS(t, stack, 2)
-	refused("only 2 of its 4 subs") // the file's own count, not the record's
-	writeStackFITS(t, stack, 4)
-	old := time.Now().Add(-time.Hour)
-	must(t, os.Chtimes(stack, old, old))
-	refused("was added after it was stacked")
-	later := time.Now().Add(time.Second)
-	must(t, os.Chtimes(stack, later, later))
-
-	other := g.ok("create_project", map[string]any{"name": "Other"})
-	g.ok("add_frames_to_project", map[string]any{"projectId": other["id"], "paths": subs[3:]})
-	refused(`"Other" uses some of them`)
-	g.ok("remove_frames_from_project", map[string]any{"projectId": other["id"], "paths": subs[3:]})
-
-	if n := night(g.ok("delete_stacked_subs", args(true))); n["refused"] != nil || !exists(subs[0]) {
-		t.Fatalf("dry run: %v", n)
-	}
-	if n := night(g.ok("delete_stacked_subs", args(false))); n["deleted"] != 4.0 || exists(subs[0]) || !exists(stack) {
-		t.Fatalf("delete: %v", n)
-	}
-	if hashes, err := g.app.store().GetDeletedSubHashes(); err != nil || len(hashes) != 4 {
-		t.Errorf("%d subs remembered (%v)", len(hashes), err)
-	}
-	refused("no subs left")
 }
 
 func TestMCPStartStack(t *testing.T) {

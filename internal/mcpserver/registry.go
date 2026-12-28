@@ -8,7 +8,9 @@ import (
 
 // Registry is the list of tools, each with the access it needs.
 type Registry struct {
-	tools []registered
+	// Prompts are offered at every access level.
+	Prompts []Prompt
+	tools   []registered
 }
 
 type registered struct {
@@ -77,6 +79,9 @@ func (r *Registry) Names(level Access) []string {
 }
 
 func (r *Registry) addTo(s *mcp.Server, level Access) {
+	for _, p := range r.Prompts {
+		p.addTo(s)
+	}
 	for _, t := range r.tools {
 		if level.Allows(t.need) {
 			t.add(s)

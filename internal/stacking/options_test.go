@@ -65,3 +65,18 @@ func TestOptionsNormalizeNative(t *testing.T) {
 		t.Errorf("default filters = %+v", d)
 	}
 }
+
+func TestMinStacked(t *testing.T) {
+	o := DefaultOptions()
+	if got := o.MinStacked(); got != 95 {
+		t.Errorf("default filters: %v", got)
+	}
+	o.FilterRoundness = 80
+	if got := o.MinStacked(); got != 77 {
+		t.Errorf("roundness 80: %v", got)
+	}
+	o.FilterFrames = false
+	if got := o.MinStacked(); got != 95 {
+		t.Errorf("no filters: %v", got)
+	}
+}

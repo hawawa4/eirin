@@ -38,6 +38,9 @@ const (
 	// KeyPointingBackfilled is set once the header pointing of frames indexed
 	// before it was kept has been filled in.
 	KeyPointingBackfilled = "pointing_backfilled"
+	// KeyDecSignsChecked is set once declinations that lost their minus sign
+	// were repaired, to the root it was done for.
+	KeyDecSignsChecked = "dec_signs_checked"
 )
 
 // Prefs is the typed snapshot of all user preferences, serialised to/from the

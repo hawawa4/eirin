@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -29,62 +28,78 @@ const stackLogName = "stack.log"
 
 // StartProjectStack stacks a standard project in the background, like the
 // Naztronomy script would in Siril: its lights are stacked, then merged with
-// any stacks in stacks/ (weighted by their sub counts). The result is saved
+// any stacks in stacks/ (stacking.MergeStacks). The result is saved
 // in the project folder (plus a colour-calibrated copy with SPCC), where it
 // shows up among the project's stacked files. Progress is emitted as
 // "stacking:progress"; the options are remembered for the project.
 func (a *App) StartProjectStack(projectFolder string, opts StackingOptions) error {
+	_, err := a.startProjectStack(projectFolder, opts)
+	return err
+}
+
+// projectStackEnd is how a project's stack ended.
+type projectStackEnd struct {
+	outputs []string // the stack first
+	err     error
+}
+
+// startProjectStack is StartProjectStack, telling on a channel how it ended.
+func (a *App) startProjectStack(projectFolder string, opts StackingOptions) (<-chan projectStackEnd, error) {
 	if err := a.requireWritable(); err != nil {
-		return err
+		return nil, err
 	}
 	p, err := a.projectByFolder(projectFolder)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if p.Kind == store.ProjectKindNightly {
-		return errors.New("this is a per-night project: stack its nights instead")
+		return nil, errors.New("this is a per-night project: stack its nights instead")
 	}
 	opts = opts.Normalize()
 	plan, err := a.GetStackPlan(projectFolder)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var stacks []string
 	for _, s := range plan.Stacks {
 		if s.Missing {
-			return fmt.Errorf("the stack %s is no longer in the library — remove it from the project first", s.Name)
+			return nil, fmt.Errorf("the stack %s is no longer in the library — remove it from the project first", s.Name)
 		}
 		stacks = append(stacks, s.Path)
 	}
 	switch {
 	case plan.Lights == 0 && len(stacks) == 0:
-		return errors.New("nothing to stack: add light frames or stacks to the project first")
+		return nil, errors.New("nothing to stack: add light frames or stacks to the project first")
 	case plan.Lights == 1:
-		return errors.New("a single light frame can't be stacked: add more, or remove it")
+		return nil, errors.New("a single light frame can't be stacked: add more, or remove it")
 	case plan.Lights == 0 && len(stacks) == 1:
-		return errors.New("a single stack has nothing to merge with: add more stacks or lights")
+		return nil, errors.New("a single stack has nothing to merge with: add more stacks or lights")
 	}
 	// The native engine stacks the lights; merging with stacks/ is Siril's.
 	exe, err := a.stackingExecutableIf(!opts.Native() || len(stacks) > 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := a.requireGraXpert(opts); err != nil {
-		return err
+		return nil, err
 	}
 	if plan.Lights >= 2 {
 		if err := a.requireNativeStacker(opts); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	a.rememberStackOptions(p.ID, opts)
 
 	ctx, err := a.stacks.begin(p, "project")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	go a.runProjectStack(ctx, exe, projectFolder, plan, stacks, opts)
-	return nil
+	end := make(chan projectStackEnd, 1)
+	go func() {
+		outputs, err := a.runProjectStack(ctx, exe, p.ID, projectFolder, plan, stacks, opts)
+		end <- projectStackEnd{outputs, err}
+	}()
+	return end, nil
 }
 
 // StartNightStacks stacks the given sessions of a nightly project one after
@@ -92,7 +107,7 @@ func (a *App) StartProjectStack(projectFolder string, opts StackingOptions) erro
 // (opts.Destination) and indexed; with opts.DeleteSubs, that night's subs
 // are then deleted from the library (and remembered, so a later import
 // doesn't copy them back). A failed night is reported and skipped: its subs
-// are never deleted.
+// are never deleted, nor those of a night whose stack lacks too many of them.
 func (a *App) StartNightStacks(projectFolder string, sessionKeys []string, opts StackingOptions) error {
 	if err := a.requireWritable(); err != nil {
 		return err
@@ -177,6 +192,9 @@ type stackRun struct {
 	hooks    stacking.Hooks
 	logMu    sync.Mutex
 	log      *os.File
+	// unregistered is how many subs the last native stack couldn't align.
+	unregistered int
+	summary      string // what was left out of it, and why
 }
 
 func (a *App) newStackRun(exe, workDir string) *stackRun {
@@ -244,14 +262,20 @@ func (a *App) endStacking(err error) {
 	a.emitEvent("stacking:progress", a.stacks.finish(phase, msg))
 }
 
-func (a *App) runProjectStack(ctx context.Context, exe, projectFolder string, plan StackPlan, stacks []string, opts StackingOptions) {
+func (a *App) runProjectStack(ctx context.Context, exe string, projectID int64, projectFolder string, plan StackPlan, stacks []string, opts StackingOptions) ([]string, error) {
 	workDir := filepath.Join(projectFolder, projectfs.DirWork)
 	run := a.newStackRun(exe, workDir)
 	defer run.close()
 	res := StackingResult{Outputs: []string{}}
 
-	outputs, count, err := a.stackProject(ctx, run, projectFolder, workDir, plan, stacks, opts)
+	started := time.Now()
+	outputs, count, lights, err := a.stackProject(ctx, run, projectFolder, workDir, plan, stacks, opts)
 	res.Outputs, res.StackCount = outputs, count
+	if lights > 0 && len(outputs) > 0 {
+		if err := a.recordProjectStack(run, projectID, outputs[0], lights, plan.Lights, started); err != nil {
+			run.warn(fmt.Sprintf("couldn't record the stack: %v", err))
+		}
+	}
 	res.OK = err == nil && len(outputs) > 0
 	if err != nil {
 		res.Error = err.Error()
@@ -261,27 +285,33 @@ func (a *App) runProjectStack(ctx context.Context, exe, projectFolder string, pl
 	}
 	a.emitStacking(true, func(s *StackingStatus) { s.Results = append(s.Results, res) })
 	a.endStacking(err)
+	return outputs, err
 }
 
 // stackProject runs a standard project's stack and returns the files saved
-// in the project folder (the stack, then its SPCC copy) and its sub count.
-func (a *App) stackProject(ctx context.Context, run *stackRun, projectFolder, workDir string, plan StackPlan, stacks []string, opts StackingOptions) ([]string, int, error) {
+// in the project folder (the stack, then its SPCC copy), its sub count, and
+// how many of the project's lights are in it (without those in the stacks
+// merged in).
+func (a *App) stackProject(ctx context.Context, run *stackRun, projectFolder, workDir string, plan StackPlan, stacks []string, opts StackingOptions) (outputs []string, count, lights int, err error) {
 	if opts.Native() && plan.Lights >= 2 && len(stacks) == 0 {
-		return a.stackProjectNative(ctx, run, projectFolder, workDir, plan, opts)
+		outputs, count, err = a.stackProjectNative(ctx, run, projectFolder, workDir, plan, opts)
+		return outputs, count, count, err
 	}
 	var result string
 	if plan.Lights >= 2 {
-		var lights string
-		var err error
 		if opts.Native() {
-			lights, err = a.stackLightsNativeOnly(ctx, run, projectFolder, workDir, opts)
+			result, err = a.stackLightsNativeOnly(ctx, run, projectFolder, workDir, opts)
 		} else {
-			lights, err = stacking.StackLights(ctx, run.runner, run.graxpert, run.hooks, filepath.Join(projectFolder, projectfs.DirLights), workDir, opts)
+			result, err = stacking.StackLights(ctx, run.runner, run.graxpert, run.hooks, filepath.Join(projectFolder, projectfs.DirLights), workDir, opts)
 		}
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
-		result = lights
+		info, err := stacking.ReadStackInfo(result)
+		if err != nil {
+			return nil, 0, 0, fmt.Errorf("reading the stack: %w", err)
+		}
+		lights = info.StackCount
 	}
 	if len(stacks) > 0 {
 		inputs := stacks
@@ -297,22 +327,22 @@ func (a *App) stackProject(ctx context.Context, run *stackRun, projectFolder, wo
 		}
 		merged, err := stacking.MergeStacks(ctx, run.runner, run.graxpert, run.hooks, inputs, workDir, mergeOpts)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, 0, err
 		}
 		result = merged
 	}
 
 	info, err := stacking.ReadStackInfo(result)
 	if err != nil {
-		return nil, 0, fmt.Errorf("reading the stack: %w", err)
+		return nil, 0, 0, fmt.Errorf("reading the stack: %w", err)
 	}
 	stem := stacking.OutputStem(info, "", "stack", time.Local)
 	saved, err := stacking.SaveStack(ctx, run.runner, run.hooks, result, stacking.UniqueStem(projectFolder, stem),
 		[]stacking.Keyword{{Key: stacking.KeyStackKind, Value: "stack", Comment: "Stacked by Eirin"}})
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
-	outputs := []string{saved}
+	outputs = []string{saved}
 
 	if opts.SPCC {
 		model := opts.Telescope
@@ -335,7 +365,7 @@ func (a *App) stackProject(ctx context.Context, run *stackRun, projectFolder, wo
 				sensor, stacking.SPCCFilterName(opts.SPCCFilter, filterHdr))
 			switch {
 			case errors.Is(err, context.Canceled):
-				return outputs, info.StackCount, err
+				return outputs, info.StackCount, lights, err
 			case err != nil:
 				run.warn("SPCC failed, the uncalibrated stack is kept: " + err.Error())
 			default:
@@ -343,7 +373,7 @@ func (a *App) stackProject(ctx context.Context, run *stackRun, projectFolder, wo
 			}
 		}
 	}
-	return outputs, info.StackCount, nil
+	return outputs, info.StackCount, lights, nil
 }
 
 // cleanWork deletes a work folder's intermediate files, keeping the log.
@@ -414,11 +444,13 @@ func (a *App) stackNight(ctx context.Context, run *stackRun, p store.ProjectRow,
 	lightsDir := filepath.Join(sessDir, projectfs.DirLights)
 	workDir := filepath.Join(sessDir, projectfs.DirWork)
 
+	started := time.Now()
 	entries, err := projectfs.ListSessionFrames(p.Folder, key)
 	if err != nil {
 		return fail(err)
 	}
 	res.Subs = len(entries)
+	run.unregistered, run.summary = 0, ""
 	srcs := make([]string, len(entries))
 	for i, e := range entries {
 		srcs[i] = e.SourcePath
@@ -470,6 +502,7 @@ func (a *App) stackNight(ctx context.Context, run *stackRun, p store.ProjectRow,
 	res.OK = true
 	id, err := a.store().AddSessionStack(store.SessionStackRow{
 		ProjectID: p.ID, SessionKey: key, StackPath: dst, StackCount: info.StackCount, Livetime: info.Livetime,
+		Subs: res.Subs, Unregistered: run.unregistered, Summary: run.summary, CreatedAt: started.UTC().Format(time.RFC3339Nano),
 	})
 	if err != nil {
 		run.warn(fmt.Sprintf("%s: couldn't record the stack: %v", key, err))
@@ -486,7 +519,8 @@ func (a *App) stackNight(ctx context.Context, run *stackRun, p store.ProjectRow,
 			run.warn(key + ": cancelled before deleting the subs; they were kept.")
 		} else {
 			run.hooks.Step("Deleting the subs")
-			n, err := a.deleteSessionSubs(p.Folder, key, dst)
+			// Only the subs that were there when the stack started.
+			n, err := a.deleteNightSubs(p.ID, entries, lightsDir, dst, info.StackCount, run.unregistered, opts)
 			res.SubsDeleted = n
 			if err != nil {
 				run.warn(fmt.Sprintf("%s: %v", key, err))
@@ -504,6 +538,23 @@ func (a *App) stackNight(ctx context.Context, run *stackRun, p store.ProjectRow,
 	return res
 }
 
+// deleteNightSubs is the form's "delete the subs after stacking" for one night:
+// nothing is deleted unless the stack holds the subs it should, and no other
+// project uses them.
+func (a *App) deleteNightSubs(projectID int64, entries []projectfs.Entry, lightsDir, stackPath string, stacked, unregistered int, opts StackingOptions) (int, error) {
+	if why := whyKeepSubs(stacked, len(entries), unregistered, opts.MinStacked()); why != "" {
+		return 0, fmt.Errorf("%s, so they were kept", why)
+	}
+	uses, err := a.projectsByFrame()
+	if err != nil {
+		return 0, fmt.Errorf("the subs were kept: %w", err)
+	}
+	if name := usedElsewhere(entries, uses, projectID); name != "" {
+		return 0, fmt.Errorf("the project %q uses some of the subs too, so they were kept", name)
+	}
+	return a.deleteStackedSubs(entries, lightsDir, stackPath)
+}
+
 // stackNightSiril stacks a night's lights with Siril and saves the stack in
 // workDir with keys, under the night's output name. Returns the saved file,
 // its header info and the name's stem.
@@ -519,87 +570,4 @@ func (a *App) stackNightSiril(ctx context.Context, run *stackRun, lightsDir, wor
 	stem := stacking.OutputStem(info, night, "night", time.Local)
 	local, err := stacking.SaveStack(ctx, run.runner, run.hooks, stack, stacking.UniqueStem(workDir, stem), keys)
 	return local, info, stem, err
-}
-
-// deleteSessionSubs deletes a session's subs from the library (files and
-// records) after its stack was saved as stackPath, and removes the session's
-// links to them. Only light frames inside the library root are deleted.
-// Their hashes are remembered first, so the importer never copies them back.
-// Returns how many subs were deleted.
-func (a *App) deleteSessionSubs(projectFolder, key, stackPath string) (int, error) {
-	entries, err := projectfs.ListSessionFrames(projectFolder, key)
-	if err != nil {
-		return 0, err
-	}
-	root := filepath.Clean(a.store().Load().RootFolder)
-	if root == "" || root == "." {
-		return 0, errors.New("library root not configured; subs kept")
-	}
-	srcs := make([]string, len(entries))
-	for i, e := range entries {
-		srcs[i] = e.SourcePath
-	}
-	frames, err := a.store().GetFrames(srcs)
-	if err != nil {
-		return 0, err
-	}
-	var victims []string
-	var tombs []store.DeletedSub
-	skipped := 0
-	for _, e := range entries {
-		f, ok := frames[e.SourcePath]
-		rel, relErr := filepath.Rel(root, e.SourcePath)
-		inside := relErr == nil && rel != "." && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)
-		// The file must be there, at that very path: with the NAS gone, every
-		// sub would look deleted already and lose its record.
-		real, realErr := filepath.EvalSymlinks(e.Path)
-		if !ok || f.FrameType != store.FrameTypeLight || !inside || realErr != nil || real != e.SourcePath {
-			skipped++
-			continue
-		}
-		hash := f.FileHash
-		if hash == "" {
-			hash, _ = importer.HashFilePrefix(e.SourcePath)
-		}
-		victims = append(victims, e.SourcePath)
-		tombs = append(tombs, store.DeletedSub{FileHash: hash, NasPath: e.SourcePath, StackPath: stackPath})
-	}
-	if err := a.store().AddDeletedSubs(tombs); err != nil {
-		return 0, fmt.Errorf("couldn't record the subs before deleting them (kept): %w", err)
-	}
-	var deleted []string
-	failed := 0
-	for _, p := range victims {
-		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			failed++
-			continue
-		}
-		deleted = append(deleted, p)
-	}
-	if err := a.store().BatchDeleteFrames(deleted); err != nil {
-		slog.Warn("stacking: delete sub records", "err", err)
-	}
-	// Drop the session's links (or copies) to the deleted subs.
-	gone := map[string]bool{}
-	for _, p := range deleted {
-		gone[p] = true
-	}
-	for _, e := range entries {
-		if gone[e.SourcePath] {
-			_ = os.Remove(e.Path)
-		}
-	}
-	_ = os.Remove(filepath.Join(projectfs.SessionDir(projectFolder, key), projectfs.DirLights)) // only if empty
-
-	var problems []string
-	if failed > 0 {
-		problems = append(problems, fmt.Sprintf("%d sub(s) couldn't be deleted", failed))
-	}
-	if skipped > 0 {
-		problems = append(problems, fmt.Sprintf("%d file(s) kept (not library light frames)", skipped))
-	}
-	if len(problems) > 0 {
-		return len(deleted), errors.New(strings.Join(problems, "; "))
-	}
-	return len(deleted), nil
 }

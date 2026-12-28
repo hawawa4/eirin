@@ -130,7 +130,8 @@ func (a *App) spreadOf(frames []store.Frame) (stacking.MosaicSpread, error) {
 
 // nativeFraming resolves the form's framing choice for a project's lights:
 // auto becomes mosaic or min from the lights' positions, or is left to the
-// stacker (which reads the subs' headers) when the library can't tell.
+// stacker (which reads the subs' headers) when the library can't tell; full
+// becomes mosaic (to be left uncropped) or max.
 func (a *App) nativeFraming(projectFolder string, opts stacking.Options) (framing, detail string) {
 	switch opts.Framing {
 	case stacking.FramingMin:
@@ -138,13 +139,20 @@ func (a *App) nativeFraming(projectFolder string, opts stacking.Options) (framin
 	case stacking.FramingMosaic:
 		return nativestack.FramingMosaic, "chosen in the form"
 	}
+	single := nativestack.FramingMin
+	if opts.Framing == stacking.FramingFull {
+		single = nativestack.FramingMax
+	}
 	s, err := a.mosaicSpread(projectFolder)
 	if err != nil {
+		if opts.Framing == stacking.FramingFull {
+			return single, "chosen in the form"
+		}
 		return nativestack.FramingAuto, ""
 	}
 	detail = fmt.Sprintf("%d subs spread up to %.2f° from their centre, %.2f° field", s.Pointings, s.SpreadDeg, s.FieldDeg)
 	if s.Mosaic {
 		return nativestack.FramingMosaic, detail
 	}
-	return nativestack.FramingMin, detail
+	return single, detail
 }

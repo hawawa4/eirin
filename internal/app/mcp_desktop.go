@@ -16,8 +16,8 @@ import (
 
 // The MCP server lets coding agents work with the running app (see
 // internal/mcpserver). It is off until turned on in Settings → Agents. The
-// tools are in mcp_library_desktop.go and mcp_projects_desktop.go; they go
-// through the same App methods as the interface.
+// tools are in mcp_library_desktop.go, mcp_projects_desktop.go and
+// mcp_oldsubs_desktop.go; they go through the same App methods as the interface.
 
 const mcpInstructions = `Eirin is an astrophotography library manager. The library is a folder (often on a NAS) of FITS frames and pictures, catalogued by Eirin.
 - Frame types: light (single exposures, "subs"), dark, flat, bias, stacked, processed (a finished FITS), image (a finished PNG/JPEG/TIFF).
@@ -25,6 +25,7 @@ const mcpInstructions = `Eirin is an astrophotography library manager. The libra
 - list_stack_queue shows what was shot on several recent nights and is ready for a project; list_targets shows the whole library per object, good for finding targets with a lot of exposure and no picture.
 - The library can have tens of thousands of frames: start with summarize_frames or list_targets, and only then search_frames.
 - Tools that act on frames take either paths, or a filter with expectedCount (get the count from search_frames or summarize_frames first); they refuse if the count differs.
+- To clear old subs off the disk (stack them, then delete them): find_old_subs, create_old_subs_projects, stack_projects, check_stacked_subs, delete_stacked_subs. The prompt clear_old_subs has the whole procedure.
 - Rejecting a frame only hides it and can be undone. Deleting can't be undone: say what will go and let the user confirm first.`
 
 // mcpSide is the MCP server's state.
@@ -37,6 +38,9 @@ type mcpSide struct {
 	pendingMu sync.Mutex
 	pending   map[string]bool
 	timer     *time.Timer
+
+	// batch is the run of stack_projects.
+	batch mcpBatch
 }
 
 // MCPStatus is the MCP server's state for Settings.
@@ -94,6 +98,7 @@ func (a *App) mcpTools() *mcpserver.Registry {
 	r := &mcpserver.Registry{}
 	a.addLibraryTools(r)
 	a.addProjectTools(r)
+	a.addOldSubsTools(r)
 	return r
 }
 

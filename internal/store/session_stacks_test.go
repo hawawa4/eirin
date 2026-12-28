@@ -4,7 +4,7 @@ import "testing"
 
 func TestSessionStacks(t *testing.T) {
 	s := newTestStore(t)
-	id, err := s.AddSessionStack(SessionStackRow{ProjectID: 7, SessionKey: "2026-06-05_M_100_S50_IRCUT", StackPath: "/nas/a.fit", StackCount: 28, Livetime: 560})
+	id, err := s.AddSessionStack(SessionStackRow{ProjectID: 7, SessionKey: "2026-06-05_M_100_S50_IRCUT", StackPath: "/nas/a.fit", StackCount: 28, Subs: 30, Livetime: 560})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -13,7 +13,7 @@ func TestSessionStacks(t *testing.T) {
 	}
 	must(t, s.MarkSessionStackSubsDeleted(id))
 	rows, err := s.ListSessionStacks(7)
-	if err != nil || len(rows) != 1 {
+	if err != nil || len(rows) != 1 || rows[0].Subs != 30 {
 		t.Fatalf("rows = %v, %v", rows, err)
 	}
 	r := rows[0]

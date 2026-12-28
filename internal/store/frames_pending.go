@@ -50,3 +50,15 @@ func (s *Store) SetPointing(path string, ra, dec float64) error {
 		ra, dec, path)
 	return err
 }
+
+// GetFramesNearEquator returns the plate-solved frames under rootPath with a
+// declination from 0 to 1°: versions before 2.10.0 stored -0° 30' as +0.5°.
+func (s *Store) GetFramesNearEquator(rootPath string) ([]Frame, error) {
+	return s.framesUnder(rootPath, sq.And{sq.Eq{"wcs_solved": 1}, sq.Gt{"dec": 0}, sq.Lt{"dec": 1}})
+}
+
+// NegateDec turns a frame's declination, still dec, into -dec.
+func (s *Store) NegateDec(path string, dec float64) error {
+	_, err := s.db.Exec(`UPDATE frames SET dec=-dec WHERE nas_path=? AND dec=?`, path, dec)
+	return err
+}

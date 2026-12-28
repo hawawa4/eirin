@@ -373,11 +373,13 @@ func (a *App) ImportOutputFiles(filePaths []string, destFolder string) (ImportOu
 			return res, fmt.Errorf("copying %s: %w", name, err)
 		}
 		if info, err := os.Stat(src); err == nil {
+			hash, _ := importer.HashFilePrefix(src)
 			a.indexImportedFileWithMeta(importer.Candidate{
 				SourcePath:   src,
 				RelativePath: name,
 				DestPath:     dst,
 				FileSize:     info.Size(),
+				FileHash:     hash,
 			}, meta)
 			// Stacked/processed outputs rarely carry a TELESCOP header and may
 			// have inherited an empty one from the project's light frames; if

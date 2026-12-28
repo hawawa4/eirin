@@ -111,6 +111,37 @@ func TestBackfillPointing(t *testing.T) {
 	}
 }
 
+// Before 2.10.0 a solved declination of -0.5° was stored as +0.5°.
+func TestRepairDecSigns(t *testing.T) {
+	skipInServer(t)
+	a := newTestApp(t)
+	root := t.TempDir()
+	add := func(name string, stored float64, cards ...string) string {
+		p := filepath.Join(root, name)
+		writePointingFITS(t, p, append(cards, "EQUINOX =               2000.0")...)
+		ra := 85.2
+		must(t, a.store().UpsertFrame(p, store.Frame{FrameType: store.FrameTypeLight}))
+		must(t, a.store().UpdateWCS(p, store.WCSResult{RA: ra, Dec: stored, PixelScale: 2.4}))
+		return p
+	}
+	south := add("south.fit", 0.5, "RA      =                 85.3", "DEC     =                 -0.4")
+	north := add("north.fit", 0.5, "RA      =                 85.3", "DEC     =                  0.4")
+	far := add("far.fit", 0.5, "RA      =                 95.3", "DEC     =                 -0.4")
+	silent := add("silent.fit", 0.5)
+	for range 2 { // the second changes nothing more
+		if !a.repairDecSigns(t.Context(), root) {
+			t.Fatal("didn't finish")
+		}
+	}
+	frames, err := a.store().GetFrames([]string{south, north, far, silent})
+	must(t, err)
+	for p, want := range map[string]float64{south: -0.5, north: 0.5, far: 0.5, silent: 0.5} {
+		if got := *frames[p].Dec; got != want {
+			t.Errorf("%s: %v, want %v", filepath.Base(p), got, want)
+		}
+	}
+}
+
 func TestAutoAnalysisToggle(t *testing.T) {
 	skipInServer(t)
 	a := newTestApp(t)

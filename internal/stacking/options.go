@@ -4,14 +4,15 @@
 // plate-solve registration → apply registration with frame filters → stack),
 // driven step by step through siril -s so each step reports progress and can
 // be cancelled. It also merges stacks (e.g. per-night stacks) into one,
-// weighting each by the number of subs that went into it (STACKCNT).
+// weighting each by its noise or by the number of subs in it (STACKCNT).
 //
 // Only Seestar data is supported: no calibration frames, no drizzle.
 package stacking
 
 import "math"
 
-// Weighting methods for the stack (Siril's -weight=).
+// Weighting methods for the stack (Siril's -weight=). Merging stacks has two:
+// by noise (WeightNoise), and by number of subs with any other choice.
 const (
 	WeightNone    = ""
 	WeightNoise   = "noise"
@@ -30,6 +31,7 @@ const (
 	FramingAuto   = ""       // mosaic if the subs look like one (DetectMosaic), else min
 	FramingMin    = "min"    // the area every kept frame covers: no ragged edges or empty corners
 	FramingMosaic = "mosaic" // every frame on one large canvas, cropped to the data
+	FramingFull   = "full"   // everything any frame covers, uncropped: nothing is lost if the subs go
 )
 
 // DefaultBGESmoothing is the native engine's background smoothing (0–1).
@@ -162,7 +164,7 @@ func (o Options) Normalize() Options {
 		o.Engine = EngineNative
 	}
 	switch o.Framing {
-	case FramingAuto, FramingMin, FramingMosaic:
+	case FramingAuto, FramingMin, FramingMosaic, FramingFull:
 	default:
 		o.Framing = FramingAuto
 	}
@@ -222,6 +224,19 @@ func (o Options) UsesGraXpert() bool {
 
 // Native reports whether the native engine stacks the lights.
 func (o Options) Native() bool { return o.Engine == EngineNative }
+
+// MinStacked is the share of the subs (percent) that a stack made with these
+// options must hold before its subs may be deleted: what the frame filters
+// leave at the least when every sub was aligned, and 95% at most.
+func (o Options) MinStacked() float64 {
+	least := 100.0
+	if o.FilterFrames {
+		for _, keep := range []float64{o.FilterRoundness, o.FilterWFWHM, o.FilterBackground, o.FilterStarCount} {
+			least -= 100 - keep
+		}
+	}
+	return max(0, min(95, least))
+}
 
 // ForNight returns the options a per-night stack actually uses: the stack
 // only, with full framing and nothing applied on top.

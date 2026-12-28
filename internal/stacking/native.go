@@ -15,6 +15,8 @@ type NativeJob struct {
 	WorkDir string
 	// Framing is a nativestack.Framing* mode, already resolved (never auto).
 	Framing string
+	// Uncropped keeps a mosaic's whole canvas, ragged edges included.
+	Uncropped bool
 	// BGE and SPCC say which extra outputs to make; Sensor and Filter are the
 	// SPCC names (SPCCSensor, SPCCFilterName).
 	BGE, SPCC      bool
@@ -47,13 +49,17 @@ func NativeSpec(o Options, job NativeJob) nativestack.Spec {
 		f := float64(o.FeatherAmount)
 		feather = &f
 	}
+	crop := "rotate"
+	if job.Uncropped {
+		crop = "none"
+	}
 	spec := nativestack.Spec{
 		Version: nativestack.SpecVersion,
 		Subs:    job.Subs,
 		WorkDir: job.WorkDir,
 		Stack: nativestack.StackSpec{
 			Framing:    job.Framing,
-			MosaicCrop: "rotate",
+			MosaicCrop: crop,
 			Keep:       keep,
 			Weighting:  weighting,
 			Feather:    feather,

@@ -46,8 +46,12 @@ func runNative(ctx context.Context, run *stackRun, workDir string, job stacking.
 	}
 	res, err := stacking.StackLightsNative(ctx, run.native, run.hooks, job, opts)
 	if len(res.Frames) > 0 {
-		run.writeLog(stacking.FramesSummary(res.Frames, ""))
+		run.summary, run.unregistered = stacking.FramesSummary(res.Frames, ""), 0
+		run.writeLog(run.summary)
 		for _, f := range res.Frames {
+			if !f.Registered {
+				run.unregistered++
+			}
 			if !f.Kept {
 				run.writeLog(fmt.Sprintf("  left out %s: %s", filepath.Base(f.File), strings.Join(f.Reasons, ", ")))
 			}
@@ -66,6 +70,7 @@ func (a *App) stackProjectNative(ctx context.Context, run *stackRun, projectFold
 		Keys: []stacking.Keyword{{Key: stacking.KeyStackKind, Value: "stack", Comment: "Stacked by Eirin"}},
 	}
 	job.Framing = a.logFraming(run, projectFolder, opts)
+	job.Uncropped = opts.Framing == stacking.FramingFull
 	if opts.SPCC {
 		model, filterHdr := scopeOfSubs(plan, job.Subs)
 		if opts.Telescope != stacking.TelescopeAuto && opts.Telescope != "" {
@@ -126,6 +131,7 @@ func scopeOfSubs(plan StackPlan, subs []string) (model, filter string) {
 func (a *App) stackLightsNativeOnly(ctx context.Context, run *stackRun, projectFolder, workDir string, opts StackingOptions) (string, error) {
 	job := stacking.NativeJob{Subs: stacking.ListFITS(filepath.Join(projectFolder, projectfs.DirLights))}
 	job.Framing = a.logFraming(run, projectFolder, opts)
+	job.Uncropped = opts.Framing == stacking.FramingFull
 	res, err := runNative(ctx, run, workDir, job, opts)
 	return res.Stack, err
 }

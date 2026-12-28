@@ -92,6 +92,11 @@ func TestNativeFraming(t *testing.T) {
 	if f, d := a.nativeFraming(dithered, o); f != nativestack.FramingMin || !strings.Contains(d, "5 subs") {
 		t.Errorf("dithered: %q %q", f, d)
 	}
+	full := o
+	full.Framing = stacking.FramingFull
+	if f, _ := a.nativeFraming(dithered, full); f != nativestack.FramingMax {
+		t.Errorf("full: %q", f)
+	}
 	plan, err := a.GetStackPlan(dithered)
 	must(t, err)
 	if plan.Mosaic == nil || plan.Mosaic.Mosaic || plan.Mosaic.Pointings != 5 || plan.Mosaic.FieldDeg < 0.71 || plan.Mosaic.FieldDeg > 0.73 {
