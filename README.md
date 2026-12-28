@@ -172,17 +172,17 @@ A picture is up to two files: the processed FITS (full dynamic range, heavy) and
 |------|---------|
 | Go | 1.26+ |
 | Node.js | 22+ |
-| [Wails CLI](https://v3alpha.wails.io) | v3 (alpha) |
+| [Wails CLI](https://wails.io) | the version in `go.mod` (`just install-wails`) |
 | [just](https://github.com/casey/just) | any recent |
 | Rust | 1.86 (only for `eirin-stack`, `just build-stacker`) |
 | staticcheck | for `just lint` |
 
 On Linux you also need the WebKit GTK development package: `sudo apt install libwebkit2gtk-4.1-dev` (Ubuntu 22.04+ and derivatives).
 
-Wails v3 defaults to GTK4 on Linux. This project targets GTK3/webkit2gtk-4.1 instead, via the `gtk3` build tag, which `build/linux/Taskfile.yml` passes automatically. The Wails CLI has to be installed with the same tag, or it will look for GTK4 headers. Omit the tag on macOS and Windows.
+Wails v3 defaults to GTK4 on Linux. This project targets GTK3/webkit2gtk-4.1 instead, via the `gtk3` build tag, which `build/linux/Taskfile.yml` passes automatically. The Wails CLI has to be installed with the same tag, or it will look for GTK4 headers: `just install-wails` does that, at the version `go.mod` uses. On macOS and Windows install it without the tag.
 
 ```sh
-go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@latest
+just install-wails
 go install honnef.co/go/tools/cmd/staticcheck@latest
 just install-backend
 just install-frontend
@@ -197,7 +197,7 @@ Everything goes through `just`. Run `just` on its own to list every recipe.
 | Command | |
 |---------|-|
 | `just dev` | Live-reload dev mode: Go recompiles on save, Vite handles Svelte HMR |
-| `just build` | Production build with `wails3 build`; output goes to `build/bin/` |
+| `just build` | Production build with `wails3 build`; output goes to `bin/` |
 | `just build-backend` / `just build-frontend` | Only the Go side, or only the Svelte side |
 | `just test` | Go unit tests (`go test ./internal/...`) |
 | `just test-server` | The same tests against the headless build (`-tags server`) |

@@ -112,7 +112,7 @@
     const list = items();
     if (list.length === 0) return;
     const i = list.indexOf(document.activeElement as HTMLButtonElement);
-    let next: number | null = null;
+    let next: number;
     switch (e.key) {
       case "ArrowDown":
         next = i < 0 ? 0 : (i + 1) % list.length;
