@@ -1,38 +1,21 @@
 <script lang="ts">
   interface Props {
     open: boolean;
+    /** The view it explains, e.g. "Sky Atlas". */
+    view: string;
+    /** Key or gesture → what it does. */
+    controls: [string, string][];
+    legend: { color: string; label: string; shape: "box" | "dashed" | "dotted" | "dot" | "ring" }[];
+    note: string;
   }
 
-  let { open = $bindable() }: Props = $props();
+  let { open = $bindable(), view, controls, legend, note }: Props = $props();
 
   let root = $state<HTMLElement | null>(null);
 
   function onWindowMousedown(e: MouseEvent) {
     if (open && root && e.target instanceof Node && !root.contains(e.target)) open = false;
   }
-
-  const CONTROLS: [string, string][] = [
-    ["Scroll", "Zoom at pointer"],
-    ["Drag", "Pan"],
-    ["Click frame", "Preview it and show details"],
-    ["Shift/Ctrl + click", "Add to / remove from overlay"],
-    ["Click empty sky", "Clear selection"],
-    ["+  /  −", "Zoom in / out"],
-    ["0", "Fit all frames"],
-    ["Arrow keys", "Pan"],
-    ["/", "Search objects"],
-    ["T", "Start / stop the tour (then Space, ← →, F)"],
-    ["Esc", "Clear selection"],
-  ];
-
-  const LEGEND: { color: string; label: string; shape: "box" | "dot" | "ring" }[] = [
-    // Colours come from the theme palette's CSS variables on .atlas-root.
-    { color: "var(--atlas-frame)", label: "Your frames", shape: "box" },
-    { color: "var(--atlas-selected)", label: "Selected / overlaid", shape: "box" },
-    { color: "var(--atlas-hovered)", label: "Hovered", shape: "box" },
-    { color: "var(--atlas-star)", label: "Catalog stars", shape: "dot" },
-    { color: "var(--atlas-dso)", label: "Deep-sky objects", shape: "ring" },
-  ];
 </script>
 
 <svelte:window onmousedown={onWindowMousedown} />
@@ -43,28 +26,28 @@
     class:active={open}
     aria-expanded={open}
     aria-haspopup="dialog"
-    title="Atlas help"
+    title="{view} help (?)"
     onclick={() => (open = !open)}>?</button
   >
   {#if open}
-    <div class="help-pop" role="dialog" aria-label="Sky Atlas help">
+    <div class="help-pop" role="dialog" aria-label="{view} help">
       <h3>Controls</h3>
       <dl>
-        {#each CONTROLS as [k, v] (k)}
+        {#each controls as [k, v] (k)}
           <dt><kbd>{k}</kbd></dt>
           <dd>{v}</dd>
         {/each}
       </dl>
       <h3>Legend</h3>
       <ul>
-        {#each LEGEND as l (l.label)}
+        {#each legend as l (l.label)}
           <li>
             <span class="swatch {l.shape}" style="--c: {l.color}"></span>
             {l.label}
           </li>
         {/each}
       </ul>
-      <p class="note">North is up, East is left. Only plate-solved images are shown.</p>
+      <p class="note">{note}</p>
     </div>
   {/if}
 </div>
@@ -164,10 +147,18 @@
     height: 10px;
     flex-shrink: 0;
   }
-  .swatch.box {
+  .swatch.box,
+  .swatch.dashed,
+  .swatch.dotted {
     border: 1.5px solid var(--c);
     background: color-mix(in srgb, var(--c) 20%, transparent);
     border-radius: 1px;
+  }
+  .swatch.dashed {
+    border-style: dashed;
+  }
+  .swatch.dotted {
+    border-style: dotted;
   }
   .swatch.dot {
     width: 8px;

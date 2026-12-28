@@ -1,11 +1,10 @@
 <script lang="ts">
-  import InfoTip from "./InfoTip.svelte";
-  import { onMount, untrack } from "svelte";
+  import { onMount, untrack, type ComponentProps } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { Events } from "@wailsio/runtime";
   import type * as app from "$models/app";
   import { GetCatalog, GetLightCoverage } from "$app";
-  import { formatDec, formatRA, plural } from "../lib/utils";
+  import { plural } from "../lib/utils";
   import { toast } from "../lib/toast.svelte";
   import { isModalOpen, isTypingTarget } from "../lib/keys";
   import type { Project, Theme } from "../lib/types";
@@ -13,6 +12,7 @@
   import { fitView, type FitTarget } from "../lib/atlas/fit";
   import { fromTangent } from "../lib/atlas/projection";
   import { atlasPalette, paletteCssVars, rgba, type RGB } from "../lib/atlas/palette";
+  import { skyLayers } from "../lib/atlas/skyLayers.svelte";
   import { drawCoverage } from "../lib/coverage/draw";
   import { clusterRadius, hitTest, isPlaced, type CoverageScene } from "../lib/coverage/scene";
   import ActionMenu from "./ActionMenu.svelte";
@@ -26,6 +26,9 @@
     type CoverageGroup,
   } from "../lib/coverage/selection";
   import ObjectBrowser from "./atlas/ObjectBrowser.svelte";
+  import HelpPopover from "./atlas/HelpPopover.svelte";
+  import SkyBar from "./atlas/SkyBar.svelte";
+  import SkyZoom from "./atlas/SkyZoom.svelte";
   import CoverageTooltip from "./coverage/CoverageTooltip.svelte";
   import CoveragePanel from "./coverage/CoveragePanel.svelte";
   import AddToProjectModal from "./coverage/AddToProjectModal.svelte";
@@ -98,8 +101,14 @@
   let visible = $derived(coverage.clusters.filter((c) => !hiddenScopes.has(c.scope)));
   let groups = $derived(objectGroups(all.filter((c) => !hiddenScopes.has(c.scope))));
 
-  let showLabels = $state(true);
   let showProcessed = $state(true);
+  let helpOpen = $state(false);
+  /** Height the top bar takes beyond its first row, when its buttons wrap. */
+  let barExtra = $state(0);
+
+  $effect(() => {
+    if (active) skyLayers.load();
+  });
 
   // ── Selection ─────────────────────────────────────────────────────────────
   // Cluster ids in selection order; ids (not clusters) so a reload keeps them.
@@ -171,7 +180,9 @@
     processed: showProcessed ? coverage.processed : [],
     hoveredId: hovered?.id ?? null,
     catalog,
-    showLabels,
+    showLabels: skyLayers.showLabels,
+    figures: skyLayers.figures,
+    milkyWay: skyLayers.milkyWay,
     palette,
     focus,
     scopeColor,
@@ -273,8 +284,13 @@
         fitAll();
         break;
       case "Escape":
-        if (selectedIds.length === 0 && !focus) return;
-        clearSelection();
+        if (helpOpen) helpOpen = false;
+        else if (selectedIds.length > 0 || focus) clearSelection();
+        else return;
+        break;
+      case "?":
+        if (loading || loadError || all.length === 0) return;
+        helpOpen = !helpOpen;
         break;
       case "/":
         if (!browser) return;
@@ -374,10 +390,11 @@
         ...dataItems(selected, plural(selected.length, "selected framing")),
       );
     }
-    items.push(
-      { separator: true },
-      { label: showLabels ? "Hide labels" : "Show labels", run: () => (showLabels = !showLabels) },
-    );
+    items.push({ separator: true }, ...skyLayers.menuItems(), {
+      label: "Help",
+      hint: "?",
+      run: () => (helpOpen = true),
+    });
     menu = { x: e.clientX, y: e.clientY, items };
   }
 
@@ -461,17 +478,40 @@
     };
   });
 
-  // ── HUD ───────────────────────────────────────────────────────────────────
-  let fovText = $derived(
-    cam.fovDeg < 1
-      ? `${(cam.fovDeg * 60).toFixed(1)}′`
-      : `${cam.fovDeg.toFixed(cam.fovDeg < 10 ? 1 : 0)}°`,
-  );
+  // ── Help ──────────────────────────────────────────────────────────────────
+  const HELP_CONTROLS: [string, string][] = [
+    ["Scroll", "Zoom at pointer"],
+    ["Drag", "Pan"],
+    ["Click framing", "Select it"],
+    ["Shift/Ctrl + click", "Add to / remove from selection"],
+    ["Click empty sky", "Clear selection"],
+    ["+  /  −", "Zoom in / out"],
+    ["0", "Fit all framings"],
+    ["Arrow keys", "Pan"],
+    ["/", "Search objects"],
+    ["Esc", "Clear selection"],
+  ];
+  let helpLegend = $derived<ComponentProps<typeof HelpPopover>["legend"]>([
+    ...coverage.scopes.map((s) => ({
+      color: scopeCss(s.scope),
+      label: s.label,
+      shape: "box" as const,
+    })),
+    { color: "var(--text-secondary)", label: "Estimated position", shape: "dashed" },
+    { color: "var(--atlas-star)", label: "Processed images", shape: "dotted" },
+    { color: "var(--atlas-selected)", label: "Selected", shape: "box" },
+    { color: "var(--atlas-star)", label: "Catalog stars", shape: "dot" },
+    { color: "var(--atlas-dso)", label: "Deep-sky objects", shape: "ring" },
+  ]);
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="cov-root" bind:this={container} style={paletteCssVars(palette)}>
+<div
+  class="cov-root"
+  bind:this={container}
+  style="{paletteCssVars(palette)}; --controls-row: {barExtra}px"
+>
   <canvas
     bind:this={canvas}
     class="cov-canvas"
@@ -512,19 +552,6 @@
     </div>
   {/if}
 
-  <div class="cov-hud">
-    <span title="{cam.ra.toFixed(4)}°">RA {formatRA(cam.ra)}</span>
-    <span title="{cam.dec.toFixed(4)}°">Dec {formatDec(cam.dec)}</span>
-    <span>FOV {fovText}</span>
-    <span class="hud-sep" aria-hidden="true"></span>
-    <span>{plural(visible.length, "framing")}</span>
-    {#if selected.length > 0}
-      <span class="hud-sel">
-        {plural(summary.frames, "light")} · {formatIntegration(summary.expTotal)} selected
-      </span>
-    {/if}
-  </div>
-
   {#if !loading && !loadError && all.length > 0}
     <ObjectBrowser
       bind:this={browser}
@@ -537,66 +564,60 @@
     />
   {/if}
 
-  <!-- Top-right: scope legend (click to show/hide) and labels -->
-  <div class="cov-controls">
-    {#each coverage.scopes as s (s.scope)}
-      {@const shown = !hiddenScopes.has(s.scope)}
-      <button
-        class="scope-chip"
-        class:off={!shown}
-        aria-pressed={shown}
-        onclick={() => toggleScope(s.scope)}
-        title="{shown ? 'Hide' : 'Show'} {s.label} ({plural(s.frames, 'light')})"
-      >
-        <span class="scope-swatch" style:border-color={scopeCss(s.scope)}></span>
-        {s.label}
-        <span class="scope-count">{s.frames}</span>
-      </button>
-    {/each}
-    {#if coverage.processed.length > 0}
-      <button
-        class="scope-chip"
-        class:off={!showProcessed}
-        aria-pressed={showProcessed}
-        onclick={() => (showProcessed = !showProcessed)}
-        title="{showProcessed ? 'Hide' : 'Show'} the outlines of processed images"
-      >
-        <span class="scope-swatch processed"></span>
-        Processed
-        <span class="scope-count">{coverage.processed.length}</span>
-      </button>
-    {/if}
-    <button
-      class="ctl-btn"
-      class:active={showLabels}
-      aria-pressed={showLabels}
-      onclick={() => (showLabels = !showLabels)}
-      title={showLabels ? "Hide labels" : "Show labels"}>Labels</button
-    >
-    <InfoTip
-      text="Click a framing to select it, Shift or Ctrl+click to add more. Dashed: estimated position. Dotted: processed."
-    />
-  </div>
+  {#if !loading && !loadError && all.length > 0}
+    <SkyBar {cam} bind:extraHeight={barExtra}>
+      {#snippet info()}
+        <span>{plural(visible.length, "framing")}</span>
+        {#if selected.length > 0}
+          <span class="hud-sel">
+            {plural(summary.frames, "light")} · {formatIntegration(summary.expTotal)} selected
+          </span>
+        {/if}
+      {/snippet}
+      {#snippet actions()}
+        <!-- Scope legend: click to show/hide -->
+        {#each coverage.scopes as s (s.scope)}
+          {@const shown = !hiddenScopes.has(s.scope)}
+          <button
+            class="scope-chip"
+            class:off={!shown}
+            aria-pressed={shown}
+            onclick={() => toggleScope(s.scope)}
+            title="{shown ? 'Hide' : 'Show'} {s.label} ({plural(s.frames, 'light')})"
+          >
+            <span class="scope-swatch" style:border-color={scopeCss(s.scope)}></span>
+            {s.label}
+            <span class="scope-count">{s.frames}</span>
+          </button>
+        {/each}
+        {#if coverage.processed.length > 0}
+          <button
+            class="scope-chip"
+            class:off={!showProcessed}
+            aria-pressed={showProcessed}
+            onclick={() => (showProcessed = !showProcessed)}
+            title="{showProcessed ? 'Hide' : 'Show'} the outlines of processed images"
+          >
+            <span class="scope-swatch processed"></span>
+            Processed
+            <span class="scope-count">{coverage.processed.length}</span>
+          </button>
+        {/if}
+      {/snippet}
+      {#snippet help()}
+        <HelpPopover
+          bind:open={helpOpen}
+          view="Coverage"
+          controls={HELP_CONTROLS}
+          legend={helpLegend}
+          note="North is up, East is left."
+        />
+      {/snippet}
+    </SkyBar>
+    <SkyZoom {cam} onfit={fitAll} fitLabel="Fit all framings" />
+  {/if}
 
-  <div class="cov-zoom" role="group" aria-label="Zoom">
-    <button
-      class="zoom-btn"
-      title="Zoom in (+)"
-      aria-label="Zoom in"
-      onclick={() => cam.zoomBy(1.4)}>+</button
-    >
-    <button
-      class="zoom-btn"
-      title="Zoom out (−)"
-      aria-label="Zoom out"
-      onclick={() => cam.zoomBy(1 / 1.4)}>−</button
-    >
-    <button class="zoom-btn" title="Fit all (0)" aria-label="Fit all framings" onclick={fitAll}
-      >⤢</button
-    >
-  </div>
-
-  {#if hovered && !cam.isPanning}
+  {#if hovered && !cam.isPanning && !helpOpen}
     <CoverageTooltip
       cluster={hovered}
       scopeLabel={scopeLabel(hovered.scope)}
@@ -684,48 +705,12 @@
     color: var(--danger);
   }
 
-  .cov-hud {
-    position: absolute;
-    top: 10px;
-    left: 10px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: var(--fs-xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-primary);
-    background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
-    padding: 4px 10px;
-    border-radius: 5px;
-    border: 1px solid var(--border);
-    backdrop-filter: blur(2px);
-    z-index: 20;
-    white-space: nowrap;
-  }
-  .hud-sep {
-    width: 1px;
-    align-self: stretch;
-    background: var(--border-accent);
-  }
   .hud-sel {
     color: var(--atlas-selected);
     font-weight: 600;
   }
 
-  .cov-controls {
-    position: absolute;
-    top: 8px;
-    right: 10px;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 6px;
-    max-width: 55%;
-    z-index: 40;
-  }
-  .scope-chip,
-  .ctl-btn {
+  .scope-chip {
     display: flex;
     align-items: center;
     gap: 6px;
@@ -740,8 +725,7 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .scope-chip:hover,
-  .ctl-btn:hover:not(.active) {
+  .scope-chip:hover {
     background: var(--bg-row-hover);
   }
   .scope-chip.off {
@@ -764,42 +748,5 @@
     font-weight: 400;
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
-  }
-  .ctl-btn {
-    color: var(--text-secondary);
-  }
-  .ctl-btn.active {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-contrast);
-  }
-
-  .cov-zoom {
-    position: absolute;
-    bottom: 16px;
-    right: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    z-index: 20;
-  }
-  .zoom-btn {
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    color: var(--text-primary);
-    font-size: var(--fs-lg);
-    line-height: 1;
-    cursor: pointer;
-    backdrop-filter: blur(2px);
-  }
-  .zoom-btn:hover {
-    color: var(--accent);
-    border-color: var(--accent);
   }
 </style>

@@ -2,39 +2,19 @@
 
 import type * as app from "$models/app";
 import { polygonBounds, polygonOnScreen } from "./footprint";
-import { drawGrid } from "./grid";
-import { drawConstellationNames, drawConstellations, drawMilkyWay } from "./guides";
-import { LABEL_FONT, LABEL_FONT_EMPHASIS, LABEL_FONT_SMALL, LabelPlacer } from "./labels";
-import { drawBackground, drawCatalog, drawCompass, drawFocus } from "./sky";
+import { drawSky } from "./drawSky";
+import { LABEL_FONT, LABEL_FONT_EMPHASIS, LABEL_FONT_SMALL, type LabelPlacer } from "./labels";
 import { rgba, type AtlasPalette } from "./palette";
 import { frameShape, type AtlasScene, type FrameShape } from "./scene";
 
 /** Frames whose footprint is smaller than this get an extra centre marker so they stay findable. */
 const SMALL_FOOTPRINT_PX = 16;
 
-const labels = new LabelPlacer();
-
 export function drawScene(ctx: CanvasRenderingContext2D, scene: AtlasScene): void {
-  const { vp, palette: pal } = scene;
-  ctx.clearRect(0, 0, vp.w, vp.h);
-  labels.reset(rgba(pal.ink, 0.82));
-  drawBackground(ctx, vp, pal);
-  if (scene.milkyWay) drawMilkyWay(ctx, vp, pal, scene.milkyWay);
-  if (scene.figures) drawConstellations(ctx, vp, pal, scene.figures);
-  drawGrid(ctx, vp, labels, scene.showLabels, pal);
-  // Frame labels are placed before catalog labels so they win collisions —
-  // the user's own data takes priority over background star/DSO names.
-  drawFrames(ctx, scene);
-  drawCatalog(ctx, vp, pal, labels, scene.catalog, scene.showLabels);
-  // Constellation names take what space is left, and never cover a picture.
-  if (scene.figures && scene.showLabels) {
-    drawConstellationNames(ctx, vp, pal, labels, scene.figures);
-  }
-  drawFocus(ctx, vp, pal, scene.focus);
-  drawCompass(ctx, vp, pal);
+  drawSky(ctx, scene, (labels) => drawFrames(ctx, scene, labels));
 }
 
-function drawFrames(ctx: CanvasRenderingContext2D, scene: AtlasScene) {
+function drawFrames(ctx: CanvasRenderingContext2D, scene: AtlasScene, labels: LabelPlacer) {
   const overlaid = new Set(scene.overlay.map((e) => e.nasPath));
   const visible = new Set(scene.frames.map((e) => e.nasPath));
   let hovered: app.AtlasIndexEntry | null = null;
@@ -47,15 +27,15 @@ function drawFrames(ctx: CanvasRenderingContext2D, scene: AtlasScene) {
       hovered = entry;
       continue;
     }
-    drawFrame(ctx, scene, entry, "normal");
+    drawFrame(ctx, scene, labels, entry, "normal");
   }
   // Overlaid frames in z-order (first = bottom, last = top)
   for (const entry of scene.overlay) {
     if (!visible.has(entry.nasPath)) continue;
-    drawFrame(ctx, scene, entry, "selected");
+    drawFrame(ctx, scene, labels, entry, "selected");
   }
   // Hovered (non-overlaid) frame on top so its outline is never hidden
-  if (hovered) drawFrame(ctx, scene, hovered, "hovered");
+  if (hovered) drawFrame(ctx, scene, labels, hovered, "hovered");
   ctx.restore();
 }
 
@@ -93,6 +73,7 @@ function tracePoly(ctx: CanvasRenderingContext2D, pts: [number, number][]) {
 function drawFrame(
   ctx: CanvasRenderingContext2D,
   scene: AtlasScene,
+  labels: LabelPlacer,
   entry: app.AtlasIndexEntry,
   state: FrameState,
 ) {

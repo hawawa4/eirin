@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, untrack, type ComponentProps } from "svelte";
   import { Events } from "@wailsio/runtime";
   import type * as app from "$models/app";
   import { GetAtlasIndex, GetAtlasFrameSizes, GetCatalog } from "$app";
-  import { formatDec, formatRA } from "../lib/utils";
   import { toast } from "../lib/toast.svelte";
   import { isModalOpen, isTypingTarget } from "../lib/keys";
   import { fromTangent } from "../lib/atlas/projection";
@@ -15,9 +14,7 @@
   import { SizeQueue } from "../lib/atlas/sizeQueue";
   import { Reel } from "../lib/reel.svelte";
   import { immersive, exitImmersive, toggleImmersive } from "../lib/shell/immersive.svelte";
-  import { loadFigures, loadMilkyWay } from "../lib/atlas/guides";
-  import type { Figures } from "../lib/atlas/constellations";
-  import type { SkyCube } from "../lib/atlas/milkyWay";
+  import { skyLayers } from "../lib/atlas/skyLayers.svelte";
   import { atlasPalette, paletteCssVars } from "../lib/atlas/palette";
   import type { Theme } from "../lib/types";
   import { PreviewCache, type PreviewTarget } from "../lib/atlas/previews";
@@ -40,6 +37,9 @@
   import ActionMenu from "./ActionMenu.svelte";
   import { fileMenuItems, type ActionMenuItem } from "../lib/shell/menu";
   import HelpPopover from "./atlas/HelpPopover.svelte";
+  import SkyBar from "./atlas/SkyBar.svelte";
+  import SkyButton from "./atlas/SkyButton.svelte";
+  import SkyZoom from "./atlas/SkyZoom.svelte";
   import ReelControls from "./ReelControls.svelte";
 
   interface Props {
@@ -107,23 +107,12 @@
   let hasFinals = $derived(!loading && !loadError && visibleIndex.length > 0);
   let objectGroups = $derived(buildObjectGroups(visibleIndex));
 
-  let showLabels = $state(true);
   let helpOpen = $state(false);
+  /** Height the top bar takes beyond its first row, when its buttons wrap. */
+  let barExtra = $state(0);
 
-  // Constellations and Milky Way: their data is loaded the first time each is on.
-  let figures = $state.raw<Figures | null>(null);
-  let milkyWay = $state.raw<SkyCube | null>(null);
   $effect(() => {
-    if (!active || !ui.atlasConstellations || figures) return;
-    loadFigures()
-      .then((f) => (figures = f))
-      .catch((err) => toast.error(`Couldn't load the constellations: ${String(err)}`));
-  });
-  $effect(() => {
-    if (!active || !ui.atlasMilkyWay || milkyWay) return;
-    loadMilkyWay()
-      .then((m) => (milkyWay = m))
-      .catch((err) => toast.error(`Couldn't load the Milky Way: ${String(err)}`));
+    if (active) skyLayers.load();
   });
 
   // ── Tour ──────────────────────────────────────────────────────────────────
@@ -186,9 +175,9 @@
       overlay,
       hoveredPath: hoveredEntry?.nasPath ?? null,
       catalog,
-      showLabels,
-      figures: ui.atlasConstellations ? figures : null,
-      milkyWay: ui.atlasMilkyWay ? milkyWay : null,
+      showLabels: skyLayers.showLabels,
+      figures: skyLayers.figures,
+      milkyWay: skyLayers.milkyWay,
       palette,
       focus,
       size: (p) => sizeQueue.get(p),
@@ -608,19 +597,11 @@
     if (overlayPaths.length > 0 || focus) {
       items.push({ label: "Clear selection", hint: "Esc", run: clearSelection });
     }
-    items.push(
-      { separator: true },
-      { label: showLabels ? "Hide labels" : "Show labels", run: () => (showLabels = !showLabels) },
-      {
-        label: ui.atlasConstellations ? "Hide constellations" : "Show constellations",
-        run: () => (ui.atlasConstellations = !ui.atlasConstellations),
-      },
-      {
-        label: ui.atlasMilkyWay ? "Hide Milky Way" : "Show Milky Way",
-        run: () => (ui.atlasMilkyWay = !ui.atlasMilkyWay),
-      },
-      { label: "Help", hint: "?", run: () => (helpOpen = true) },
-    );
+    items.push({ separator: true }, ...skyLayers.menuItems(), {
+      label: "Help",
+      hint: "?",
+      run: () => (helpOpen = true),
+    });
     return items;
   }
 
@@ -805,16 +786,37 @@
     };
   });
 
-  // ── HUD formatting ────────────────────────────────────────────────────────
-  let fovDeg = $derived(cam.w / cam.ppd);
-  let fovText = $derived(
-    fovDeg < 1 ? `${(fovDeg * 60).toFixed(1)}′` : `${fovDeg.toFixed(fovDeg < 10 ? 1 : 0)}°`,
-  );
+  // ── Help ──────────────────────────────────────────────────────────────────
+  const HELP_CONTROLS: [string, string][] = [
+    ["Scroll", "Zoom at pointer"],
+    ["Drag", "Pan"],
+    ["Click frame", "Preview it and show details"],
+    ["Shift/Ctrl + click", "Add to / remove from overlay"],
+    ["Click empty sky", "Clear selection"],
+    ["+  /  −", "Zoom in / out"],
+    ["0", "Fit all frames"],
+    ["Arrow keys", "Pan"],
+    ["/", "Search objects"],
+    ["T", "Start / stop the tour (then Space, ← →, F)"],
+    ["Esc", "Clear selection"],
+  ];
+  // Colours come from the theme palette's CSS variables on .atlas-root.
+  const HELP_LEGEND: ComponentProps<typeof HelpPopover>["legend"] = [
+    { color: "var(--atlas-frame)", label: "Your frames", shape: "box" },
+    { color: "var(--atlas-selected)", label: "Selected / overlaid", shape: "box" },
+    { color: "var(--atlas-hovered)", label: "Hovered", shape: "box" },
+    { color: "var(--atlas-star)", label: "Catalog stars", shape: "dot" },
+    { color: "var(--atlas-dso)", label: "Deep-sky objects", shape: "ring" },
+  ];
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="atlas-root" bind:this={container} style={paletteCssVars(palette)}>
+<div
+  class="atlas-root"
+  bind:this={container}
+  style="{paletteCssVars(palette)}; --controls-row: {barExtra}px"
+>
   <canvas
     bind:this={canvas}
     class="atlas-canvas"
@@ -857,19 +859,6 @@
     {onnavigate}
   />
 
-  <!-- HUD -->
-  {#if !touring && hasFinals}
-    <div class="atlas-hud">
-      <span title="{cam.ra.toFixed(4)}°">RA {formatRA(cam.ra)}</span>
-      <span title="{cam.dec.toFixed(4)}°">Dec {formatDec(cam.dec)}</span>
-      <span>FOV {fovText}</span>
-      <span class="hud-sep" aria-hidden="true"></span>
-      <span>
-        {visibleIndex.length} image{visibleIndex.length === 1 ? "" : "s"}
-      </span>
-    </div>
-  {/if}
-
   {#if !touring && !loading && !loadError && index.length > 0}
     <ObjectBrowser
       bind:this={browser}
@@ -882,78 +871,42 @@
     />
   {/if}
 
-  <!-- Top-right control cluster: show everything, tour, layers, help -->
   {#if !touring && hasFinals}
-    <div class="atlas-controls">
-      <button
-        class="ctl-btn"
-        class:active={everythingShown}
-        aria-pressed={everythingShown}
-        disabled={visibleIndex.length === 0}
-        title="Overlay every shown frame and load all their previews"
-        onclick={showEverything}>Show everything</button
-      >
-      <button
-        class="ctl-btn"
-        disabled={tourFrames.length === 0}
-        title="Pan from image to image (T)"
-        onclick={startTour}>▶ Tour</button
-      >
-      <button
-        class="ctl-btn"
-        class:active={ui.highQuality}
-        aria-pressed={ui.highQuality}
-        title="High quality: show the processed FITS (full dynamic range, heavier) instead of the image export (Q)"
-        onclick={() => (ui.highQuality = !ui.highQuality)}>HQ</button
-      >
-      <button
-        class="ctl-btn"
-        class:active={showLabels}
-        aria-pressed={showLabels}
-        onclick={() => (showLabels = !showLabels)}
-        title={showLabels ? "Hide labels" : "Show labels"}>Labels</button
-      >
-      <button
-        class="ctl-btn"
-        class:active={ui.atlasConstellations}
-        aria-pressed={ui.atlasConstellations}
-        onclick={() => (ui.atlasConstellations = !ui.atlasConstellations)}
-        title={ui.atlasConstellations ? "Hide constellations" : "Show constellations"}
-        >Constellations</button
-      >
-      <button
-        class="ctl-btn"
-        class:active={ui.atlasMilkyWay}
-        aria-pressed={ui.atlasMilkyWay}
-        onclick={() => (ui.atlasMilkyWay = !ui.atlasMilkyWay)}
-        title={ui.atlasMilkyWay ? "Hide the Milky Way" : "Show the Milky Way"}>Milky Way</button
-      >
-      <HelpPopover bind:open={helpOpen} />
-    </div>
-  {/if}
-
-  <!-- Zoom controls -->
-  {#if !touring && hasFinals}
-    <div class="atlas-zoom" role="group" aria-label="Zoom">
-      <button
-        class="zoom-btn"
-        title="Zoom in (+)"
-        aria-label="Zoom in"
-        onclick={() => cam.zoomBy(1.4)}>+</button
-      >
-      <button
-        class="zoom-btn"
-        title="Zoom out (−)"
-        aria-label="Zoom out"
-        onclick={() => cam.zoomBy(1 / 1.4)}>−</button
-      >
-      <button
-        class="zoom-btn"
-        title="Fit all frames (0)"
-        aria-label="Fit all frames"
-        onclick={fitAll}>⤢</button
-      >
-    </div>
+    <SkyBar {cam} bind:extraHeight={barExtra}>
+      {#snippet info()}
+        <span>
+          {visibleIndex.length} image{visibleIndex.length === 1 ? "" : "s"}
+        </span>
+      {/snippet}
+      {#snippet actions()}
+        <SkyButton
+          active={everythingShown}
+          disabled={visibleIndex.length === 0}
+          title="Overlay every shown frame and load all their previews"
+          onclick={showEverything}>Show everything</SkyButton
+        >
+        <SkyButton
+          disabled={tourFrames.length === 0}
+          title="Pan from image to image (T)"
+          onclick={startTour}>▶ Tour</SkyButton
+        >
+        <SkyButton
+          active={ui.highQuality}
+          title="High quality: show the processed FITS (full dynamic range, heavier) instead of the image export (Q)"
+          onclick={() => (ui.highQuality = !ui.highQuality)}>HQ</SkyButton
+        >
+      {/snippet}
+      {#snippet help()}
+        <HelpPopover
+          bind:open={helpOpen}
+          view="Sky Atlas"
+          controls={HELP_CONTROLS}
+          legend={HELP_LEGEND}
+          note="North is up, East is left. Only plate-solved images are shown."
+        />
+      {/snippet}
+    </SkyBar>
+    <SkyZoom {cam} onfit={fitAll} fitLabel="Fit all frames" />
   {/if}
 
   {#if sizesBusy > 0 || previewsBusy > 0}
@@ -1032,99 +985,6 @@
     z-index: 0;
   }
 
-  /* HUD */
-  .atlas-hud {
-    position: absolute;
-    top: 10px;
-    left: 10px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: var(--fs-xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-primary);
-    background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
-    padding: 4px 10px;
-    border-radius: 5px;
-    border: 1px solid var(--border);
-    backdrop-filter: blur(2px);
-    z-index: 20;
-    white-space: nowrap;
-  }
-  .hud-sep {
-    width: 1px;
-    align-self: stretch;
-    background: var(--border-accent);
-  }
-
-  /* Top-right control cluster */
-  .atlas-controls {
-    position: absolute;
-    top: 8px;
-    right: 10px;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 6px 8px;
-    /* Leaves the position readout (top-left) uncovered. */
-    max-width: calc(100% - 410px);
-    z-index: 40;
-  }
-  .ctl-btn {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    white-space: nowrap;
-    color: var(--text-secondary);
-    background: none;
-    border: none;
-    cursor: pointer;
-  }
-  .ctl-btn {
-    background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    backdrop-filter: blur(2px);
-  }
-  @media (max-width: 1000px) {
-    .atlas-controls {
-      column-gap: 5px;
-    }
-    .ctl-btn {
-      padding: 5px 9px;
-    }
-  }
-  @media (max-width: 930px) {
-    .atlas-root {
-      --controls-row: 32px; /* the buttons wrap onto a second row */
-    }
-  }
-  @media (max-width: 700px) {
-    .atlas-controls {
-      left: 10px;
-      max-width: none;
-    }
-  }
-  .ctl-btn:hover:not(.active) {
-    color: var(--text-primary);
-    background: var(--bg-row-hover);
-  }
-  .ctl-btn:disabled {
-    opacity: 0.45;
-    cursor: default;
-  }
-  .ctl-btn.active {
-    background: var(--accent);
-    color: var(--accent-contrast);
-  }
-  .ctl-btn.active {
-    border-color: var(--accent);
-  }
-
   /* Name of the object the tour is at */
   .tour-caption {
     position: absolute;
@@ -1142,36 +1002,6 @@
     font-size: var(--fs-lg);
     font-weight: 400;
     color: var(--text-secondary);
-  }
-
-  /* Zoom controls, bottom-right */
-  .atlas-zoom {
-    position: absolute;
-    bottom: 16px;
-    right: 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    z-index: 20;
-  }
-  .zoom-btn {
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    color: var(--text-primary);
-    font-size: var(--fs-lg);
-    line-height: 1;
-    cursor: pointer;
-    backdrop-filter: blur(2px);
-  }
-  .zoom-btn:hover {
-    color: var(--accent);
-    border-color: var(--accent);
   }
 
   /* Background-loading indicator, bottom-centre */
