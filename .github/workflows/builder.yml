@@ -1,0 +1,88 @@
+name: Builder image
+
+# Keeps the image that release.yml packages the app in (.github/builder/Dockerfile) ready.
+# Its tag is the week plus a hash of everything it's built from, so it's rebuilt only when one of
+# those changes, and once a week for the libraries' security updates. Actions caches don't work
+# for releases: a cache saved by one tag can't be read by another.
+on:
+  push:
+    branches: [main]
+    # The same paths as INPUTS below.
+    paths:
+      - '.github/builder/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'frontend/package-lock.json'
+      - 'stacker/**'
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+  # release.yml: builds the image if this commit's isn't there yet, else takes seconds.
+  workflow_call:
+    outputs:
+      image:
+        description: 'The image for this commit'
+        value: ${{ jobs.builder.outputs.image }}
+
+jobs:
+  builder:
+    name: Builder image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}-builder
+      INPUTS: .github/builder go.mod go.sum frontend/package-lock.json stacker
+    outputs:
+      image: ${{ steps.find.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Look for this commit's image
+        id: find
+        run: |
+          WEEK=$(date -u +%G-%V)
+          HASH=$(git ls-tree -r HEAD -- $INPUTS | sha256sum | cut -c1-16)
+          TAG="$IMAGE:$WEEK-$HASH"
+          if docker manifest inspect "$TAG" > /dev/null; then FOUND=true; else FOUND=false; fi
+          echo "$TAG found: $FOUND"
+          {
+            echo "week=$WEEK"
+            echo "image=$TAG"
+            echo "found=$FOUND"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+        if: steps.find.outputs.found == 'false'
+
+      # The layers are kept in the registry too, so that a new Go dependency doesn't rebuild
+      # eirin-stack, nor the other way round. zstd: unpacks faster at the start of a release.
+      - name: Build and push
+        if: steps.find.outputs.found == 'false'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: .github/builder/Dockerfile
+          build-args: WEEK=${{ steps.find.outputs.week }}
+          secrets: github_token=${{ github.token }}
+          tags: ${{ steps.find.outputs.image }}
+          outputs: type=image,push=true,compression=zstd,force-compression=true,oci-mediatypes=true
+          provenance: false
+          cache-from: type=registry,ref=${{ env.IMAGE }}:cache
+          cache-to: type=registry,ref=${{ env.IMAGE }}:cache,mode=max,compression=zstd
+
+      - name: Delete old images
+        if: steps.find.outputs.found == 'false'
+        continue-on-error: true
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: ${{ github.event.repository.name }}-builder
+          package-type: container
+          min-versions-to-keep: 6
