@@ -1,0 +1,16 @@
+# Used instead of the root .dockerignore (which is the server image's).
+*
+!*.go
+!go.mod
+!go.sum
+!Taskfile.yml
+!build
+!internal
+!scripts
+!frontend
+!stacker
+build/bin
+frontend/node_modules
+frontend/dist
+frontend/dist-gallery
+stacker/target
