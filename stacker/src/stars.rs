@@ -12,6 +12,9 @@ pub struct Star {
     pub x: f64,
     pub y: f64,
     pub flux: f64,
+    /// Background-subtracted flux in the same window, without clipping negative pixels: unlike
+    /// `flux`, noise doesn't inflate it, so it compares a star between frames (`star_scale`).
+    pub phot: f64,
     pub fwhm: f64,
     pub roundness: f64,
 }
@@ -170,11 +173,14 @@ pub(crate) fn analyze_lum_with_count(
         let mut sum_w = 0.0;
         let mut sum_x = 0.0;
         let mut sum_y = 0.0;
+        let mut phot = 0.0;
         for dy in -3isize..=3 {
             let y = (by as isize + dy) as usize;
             for dx in -3isize..=3 {
                 let x = (bx as isize + dx) as usize;
-                let w_val = (lum[y * hw + x] as f64 - local_bg).max(0.0);
+                let v = lum[y * hw + x] as f64 - local_bg;
+                phot += v;
+                let w_val = v.max(0.0);
                 sum_w += w_val;
                 sum_x += w_val * (x as f64);
                 sum_y += w_val * (y as f64);
@@ -221,6 +227,7 @@ pub(crate) fn analyze_lum_with_count(
                 x: cx * 2.0 + 0.5,
                 y: cy * 2.0 + 0.5,
                 flux: sum_w,
+                phot,
                 fwhm,
                 roundness,
             });

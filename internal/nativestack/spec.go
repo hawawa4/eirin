@@ -6,7 +6,7 @@ const SpecVersion = 1
 
 // Framing modes.
 const (
-	FramingMin    = "min"    // the area every kept frame covers: no ragged edges
+	FramingMin    = "min"    // the largest rectangle 90% of the frames cover: no ragged edges
 	FramingMax    = "max"    // everything any frame covers (per-night stacks, for merging)
 	FramingMosaic = "mosaic" // plate-solve every frame onto one canvas, crop to the data
 	FramingAuto   = "auto"   // the stacker decides from the subs' pointings (mosaic or min)

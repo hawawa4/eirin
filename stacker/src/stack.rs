@@ -114,6 +114,12 @@ pub struct FrameReport {
     pub noise: [f32; 3],
     /// Weight of R, G, B in the stack (0 when not kept).
     pub weight: [f32; 3],
+    /// What the frame was multiplied by to match the reference (green; 0 when not kept).
+    pub scale: f32,
+    /// Field rotation from the reference frame, in degrees (0 when not registered).
+    pub rotation: f64,
+    /// Where its centre falls from the reference frame's centre, in pixels.
+    pub shift: [f64; 2],
 }
 
 /// Where calibrated frames come from during stacking when they do not fit the RAM budget.
@@ -154,8 +160,14 @@ pub struct StackSummary {
 
 const GREEN: usize = 1;
 
+/// Limits of the scale measured on the stars: beyond them a frame is all cloud, or mismatched.
+const STAR_SCALE_RANGE: (f32, f32) = (0.1, 10.0);
+
 /// The scale and offset per colour (`v * scale + offset`) that put a frame on the reference
-/// frame. As in Siril's `-rgb_equal`, every colour goes to the reference's **green** background
+/// frame. `star_scale` (`register::star_scale`) is how much fainter the frame's stars are; without
+/// it the scale comes from the background's dispersion, as in Siril, which a cloud's gradient
+/// inflates: such a frame would be dimmed, look less noisy and weigh up to 3 times the clear ones.
+/// As in Siril's `-rgb_equal`, every colour goes to the reference's **green** background
 /// and dispersion, so the sky comes out neutral. This matters because the stack is then rescaled
 /// by one minimum for all colours: with unequal backgrounds that leaves the weakest colour
 /// (blue) close to zero. Mosaics are matched additively (scale 1) so bright-nebula panels do
@@ -165,6 +177,7 @@ fn channel_normalization(
     ref_mad: [f32; 3],
     med: [f32; 3],
     mad: [f32; 3],
+    star_scale: Option<f32>,
     mosaic: bool,
 ) -> ([f32; 3], [f32; 3]) {
     let mut scale = [1.0f32; 3];
@@ -173,7 +186,10 @@ fn channel_normalization(
         if !mosaic {
             // The clamp limits how far a frame may differ from the reference; the equalization
             // of the reference's own colours is applied on top of it.
-            let to_ref = (ref_mad[c] / mad[c].max(1e-6)).clamp(0.5, 2.0);
+            let to_ref = match star_scale {
+                Some(s) => s.clamp(STAR_SCALE_RANGE.0, STAR_SCALE_RANGE.1),
+                None => (ref_mad[c] / mad[c].max(1e-6)).clamp(0.5, 2.0),
+            };
             let equalize = if ref_mad[c] > 1e-6 { ref_mad[GREEN] / ref_mad[c] } else { 1.0 };
             scale[c] = to_ref * equalize;
         }
@@ -1205,17 +1221,29 @@ pub fn run_stack<F: FnMut(&str)>(cfg: &StackConfig, mut log: F) -> Result<StackS
     let mut homographies = Vec::with_capacity(kept_indices.len());
     let mut scales = Vec::with_capacity(kept_indices.len());
     let mut offsets = Vec::with_capacity(kept_indices.len());
+    let mut unscaled = 0usize;
     for &i in &kept_indices {
-        homographies.push(regs[i].as_ref().unwrap().ref_to_src);
+        let reg = regs[i].as_ref().unwrap();
+        homographies.push(reg.ref_to_src);
         let m = &metrics[i];
-        let (sc, of) = channel_normalization(ref_med, ref_mad, m.rgb_median, m.rgb_mad, cfg.mosaic);
+        let stars = if i == ref_idx_num {
+            Some(1.0)
+        } else {
+            crate::register::star_scale(&metrics[ref_idx_num].stars, &m.stars, &reg.ref_to_src)
+        };
+        unscaled += usize::from(stars.is_none());
+        let (sc, of) = channel_normalization(ref_med, ref_mad, m.rgb_median, m.rgb_mad, stars, cfg.mosaic);
         scales.push(sc);
         offsets.push(of);
+    }
+    if unscaled > 0 && !cfg.mosaic {
+        log(&format!("scale: {unscaled} subs share too few stars with the reference; scaled by their background"));
     }
     let weights = compute_weights(cfg.weighting, &kept_indices, &reg_indices, &metrics, &scales);
     log(&format!("weights: {:?}, R {} / G {} / B {} (min..max)", cfg.weighting,
         weight_range(&weights, 0), weight_range(&weights, 1), weight_range(&weights, 2)));
 
+    let (cx, cy) = ((w - 1) as f64 / 2.0, (h - 1) as f64 / 2.0);
     let mut frames: Vec<FrameReport> = cfg
         .subs
         .iter()
@@ -1235,12 +1263,19 @@ pub fn run_stack<F: FnMut(&str)>(cfg: &StackConfig, mut log: F) -> Result<StackS
                 stars: m.quality_star_count,
                 noise: m.noise,
                 weight: [0.0; 3],
+                scale: 0.0,
+                rotation: regs[i].as_ref().map_or(0.0, |r| r.src_to_ref.rotation_deg()),
+                shift: regs[i]
+                    .as_ref()
+                    .and_then(|r| r.src_to_ref.apply(cx, cy))
+                    .map_or([0.0; 2], |(x, y)| [x - cx, y - cy]),
             }
         })
         .collect();
     for (k, &i) in kept_indices.iter().enumerate() {
         frames[i].kept = true;
         frames[i].weight = [weights[k][0], weights[k][1], weights[k][2]];
+        frames[i].scale = scales[k][GREEN];
     }
 
     // Keep only the selected frames (frees the RAM held by the others)
@@ -1908,7 +1943,7 @@ mod tests {
         let (ref_med, ref_mad) = ([22000.0, 18000.0, 14000.0], [300.0, 200.0, 160.0]);
         let (med, mad) = ([33000.0, 27000.0, 21000.0], [450.0, 300.0, 240.0]);
         for mosaic in [false, true] {
-            let (scale, offset) = channel_normalization(ref_med, ref_mad, med, mad, mosaic);
+            let (scale, offset) = channel_normalization(ref_med, ref_mad, med, mad, None, mosaic);
             for c in 0..3 {
                 let background = med[c] * scale[c] + offset[c];
                 assert!((background - 18000.0).abs() < 0.1, "colour {c}: {background}");
@@ -1916,6 +1951,34 @@ mod tests {
                 assert!((mad[c] * scale[c] - dispersion).abs() < 0.01, "colour {c}");
             }
         }
+    }
+
+    #[test]
+    fn clouds_make_a_frame_weigh_less_not_more() {
+        // The same stars at half the brightness behind a cloud, whose gradient doubles the
+        // background's dispersion, with the same noise per pixel.
+        let star = |i: usize, phot| crate::stars::Star {
+            x: 40.0 * i as f64, y: 25.0 * (i % 7) as f64, flux: phot, phot, fwhm: 3.0, roundness: 0.9,
+        };
+        let clear: Vec<_> = (0..20).map(|i| star(i, 1.0 + i as f64)).collect();
+        let cloudy: Vec<_> = (0..20).map(|i| star(i, 0.5 * (1.0 + i as f64))).collect();
+        let same = crate::register::Homography::identity();
+        let s = crate::register::star_scale(&clear, &cloudy, &same).unwrap();
+        assert!((s - 2.0).abs() < 1e-5, "{s}");
+        assert_eq!(crate::register::star_scale(&clear, &cloudy[..5], &same), None);
+
+        let m = vec![metrics_with(3.0, 100, 0.01), metrics_with(3.0, 100, 0.01)];
+        let (med, mad, wide) = ([0.01; 3], [0.001; 3], [0.002; 3]);
+        let weights = |star_scale| {
+            let (clear, _) = channel_normalization(med, mad, med, mad, Some(1.0), false);
+            let (cloudy, _) = channel_normalization(med, mad, med, wide, star_scale, false);
+            compute_weights(Weighting::Noise, &[0, 1], &[0, 1], &m, &[clear, cloudy])
+        };
+        let w = weights(Some(s));
+        assert!((w[0][0] / w[1][0] - 4.0).abs() < 1e-4, "{w:?}");
+        // By the background it was the other way round.
+        let w = weights(None);
+        assert!((w[1][0] / w[0][0] - 4.0).abs() < 1e-4, "{w:?}");
     }
 
     #[test]
