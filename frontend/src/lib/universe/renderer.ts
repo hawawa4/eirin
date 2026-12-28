@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import type * as app from "$models/app";
 import type { Theme } from "../types";
+import constellations from "./data/constellations.json";
 import sky from "./data/sky.json";
 import milkyWayUrl from "./data/milkyway.png";
 import { GC, LOCAL_GROUP, R_G, SUN, add, dir, lerp3, scale, formatLy, type Vec3 } from "./coords";
@@ -173,11 +174,10 @@ export class UniverseRenderer {
     this.texture.minFilter = THREE.LinearFilter;
     this.texture.magFilter = THREE.LinearFilter;
 
-    const data = sky as { stars: number[]; lines: number[][] };
-    this.stars = new StarsLayer(this.shared, data.stars);
+    this.stars = new StarsLayer(this.shared, sky.stars);
     this.skyScene.add(this.stars.object);
 
-    const globe = new GlobeLayer(this.shared, data.lines, this.texture);
+    const globe = new GlobeLayer(this.shared, constellations.lines, this.texture);
     const disc = new DiscLayer(this.shared);
     this.shells = new ShellsLayer(this.shared);
     this.structure = new StructureLayer(this.shared);

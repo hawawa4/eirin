@@ -6,9 +6,9 @@
   import SlideshowView from "../components/SlideshowView.svelte";
   import UniverseView from "../components/UniverseView.svelte";
   import { exitImmersive, immersive } from "../lib/shell/immersive.svelte";
-  import { usePrefsLocally } from "../lib/prefs";
+  import { loadPrefs, usePrefsLocally } from "../lib/prefs";
   import { hasBoth } from "../lib/pictures";
-  import { ui } from "../lib/uiState.svelte";
+  import { loadUiState, ui } from "../lib/uiState.svelte";
   import { getGallery } from "./api";
   import { describeImage } from "./describe";
   import { hashFor, parseHash, type Route } from "./route";
@@ -20,6 +20,7 @@
   // The gallery is read-only and shared: nothing a visitor changes is saved
   // anywhere but their own browser.
   usePrefsLocally(true);
+  void loadPrefs().then((p) => loadUiState(p.uiState));
 
   let info = $state<GalleryInfo | null>(null);
   let loadError = $state("");

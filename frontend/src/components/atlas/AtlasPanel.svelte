@@ -191,7 +191,7 @@
 <style>
   .atlas-panel {
     position: absolute;
-    top: 48px;
+    top: calc(48px + var(--controls-row, 0px));
     right: 10px;
     width: 270px;
     background: color-mix(in srgb, var(--bg-panel) 96%, transparent);
@@ -201,7 +201,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    max-height: calc(100% - 184px);
+    max-height: calc(100% - 184px - var(--controls-row, 0px));
     backdrop-filter: blur(4px);
     box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
   }

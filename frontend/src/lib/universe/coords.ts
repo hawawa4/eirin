@@ -33,7 +33,7 @@ export function lb(v: Vec3): { l: number; b: number } {
 
 // J2000 equatorial → galactic rotation (Hipparcos, ESA 1997), the same matrix
 // as internal/universe.Galactic.
-const EQ_TO_GAL = [
+export const EQ_TO_GAL = [
   [-0.0548755604, -0.8734370902, -0.4838350155],
   [0.4941094279, -0.44482963, 0.7469822445],
   [-0.867666149, -0.1980763734, 0.4559837762],

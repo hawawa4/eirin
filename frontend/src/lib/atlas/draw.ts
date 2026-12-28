@@ -1,8 +1,9 @@
 // ── Atlas renderer ──────────────────────────────────────────────────────────
 
 import type * as app from "$models/app";
-import { polygonOnScreen } from "./footprint";
+import { polygonBounds, polygonOnScreen } from "./footprint";
 import { drawGrid } from "./grid";
+import { drawConstellationNames, drawConstellations, drawMilkyWay } from "./guides";
 import { LABEL_FONT, LABEL_FONT_EMPHASIS, LABEL_FONT_SMALL, LabelPlacer } from "./labels";
 import { drawBackground, drawCatalog, drawCompass, drawFocus } from "./sky";
 import { rgba, type AtlasPalette } from "./palette";
@@ -18,11 +19,17 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: AtlasScene): voi
   ctx.clearRect(0, 0, vp.w, vp.h);
   labels.reset(rgba(pal.ink, 0.82));
   drawBackground(ctx, vp, pal);
+  if (scene.milkyWay) drawMilkyWay(ctx, vp, pal, scene.milkyWay);
+  if (scene.figures) drawConstellations(ctx, vp, pal, scene.figures);
   drawGrid(ctx, vp, labels, scene.showLabels, pal);
   // Frame labels are placed before catalog labels so they win collisions —
   // the user's own data takes priority over background star/DSO names.
   drawFrames(ctx, scene);
   drawCatalog(ctx, vp, pal, labels, scene.catalog, scene.showLabels);
+  // Constellation names take what space is left, and never cover a picture.
+  if (scene.figures && scene.showLabels) {
+    drawConstellationNames(ctx, vp, pal, labels, scene.figures);
+  }
   drawFocus(ctx, vp, pal, scene.focus);
   drawCompass(ctx, vp, pal);
 }
@@ -96,6 +103,7 @@ function drawFrame(
   const emphasis = state !== "normal";
 
   if (shape.kind === "dot") {
+    labels.avoid(shape.cx - 6, shape.cy - 6, 12, 12);
     drawMarker(ctx, pal, shape, state);
     if (scene.showLabels && (emphasis || vp.ppd >= 3)) {
       labels.place(ctx, name, shape.cx + 9, shape.cy + 4, {
@@ -110,6 +118,8 @@ function drawFrame(
 
   const { pts } = shape;
   if (!polygonOnScreen(pts, vp, 0)) return;
+  const [x0, y0, x1, y1] = polygonBounds(pts);
+  labels.avoid(x0, y0, x1 - x0, y1 - y0);
 
   const img = state === "selected" ? scene.preview(entry.nasPath) : undefined;
   if (img) {

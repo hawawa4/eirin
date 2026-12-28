@@ -15,6 +15,9 @@
   import { SizeQueue } from "../lib/atlas/sizeQueue";
   import { Reel } from "../lib/reel.svelte";
   import { immersive, exitImmersive, toggleImmersive } from "../lib/shell/immersive.svelte";
+  import { loadFigures, loadMilkyWay } from "../lib/atlas/guides";
+  import type { Figures } from "../lib/atlas/constellations";
+  import type { SkyCube } from "../lib/atlas/milkyWay";
   import { atlasPalette, paletteCssVars } from "../lib/atlas/palette";
   import type { Theme } from "../lib/types";
   import { PreviewCache, type PreviewTarget } from "../lib/atlas/previews";
@@ -107,6 +110,22 @@
   let showLabels = $state(true);
   let helpOpen = $state(false);
 
+  // Constellations and Milky Way: their data is loaded the first time each is on.
+  let figures = $state.raw<Figures | null>(null);
+  let milkyWay = $state.raw<SkyCube | null>(null);
+  $effect(() => {
+    if (!active || !ui.atlasConstellations || figures) return;
+    loadFigures()
+      .then((f) => (figures = f))
+      .catch((err) => toast.error(`Couldn't load the constellations: ${String(err)}`));
+  });
+  $effect(() => {
+    if (!active || !ui.atlasMilkyWay || milkyWay) return;
+    loadMilkyWay()
+      .then((m) => (milkyWay = m))
+      .catch((err) => toast.error(`Couldn't load the Milky Way: ${String(err)}`));
+  });
+
   // ── Tour ──────────────────────────────────────────────────────────────────
   // Steps through the final images (or every visible frame when there are
   // none), panning the camera to each in turn.
@@ -168,6 +187,8 @@
       hoveredPath: hoveredEntry?.nasPath ?? null,
       catalog,
       showLabels,
+      figures: ui.atlasConstellations ? figures : null,
+      milkyWay: ui.atlasMilkyWay ? milkyWay : null,
       palette,
       focus,
       size: (p) => sizeQueue.get(p),
@@ -590,6 +611,14 @@
     items.push(
       { separator: true },
       { label: showLabels ? "Hide labels" : "Show labels", run: () => (showLabels = !showLabels) },
+      {
+        label: ui.atlasConstellations ? "Hide constellations" : "Show constellations",
+        run: () => (ui.atlasConstellations = !ui.atlasConstellations),
+      },
+      {
+        label: ui.atlasMilkyWay ? "Hide Milky Way" : "Show Milky Way",
+        run: () => (ui.atlasMilkyWay = !ui.atlasMilkyWay),
+      },
       { label: "Help", hint: "?", run: () => (helpOpen = true) },
     );
     return items;
@@ -853,7 +882,7 @@
     />
   {/if}
 
-  <!-- Top-right control cluster: show everything, tour, labels, help -->
+  <!-- Top-right control cluster: show everything, tour, layers, help -->
   {#if !touring && hasFinals}
     <div class="atlas-controls">
       <button
@@ -883,6 +912,21 @@
         aria-pressed={showLabels}
         onclick={() => (showLabels = !showLabels)}
         title={showLabels ? "Hide labels" : "Show labels"}>Labels</button
+      >
+      <button
+        class="ctl-btn"
+        class:active={ui.atlasConstellations}
+        aria-pressed={ui.atlasConstellations}
+        onclick={() => (ui.atlasConstellations = !ui.atlasConstellations)}
+        title={ui.atlasConstellations ? "Hide constellations" : "Show constellations"}
+        >Constellations</button
+      >
+      <button
+        class="ctl-btn"
+        class:active={ui.atlasMilkyWay}
+        aria-pressed={ui.atlasMilkyWay}
+        onclick={() => (ui.atlasMilkyWay = !ui.atlasMilkyWay)}
+        title={ui.atlasMilkyWay ? "Hide the Milky Way" : "Show the Milky Way"}>Milky Way</button
       >
       <HelpPopover bind:open={helpOpen} />
     </div>
@@ -1020,7 +1064,11 @@
     right: 10px;
     display: flex;
     align-items: center;
-    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 8px;
+    /* Leaves the position readout (top-left) uncovered. */
+    max-width: calc(100% - 410px);
     z-index: 40;
   }
   .ctl-btn {
@@ -1030,6 +1078,7 @@
     padding: 5px 12px;
     font-size: var(--fs-xs);
     font-weight: 600;
+    white-space: nowrap;
     color: var(--text-secondary);
     background: none;
     border: none;
@@ -1040,6 +1089,25 @@
     border: 1px solid var(--border);
     border-radius: 5px;
     backdrop-filter: blur(2px);
+  }
+  @media (max-width: 1000px) {
+    .atlas-controls {
+      column-gap: 5px;
+    }
+    .ctl-btn {
+      padding: 5px 9px;
+    }
+  }
+  @media (max-width: 930px) {
+    .atlas-root {
+      --controls-row: 32px; /* the buttons wrap onto a second row */
+    }
+  }
+  @media (max-width: 700px) {
+    .atlas-controls {
+      left: 10px;
+      max-width: none;
+    }
   }
   .ctl-btn:hover:not(.active) {
     color: var(--text-primary);
