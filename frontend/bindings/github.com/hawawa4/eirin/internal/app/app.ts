@@ -157,8 +157,8 @@ export function CancelStacking(): $CancellablePromise<void> {
 }
 
 /**
- * CheckForUpdate asks GitHub for the latest release. It only runs when the
- * user asks for it from Settings; nothing checks in the background.
+ * CheckForUpdate asks GitHub for the latest release. The frontend calls it once
+ * on startup and when the user asks for it in Settings.
  */
 export function CheckForUpdate(): $CancellablePromise<$models.UpdateInfo> {
     return $Call.ByID(4144702368).then(($result: any) => {
@@ -937,7 +937,7 @@ export function StartImport(sourceFolder: string, extensions: string[], deleteAf
  * (opts.Destination) and indexed; with opts.DeleteSubs, that night's subs
  * are then deleted from the library (and remembered, so a later import
  * doesn't copy them back). A failed night is reported and skipped: its subs
- * are never deleted.
+ * are never deleted, nor those of a night whose stack lacks too many of them.
  */
 export function StartNightStacks(projectFolder: string, sessionKeys: string[], opts: $models.StackingOptions): $CancellablePromise<void> {
     return $Call.ByID(2894791189, projectFolder, sessionKeys, opts);
@@ -956,7 +956,7 @@ export function StartProjectCheck(projectFolder: string): $CancellablePromise<vo
 /**
  * StartProjectStack stacks a standard project in the background, like the
  * Naztronomy script would in Siril: its lights are stacked, then merged with
- * any stacks in stacks/ (weighted by their sub counts). The result is saved
+ * any stacks in stacks/ (stacking.MergeStacks). The result is saved
  * in the project folder (plus a colour-calibrated copy with SPCC), where it
  * shows up among the project's stacked files. Progress is emitted as
  * "stacking:progress"; the options are remembered for the project.
