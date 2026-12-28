@@ -261,13 +261,17 @@ type Entry struct {
 	Session    string // the session folder, for a nightly project's lights
 	Name       string // file name inside Subdir
 	Path       string // project-local path (symlink or copy)
-	SourcePath string // symlink target resolved to the NAS path; Path for copies or broken links
+	SourcePath string // the library file a symlink points at (it may be gone); Path for copies
 }
 
 // ListFrames returns every file in the project's frame subfolders, and the
 // lights of every session of a nightly project. Legacy projects that kept
 // darks/biases in lights/ are listed as-is; callers should use the frame type
 // from the DB, not Subdir, as the source of truth.
+//
+// Only the project folder is read, never the library: checking each link's
+// target would cost a NAS round trip per frame, minutes when it is busy.
+// Callers that need the file to exist must check SourcePath themselves.
 func ListFrames(projectFolder string) ([]Entry, error) {
 	var out []Entry
 	for _, sub := range Subdirs {
@@ -306,19 +310,33 @@ func appendEntries(out []Entry, dir, sub, session string) ([]Entry, error) {
 			continue
 		}
 		p := filepath.Join(dir, e.Name())
-		real, err := filepath.EvalSymlinks(p)
-		if err != nil {
-			real = p
+		src := p
+		if e.Type()&os.ModeSymlink != 0 {
+			src = linkTarget(p)
 		}
-		out = append(out, Entry{Subdir: sub, Session: session, Name: e.Name(), Path: p, SourcePath: real})
+		out = append(out, Entry{Subdir: sub, Session: session, Name: e.Name(), Path: p, SourcePath: src})
 	}
 	return out, nil
 }
 
+// linkTarget is the path the symlink p holds, made absolute (p itself if it
+// can't be read). The target isn't looked at.
+func linkTarget(p string) string {
+	t, err := os.Readlink(p)
+	if err != nil {
+		return p
+	}
+	if !filepath.IsAbs(t) {
+		t = filepath.Join(filepath.Dir(p), t)
+	}
+	return filepath.Clean(t)
+}
+
 // RemoveFrames deletes the project entries (symlinks or copies) that refer to
 // any of paths. A path matches an entry if it equals the entry's project-local
-// path or its resolved source. As a fallback for old copy-mode projects, a
-// path that matched nothing removes regular files with the same basename.
+// path or its source; one that matches none is compared again with symlinks
+// resolved on both sides. As a fallback for old copy-mode projects, a path
+// that still matched nothing removes regular files with the same basename.
 // NAS files are never touched. Returns the number of removal failures.
 func RemoveFrames(projectFolder string, paths []string) (failed int, err error) {
 	entries, err := ListFrames(projectFolder)
@@ -337,15 +355,22 @@ func RemoveFrames(projectFolder string, paths []string) (failed int, err error) 
 		}
 	}
 	for _, p := range paths {
-		keys := map[string]bool{p: true}
-		if real, err := filepath.EvalSymlinks(p); err == nil {
-			keys[real] = true
-		}
 		hit := false
 		for _, e := range entries {
-			if keys[e.Path] || keys[e.SourcePath] {
+			if p == e.Path || p == e.SourcePath {
 				hit = true
 				remove(e)
+			}
+		}
+		if hit {
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			for _, e := range entries {
+				if r, err := filepath.EvalSymlinks(e.Path); err == nil && r == real {
+					hit = true
+					remove(e)
+				}
 			}
 		}
 		if hit {

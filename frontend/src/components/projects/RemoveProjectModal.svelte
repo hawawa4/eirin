@@ -71,12 +71,12 @@
   </label>
   {#if deleteFolder}
     <p>
-      The folder and <strong>everything in it</strong> are deleted: frame links, copied frames, and any
-      Siril outputs (stacks, processed images) you haven't saved to the library. This can't be undone.
+      <strong>Everything in the folder</strong> is deleted, including stacks and pictures you haven't
+      saved to the library. This can't be undone.
     </p>
-    <p class="safe">Your frames in the library aren't affected — the links only point at them.</p>
+    <p class="safe">Your frames in the library are kept.</p>
   {:else}
-    <p>The project leaves Eirin's list; the folder stays on disk as it is.</p>
+    <p>The folder stays on disk.</p>
   {/if}
   {#if queueEntry}
     <label class="opt">

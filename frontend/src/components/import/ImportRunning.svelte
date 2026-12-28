@@ -43,7 +43,6 @@
   <button class="btn-ghost danger" disabled={cancelling} onclick={oncancel}>
     {cancelling ? "Cancelling…" : "Cancel import"}
   </button>
-  <p class="hint">You can switch tabs — the import keeps running.</p>
 </div>
 
 <style>
@@ -90,10 +89,5 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
   }
 </style>

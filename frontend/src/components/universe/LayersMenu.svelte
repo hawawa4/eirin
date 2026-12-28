@@ -11,7 +11,7 @@
   let root: HTMLElement;
 
   const ITEMS: { key: keyof LayerToggles; label: string }[] = [
-    { key: "photos", label: "Photos" },
+    { key: "photos", label: "Photo of the selected target" },
     { key: "labels", label: "Labels" },
     { key: "arrows", label: "Lines from the Sun" },
     { key: "milkyWay", label: "Milky Way" },

@@ -23,6 +23,7 @@ func TestRequireGraXpert(t *testing.T) {
 	a := newTestApp(t)
 	t.Setenv("PATH", t.TempDir()) // none on PATH
 	gx := stacking.DefaultOptions()
+	gx.Engine = stacking.EngineSiril
 	gx.BackgroundExtraction, gx.BackgroundMethod = true, stacking.BGEGraXpert
 
 	if err := a.requireGraXpert(gx); err == nil || !strings.Contains(err.Error(), "GraXpert not found") {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import type * as app from "$models/app";
   import {
     CheckGraXpert,
@@ -9,6 +10,7 @@
     StartProjectStack,
   } from "$app";
   import Modal from "../Modal.svelte";
+  import FrameFilters from "./FrameFilters.svelte";
   import { joinPath } from "../../lib/projects/frames";
   import {
     markStarted,
@@ -34,6 +36,7 @@
   let opts = $state<app.StackingOptions | null>(null);
   let plan = $state<app.StackPlan | null>(null);
   let loadError = $state("");
+  let planError = $state("");
   let starting = $state(false);
   let error = $state("");
   /** Nightly: destination as a subfolder of the library root. */
@@ -46,6 +49,13 @@
 
   $effect(() => {
     void load();
+    // The summary reads the library, which can be slow: the form doesn't wait
+    // for it, and starting a stack checks the same things again.
+    if (!nightly) {
+      GetStackPlan(project.folder)
+        .then((p) => (plan = p))
+        .catch((e) => (planError = String(e)));
+    }
     CheckGraXpert()
       .then((info) => (graxpert = info))
       .catch(() => (graxpert = null));
@@ -60,7 +70,6 @@
       if (nightly && o.destination && rootFolder && o.destination.startsWith(rootFolder)) {
         destSub = o.destination.slice(rootFolder.length).replace(/^[\\/]+/, "");
       }
-      if (!nightly) plan = await GetStackPlan(project.folder);
       // A plain copy: Svelte only tracks edits to plain objects, and Wails
       // hands back a class instance (the {#if opts.…} blocks wouldn't update).
       opts = { ...o };
@@ -140,7 +149,7 @@
   {onclose}
   busy={starting}
   dismissOnBackdrop={false}
-  width="min(620px, 94vw)"
+  width="min(720px, 94vw)"
 >
   {#if loadError}
     <p class="error" role="alert">{loadError}</p>
@@ -154,11 +163,10 @@
           <p>
             {plural(sessions.length, "night")} · {plural(subsTotal, "sub")} · {formatTotalExposure(
               exposureTotal,
-            )}. Each night is stacked on its own (debayer, {native
-              ? "star registration"
-              : "plate-solve registration"}, full framing, sigma-clipped average) and saved to the
-            library. Nothing else is applied: no crop, no background extraction, no colour
-            calibration.
+            )}
+            <InfoTip
+              text="Each night is stacked on its own and saved to the library. No crop, background extraction or colour calibration."
+            />
           </p>
         {:else if plan}
           <p>
@@ -166,17 +174,14 @@
             {#if plan.lights >= 2 && validStacks.length}
               +
             {/if}
-            {#if validStacks.length}{plural(validStacks.length, "stack")}{/if}
+            {#if validStacks.length}{plural(validStacks.length, "stack")}
+              <InfoTip text="Merged into one, each weighted by how many subs went into it." />{/if}
             {#if !plan.lights && !validStacks.length}Nothing to stack yet.{/if}
             {#if plan.telescope}<span class="dim">
                 · {plan.telescope}{plan.filter ? ` ${plan.filter}` : ""}</span
               >{/if}
           </p>
           {#if validStacks.length}
-            <p class="dim">
-              The stacks{plan.lights >= 2 ? " and the stack of the lights" : ""} are merged, each weighted
-              by how many subs went into it:
-            </p>
             <ul class="weights">
               {#each validStacks as s (s.path)}
                 <li>
@@ -189,17 +194,17 @@
             </ul>
             {#if unweighted}
               <p class="warn">
-                {plural(unweighted, "stack")}
-                {unweighted === 1 ? "has" : "have"} no STACKCNT in the header and will count as a single
-                sub.
+                {plural(unweighted, "stack")} without STACKCNT, counted as a single sub.
               </p>
             {/if}
           {/if}
           {#if plan.stacks.some((s) => s.missing)}
-            <p class="warn">
-              Some stacks in the project are no longer in the library; remove them first.
-            </p>
+            <p class="warn">Some stacks are no longer in the library; remove them first.</p>
           {/if}
+        {:else if planError}
+          <p class="warn">Couldn't check what's in the project: {planError}</p>
+        {:else}
+          <p class="dim">Counting frames…</p>
         {/if}
       </div>
 
@@ -208,24 +213,25 @@
         <div class="engine">
           <span>Stack with</span>
           <div class="seg" role="radiogroup" aria-label="Stacking engine">
-            <label class:on={!native}>
-              <input type="radio" name="engine" value="siril" bind:group={opts.engine} />Siril
-            </label>
             <label class:on={native}>
               <input type="radio" name="engine" value="native" bind:group={opts.engine} />Eirin
               (GPU)
             </label>
+            <label class:on={!native}>
+              <input type="radio" name="engine" value="siril" bind:group={opts.engine} />Siril
+            </label>
           </div>
+          <InfoTip
+            text={nativeMerges
+              ? "Eirin's stacker is much faster. Merging with existing stacks is still done by Siril."
+              : "Eirin's stacker is much faster."}
+          />
         </div>
         {#if native}
-          <span class="hint">
-            Eirin's own stacker: much faster, on the GPU. Frames are weighted and filtered as below.
-            {#if nativeMerges}Merging with the stacks is still done by Siril.{/if}
-          </span>
           {#if nativeMissing}
             <span class="warn-text" role="alert">
-              eirin-stack wasn't found ({nativeStacker?.executable}). Set its location in Settings,
-              or stack with Siril.
+              eirin-stack wasn't found ({nativeStacker?.executable}). Set it in Settings, or use
+              Siril.
             </span>
           {/if}
         {/if}
@@ -236,47 +242,18 @@
         <label class="check">
           <input type="checkbox" bind:checked={opts.filterFrames} />
           <span>Frame filters</span>
-          <span class="hint">keep the best N% of frames by each criterion (100 = keep all)</span>
+          <InfoTip
+            text={native
+              ? "Keeps the best frames by each measure. 100% keeps them all."
+              : "Keeps the best frames by each measure. 100% keeps them all. The curves are measured by Eirin's stacker; Siril's numbers differ a little."}
+          />
         </label>
         {#if opts.filterFrames}
-          <div class="grid4">
-            <label class="num"
-              >Roundness<input
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                bind:value={opts.filterRoundness}
-              /><span>%</span></label
-            >
-            <label class="num"
-              >wFWHM<input
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                bind:value={opts.filterWfwhm}
-              /><span>%</span></label
-            >
-            <label class="num"
-              >Background<input
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                bind:value={opts.filterBackground}
-              /><span>%</span></label
-            >
-            <label class="num"
-              >Star count<input
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                bind:value={opts.filterStarCount}
-              /><span>%</span></label
-            >
-          </div>
+          <FrameFilters
+            bind:opts
+            projectFolder={project.folder}
+            sessionKeys={sessions.map((s) => s.key)}
+          />
         {/if}
       </fieldset>
 
@@ -306,7 +283,12 @@
               <span>Framing</span>
               <div class="seg" role="radiogroup" aria-label="Framing">
                 <label class:on={opts.framing === ""}>
-                  <input type="radio" name="framing" value="" bind:group={opts.framing} />Auto
+                  <input
+                    type="radio"
+                    name="framing"
+                    value=""
+                    bind:group={opts.framing}
+                  />Auto{autoFraming ? (autoFraming.mosaic ? " (Mosaic)" : " (Min)") : ""}
                 </label>
                 <label class:on={opts.framing === "min"}>
                   <input type="radio" name="framing" value="min" bind:group={opts.framing} />Min
@@ -320,23 +302,15 @@
                   />Mosaic
                 </label>
               </div>
+              <InfoTip
+                text={`Min: only the area every frame covers.\nMosaic: one canvas holding every frame.\nAuto: ${autoFraming ? autoFraming.how : "Mosaic when the frames point far apart"}.`}
+              />
             </div>
-            <span class="hint">
-              {#if opts.framing === "min"}
-                Only the area every frame covers: clean edges, no empty corners.
-              {:else if opts.framing === "mosaic"}
-                Every frame plate-solved onto one large canvas, cropped to the data.
-              {:else if autoFraming}
-                Looks like {autoFraming.mosaic ? "a mosaic" : "one field (Min)"}: {autoFraming.how}.
-              {:else}
-                Mosaic if the frames' pointings spread over much of the field, else Min.
-              {/if}
-            </span>
           {:else}
             <label class="check">
               <input type="checkbox" bind:checked={opts.restrictFraming} />
               <span>Restrict to the reference frame</span>
-              <span class="hint">otherwise the canvas grows to cover every frame</span>
+              <InfoTip text="Otherwise the canvas grows to cover every frame." />
             </label>
           {/if}
           <label class="check">
@@ -353,18 +327,18 @@
                 /><span>px</span></label
               >
             {/if}
-            <span class="hint">blends frame edges</span>
+            <InfoTip text="Blends the edges of the frames." />
           </label>
           <label class="check">
             <input type="checkbox" bind:checked={opts.backgroundExtraction} />
             <span>Background extraction</span>
-            <span class="hint"
-              >{native
+            <InfoTip
+              text={native
                 ? nativeMerges
-                  ? "Siril's, on every stack before merging"
-                  : "GraXpert's AI model, once on the stack (saved as a _bge file)"
-                : "on every frame, before registration"}</span
-            >
+                  ? "Done by Siril, on every stack before merging."
+                  : "GraXpert's AI model, once on the stack. Saved as a separate _bge file."
+                : "On every frame, before registration."}
+            />
           </label>
           {#if opts.backgroundExtraction && native && !nativeMerges}
             <div class="bge">
@@ -398,6 +372,9 @@
                   />GraXpert (AI)
                 </label>
               </div>
+              <InfoTip
+                text="GraXpert runs on the CPU, once per pass on every frame: much slower. Each pass works on the previous one's result."
+              />
               {#if opts.backgroundMethod === "graxpert"}
                 <div class="row">
                   <label class="num narrow"
@@ -419,14 +396,9 @@
                     /></label
                   >
                 </div>
-                <span class="hint">
-                  Runs on the CPU, once per pass on every frame, so it adds a lot of time to the
-                  stack. Each pass works on the previous one's result.
-                </span>
                 {#if graxpertMissing}
                   <span class="warn-text" role="alert">
-                    GraXpert wasn't found ({graxpert?.executable}). Set its location in Settings, or
-                    use the regular method.
+                    GraXpert wasn't found ({graxpert?.executable}). Set it in Settings.
                   </span>
                 {/if}
               {/if}
@@ -438,7 +410,7 @@
           <label class="check">
             <input type="checkbox" bind:checked={opts.spcc} />
             <span>Colour calibration (SPCC)</span>
-            <span class="hint">saved as a second file; the plain stack is kept</span>
+            <InfoTip text="Saved as a second file; the plain stack is kept." />
           </label>
           {#if opts.spcc}
             <div class="row">
@@ -466,11 +438,11 @@
         <label class="check">
           <input type="checkbox" bind:checked={opts.cleanUp} />
           <span>Clean up intermediate files</span>
-          <span class="hint"
-            >{native
-              ? "the stacker's work folder"
-              : "the work files take several times the size of the subs"}</span
-          >
+          <InfoTip
+            text={native
+              ? "Deletes the stacker's work folder."
+              : "Deletes the work files, which take several times the size of the subs."}
+          />
         </label>
       </fieldset>
 
@@ -492,10 +464,11 @@
           {#if opts.deleteSubs}
             <div class="danger-box">
               <p>
-                Once a night's stack is saved to the library, all of that night's subs are deleted
-                from the library (files and records), including frames that didn't make it into the
-                stack. A night that fails keeps its subs. Eirin remembers the deleted subs, so
-                importing from the Seestar won't copy them back.
+                Each night's subs are deleted from the library once its stack is saved, even those
+                left out of the stack.
+                <InfoTip
+                  text="A night that fails keeps its subs. Deleted subs aren't imported again from the Seestar."
+                />
               </p>
               <label class="check">
                 <input type="checkbox" bind:checked={confirmDelete} />
@@ -535,10 +508,16 @@
 </Modal>
 
 <style>
+  /* Scrolls inside the dialog when the window is short; the buttons stay put. */
   .form {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .form > * {
+    flex-shrink: 0;
   }
   .engine {
     display: flex;
@@ -604,11 +583,6 @@
   .hint {
     font-size: var(--fs-xs);
     color: var(--text-secondary);
-  }
-  .grid4 {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
   }
   .num {
     display: flex;

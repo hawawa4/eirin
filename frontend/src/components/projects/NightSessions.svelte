@@ -111,8 +111,7 @@
     <div class="state">Loading nights…</div>
   {:else if sessions.length === 0}
     <div class="state">
-      No lights yet. Add the subs of an object (all nights at once): they are grouped into one
-      folder per night, telescope and filter, ready to stack.
+      No lights yet. Add subs from any nights: they are grouped by themselves.
     </div>
   {:else}
     <table class="tbl">

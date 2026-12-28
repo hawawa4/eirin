@@ -26,7 +26,7 @@ func TestNativeSpecMapsTheOptions(t *testing.T) {
 	if s.Version != nativestack.SpecVersion || s.WorkDir != job.WorkDir || len(s.Subs) != 2 {
 		t.Fatalf("spec = %+v", s)
 	}
-	if s.Stack.Keep != (nativestack.Keep{FWHM: 97, Round: 97, Bkg: 97, Stars: 100}) || s.Stack.Weighting != "noise" {
+	if s.Stack.Keep != (nativestack.Keep{FWHM: 99, Round: 98, Bkg: 99, Stars: 99}) || s.Stack.Weighting != "noise" {
 		t.Errorf("stack = %+v", s.Stack)
 	}
 	if s.Stack.Feather != nil || s.Stack.Framing != "min" || s.Stack.Drizzle != 1 {

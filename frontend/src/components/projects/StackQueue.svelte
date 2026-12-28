@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import type * as app from "$models/app";
   import {
@@ -200,7 +201,7 @@
   </div>
 
   <div class="settings">
-    Objects shot on at least
+    At least
     <input
       type="number"
       min="1"
@@ -218,7 +219,7 @@
       onchange={() => void saveSettings({ windowDays })}
       aria-label="Days to look back"
     />
-    days, per telescope and filter. <strong>Done</strong> hides an entry for
+    days · <strong>Done</strong> hides for
     <input
       type="number"
       min="1"
@@ -227,17 +228,18 @@
       onchange={() => void saveSettings({ doneDays })}
       aria-label="Days an entry stays done"
     />
-    days; after that, only nights shot since bring it back.
-    <label
-      class="opt"
-      title="Shots of the same area count as one object even when tagged with different names (e.g. NGC 7293 and C 63), going by where the subs point and the telescope's field"
-    >
+    days
+    <InfoTip
+      text="Nights count per telescope and filter. Once a Done entry comes back, only nights shot since then count."
+    />
+    <label class="opt">
       <input
         type="checkbox"
         bind:checked={sameSpot}
         onchange={() => void saveSettings({ separateNames: !sameSpot })}
       />
       Group names shot at the same spot
+      <InfoTip text="For example NGC 7293 and C 63, going by where the subs point." />
     </label>
   </div>
 
@@ -252,11 +254,7 @@
     <div class="state">Looking for recent nights…</div>
   {:else if entries.length === 0}
     <div class="state">
-      Nothing in the queue. An object shows up here once you've shot it on at least {plural(
-        minNights,
-        "night",
-      )} in the last {plural(windowDays, "day")} with the same telescope and filter (light frames in the
-      library, not rejected){sameSpot ? "; names shot at the same spot count as one object" : ""}.
+      Nothing shot on {plural(minNights, "night")} or more in the last {plural(windowDays, "day")}.
     </div>
   {:else}
     <table class="tbl">

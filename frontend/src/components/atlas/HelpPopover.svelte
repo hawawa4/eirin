@@ -64,10 +64,7 @@
           </li>
         {/each}
       </ul>
-      <p class="note">
-        North is up and East is left, as the sky looks from the ground. Frames need WCS coordinates
-        (plate-solved) to appear here.
-      </p>
+      <p class="note">North is up, East is left. Only plate-solved images are shown.</p>
     </div>
   {/if}
 </div>

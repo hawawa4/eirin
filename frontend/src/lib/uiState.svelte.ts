@@ -31,7 +31,6 @@ export interface UiState {
   /** Library: per-column filter row under the table header is shown. */
   libraryFilterRow: boolean;
   /** Sky Atlas: the "how to use it" hint was dismissed. */
-  atlasHintDismissed: boolean;
   /**
    * Pictures are shown as their processed FITS (full dynamic range, heavy)
    * instead of their PNG/JPEG/TIFF export: Slideshow, Sky Atlas and gallery.
@@ -48,7 +47,6 @@ export const ui: UiState = $state({
   lastProjectId: null,
   uiScale: DEFAULT_UI_SCALE,
   libraryFilterRow: false,
-  atlasHintDismissed: false,
   highQuality: false,
   universe: null,
 });
@@ -73,7 +71,6 @@ function merge(raw: unknown) {
   }
   if (UI_SCALES.includes(s.uiScale as UiScale)) ui.uiScale = s.uiScale as UiScale;
   if (typeof s.libraryFilterRow === "boolean") ui.libraryFilterRow = s.libraryFilterRow;
-  if (typeof s.atlasHintDismissed === "boolean") ui.atlasHintDismissed = s.atlasHintDismissed;
   if (typeof s.highQuality === "boolean") ui.highQuality = s.highQuality;
   const u = s.universe as Partial<UniverseUi> | null | undefined;
   if (

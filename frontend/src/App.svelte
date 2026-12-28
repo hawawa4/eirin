@@ -311,8 +311,7 @@
         <p class="empty-title">No library folder yet</p>
         {#if desktopMode}
           <p class="empty-sub">
-            Choose the folder (usually on your NAS) that holds or will hold your astrophotography
-            data. Eirin catalogs it in place and never moves your files.
+            Choose the folder that holds your astrophotography data. Files are never moved.
           </p>
           <button class="btn-primary btn-large" onclick={selectFolder}>Choose library folder</button
           >

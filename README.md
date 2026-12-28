@@ -42,7 +42,7 @@ Other details:
 
 - FITS preview with four stretch levels, debayering of one-shot-colour frames, zoom and pan, and the main header fields at a glance.
 - A red theme for use at the scope.
-- Settings → Updates can check GitHub for a new release and install it. It only checks when you click the button.
+- Settings → Application can check GitHub for a new release and install it. It only checks when you click the button.
 
 Screenshots and short clips of each view are on the [website](https://eirin.hawawa.org).
 
@@ -70,7 +70,7 @@ Needed for plate-solving, FWHM analysis and opening projects. Eirin finds it on 
 
 ### eirin-stack
 
-Eirin's own stacker, included in the release packages. It stacks on the GPU, then can remove the background and colour-calibrate the result (SPCC), without Siril. To use it, pick "Eirin (GPU)" in a project's Stack form. Settings → Native stacker shows whether Eirin found it.
+Eirin's own stacker, included in the release packages. It stacks on the GPU, then can remove the background and colour-calibrate the result (SPCC), without Siril. It's the default in a project's Stack form; you can pick Siril there instead. Settings → Programs shows whether Eirin found it.
 
 From source: if Rust is installed, `just build` builds it and puts it next to `eirin`. More in [stacker/README.md](stacker/README.md).
 
@@ -79,6 +79,7 @@ From source: if Rust is installed, `just build` builds it and puts it next to `e
 Standalone Python scripts for Siril, in [`siril/`](siril/). They don't need the Eirin app and are released separately (look for their names on the Releases page):
 
 - [EirinSharpStar](siril/sharpstar/): AI star sharpening for linear and stretched images.
+- [EirinBGE](siril/bge/): AI background and gradient extraction for linear images.
 
 ## Getting started
 
@@ -114,7 +115,7 @@ A public photo gallery for your finished images, for running on another machine 
 
 It never shares the desktop's database. The desktop app publishes a snapshot, and the server loads it:
 
-1. In the desktop app, choose what to show: in the Library, select your processed images and click **★ Public** (or press `p`, or right-click → Show in public gallery). Nothing is public until you mark it, and the **Public** chip next to the type chips filters to what is. Then turn on **Settings → Server viewer**. It writes a copy of the library database to `<library>/.eirin/library.db` shortly after changes and when the app closes.
+1. In the desktop app, choose what to show: in the Library, select your processed images and click **★ Public** (or press `p`, or right-click → Show in public gallery). Nothing is public until you mark it, and the **Public** chip next to the type chips filters to what is. Then turn on **Settings → Sharing → Publish for the server**. It writes a copy of the library database to `<library>/.eirin/library.db` shortly after changes and when the app closes.
 2. Run the server with the library mounted. Images are published to `ghcr.io/hawawa4/eirin-server` on tagged releases:
 
    ```yaml
@@ -200,6 +201,7 @@ Everything goes through `just`. Run `just` on its own to list every recipe.
 | `just bindings` | Regenerate the Wails TypeScript bindings |
 | `just build-stacker` / `just test-stacker` | Build or test `eirin-stack` (`stacker/`, Rust) |
 | `just sharpstar-test` / `just sharpstar-release <version>` | Test EirinSharpStar or build its release zip (`siril/sharpstar/`, Python; see [siril/README.md](siril/README.md)) |
+| `just bge-test` / `just bge-release <version>` | The same for EirinBGE (`siril/bge/`) |
 | `just test-stacker-e2e <lights>` | Stack the first 12 subs of a folder with the real `eirin-stack`, through Eirin |
 
 CI runs lint, type-check and both test suites on pull requests. To run one Go test: `go test ./internal/store/... -run TestName`.
@@ -289,8 +291,8 @@ I built it for my own Seestar data, so bug reports and suggestions are welcome b
 
 ## License
 
-MIT, see [LICENSE.md](LICENSE.md), except `stacker/` and `siril/sharpstar/baselines/graxpert_deconv.py`.
+MIT, see [LICENSE.md](LICENSE.md), except `stacker/`, `siril/sharpstar/baselines/graxpert_deconv.py` and `siril/bge/baselines/graxpert_bge.py`.
 
 `stacker/` (`eirin-stack`) is a separate program under the GNU GPL v3 or later (see [stacker/LICENSE](stacker/LICENSE)). It started as a copy of [darkroom](https://github.com/tks98/darkroom). Eirin runs it as an external program and shares no code with it.
 
-`siril/sharpstar/baselines/graxpert_deconv.py` is a port of GraXpert's code under the GPL v3, used only to benchmark EirinSharpStar against GraXpert. It is not part of the Siril script.
+`siril/sharpstar/baselines/graxpert_deconv.py` and `siril/bge/baselines/graxpert_bge.py` are ports of GraXpert's code under the GPL v3, used only to benchmark EirinSharpStar and EirinBGE against GraXpert. They are not part of the Siril scripts.

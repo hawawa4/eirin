@@ -34,17 +34,22 @@ func (a *App) projectByFolder(folder string) (store.ProjectRow, error) {
 }
 
 // GetStackingOptions returns the stacking form values last used in the
-// project, or the defaults. A nightly project's destination defaults to
+// project, or the defaults (Eirin's own stacker, or Siril when eirin-stack
+// isn't there). A nightly project's destination defaults to
 // <library root>/individual_stacks.
 func (a *App) GetStackingOptions(projectFolder string) (StackingOptions, error) {
 	p, err := a.projectByFolder(projectFolder)
 	if err != nil {
 		return StackingOptions{}, err
 	}
-	opts := stacking.DefaultOptions()
+	defaults := stacking.DefaultOptions()
+	if !a.CheckNativeStacker().Available {
+		defaults.Engine = stacking.EngineSiril
+	}
+	opts := defaults
 	if p.StackOptions != "" {
 		if err := json.Unmarshal([]byte(p.StackOptions), &opts); err != nil {
-			opts = stacking.DefaultOptions()
+			opts = defaults
 		}
 	}
 	opts = opts.Normalize()
@@ -199,6 +204,35 @@ func (a *App) GetNightSessions(projectFolder string) ([]NightSession, error) {
 	return out, nil
 }
 
+// countMissing counts the paths with no file. It lists each folder once, far
+// quicker on a NAS than asking about every file, and only asks about the
+// names a listing doesn't have.
+func countMissing(paths []string) int {
+	listed := map[string]map[string]bool{}
+	missing := 0
+	for _, p := range paths {
+		dir := filepath.Dir(p)
+		names, ok := listed[dir]
+		if !ok {
+			names = map[string]bool{}
+			entries, _ := os.ReadDir(dir)
+			for _, e := range entries {
+				if e.Type().IsRegular() {
+					names[e.Name()] = true
+				}
+			}
+			listed[dir] = names
+		}
+		if names[filepath.Base(p)] {
+			continue
+		}
+		if _, err := os.Stat(p); err != nil {
+			missing++
+		}
+	}
+	return missing
+}
+
 func (a *App) nightSession(projectFolder, key string, latest map[string]store.SessionStackRow) NightSession {
 	ns := NightSession{Key: key, Night: sessionNightFromKey(key)}
 	entries, _ := projectfs.ListSessionFrames(projectFolder, key)
@@ -207,12 +241,10 @@ func (a *App) nightSession(projectFolder, key string, latest map[string]store.Se
 		paths[i] = e.SourcePath
 	}
 	frames, _ := a.store().GetFrames(paths)
+	ns.Missing = countMissing(paths)
 	metaSet := false
 	for _, e := range entries {
 		ns.Subs++
-		if _, err := os.Stat(e.SourcePath); err != nil {
-			ns.Missing++
-		}
 		f, ok := frames[e.SourcePath]
 		if !ok {
 			continue

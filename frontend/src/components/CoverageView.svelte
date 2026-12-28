@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "./InfoTip.svelte";
   import { onMount, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { Events } from "@wailsio/runtime";
@@ -572,6 +573,9 @@
       onclick={() => (showLabels = !showLabels)}
       title={showLabels ? "Hide labels" : "Show labels"}>Labels</button
     >
+    <InfoTip
+      text="Click a framing to select it, Shift or Ctrl+click to add more. Dashed: estimated position. Dotted: processed."
+    />
   </div>
 
   <div class="cov-zoom" role="group" aria-label="Zoom">
@@ -591,13 +595,6 @@
       >⤢</button
     >
   </div>
-
-  {#if selected.length === 0 && !loading && all.length > 0}
-    <div class="cov-hint">
-      Click a framing to select it · Shift/Ctrl+click to add more · dashed = estimated position ·
-      dotted = processed
-    </div>
-  {/if}
 
   {#if hovered && !cam.isPanning}
     <CoverageTooltip
@@ -804,21 +801,5 @@
   .zoom-btn:hover {
     color: var(--accent);
     border-color: var(--accent);
-  }
-
-  .cov-hint {
-    position: absolute;
-    bottom: 16px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 5px 12px;
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
-    pointer-events: none;
-    z-index: 20;
-    white-space: nowrap;
   }
 </style>

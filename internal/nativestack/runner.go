@@ -109,6 +109,16 @@ type result struct {
 // report of a large stack is several hundred KB), so it reads whole lines
 // without a size limit.
 func readEvents(rd io.Reader, raw func(string), onEvent func(Event)) result {
+	return readLines(rd, raw, func(ev Event, _ []byte) {
+		if onEvent != nil {
+			onEvent(ev)
+		}
+	})
+}
+
+// readLines is readEvents passing each event's own line too, for events
+// with fields Event doesn't have.
+func readLines(rd io.Reader, raw func(string), onEvent func(Event, []byte)) result {
 	var res result
 	br := bufio.NewReaderSize(rd, 256*1024)
 	for {
@@ -131,9 +141,7 @@ func readEvents(rd io.Reader, raw func(string), onEvent func(Event)) result {
 					res.done = true
 					res.ok = ev.OK != nil && *ev.OK
 				}
-				if onEvent != nil {
-					onEvent(ev)
-				}
+				onEvent(ev, line)
 			}
 		}
 		if err != nil {

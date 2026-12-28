@@ -121,12 +121,12 @@ type Options struct {
 // DefaultOptions returns the form's initial values.
 func DefaultOptions() Options {
 	return Options{
-		Engine:            EngineSiril,
+		Engine:            EngineNative,
 		FilterFrames:      true,
-		FilterRoundness:   97,
-		FilterWFWHM:       97,
-		FilterBackground:  97,
-		FilterStarCount:   100,
+		FilterRoundness:   98,
+		FilterWFWHM:       99,
+		FilterBackground:  99,
+		FilterStarCount:   99,
 		Weighting:         WeightNoise,
 		Feather:           false,
 		FeatherAmount:     20,
@@ -159,7 +159,7 @@ func (o Options) Normalize() Options {
 	switch o.Engine {
 	case EngineSiril, EngineNative:
 	default:
-		o.Engine = EngineSiril
+		o.Engine = EngineNative
 	}
 	switch o.Framing {
 	case FramingAuto, FramingMin, FramingMosaic:

@@ -44,7 +44,9 @@ func TestNativeStackerPrefs(t *testing.T) {
 	if err := a.requireNativeStacker(native); err == nil || !strings.Contains(err.Error(), "eirin-stack not found") {
 		t.Errorf("missing stacker: %v", err)
 	}
-	if err := a.requireNativeStacker(stacking.DefaultOptions()); err != nil {
+	siril := stacking.DefaultOptions()
+	siril.Engine = stacking.EngineSiril
+	if err := a.requireNativeStacker(siril); err != nil {
 		t.Errorf("siril engine needs no stacker: %v", err)
 	}
 	if _, err := a.NativeStackerDoctor(); err == nil {

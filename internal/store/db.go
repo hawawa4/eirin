@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 
 	sq "github.com/Masterminds/squirrel"
 	_ "modernc.org/sqlite"
@@ -20,6 +21,8 @@ type Store struct {
 	db   *sql.DB
 	qb   sq.StatementBuilderType
 	path string // filesystem path of the database file
+
+	backupMu sync.Mutex // one Backup at a time: they share a temporary file
 }
 
 // DBPath returns the filesystem path of the SQLite database file.
@@ -29,14 +32,19 @@ func (s *Store) DBPath() string { return s.path }
 // environment variable is set, it is used as the path; otherwise the platform
 // config directory ($XDG_CONFIG_HOME/eirin/prefs.db on Linux, etc.) is used.
 func NewStore() (*Store, error) {
+	return NewStoreAt(DefaultPath())
+}
+
+// DefaultPath is where NewStore keeps the database.
+func DefaultPath() string {
 	if path := os.Getenv(EnvDBPath); path != "" {
-		return NewStoreAt(path)
+		return path
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		dir = "."
 	}
-	return NewStoreAt(filepath.Join(dir, "eirin", "prefs.db"))
+	return filepath.Join(dir, "eirin", "prefs.db")
 }
 
 // NewStoreAt opens (or creates) a SQLite database at an explicit path.
@@ -239,6 +247,18 @@ var migrations = []migration{
 		CREATE TABLE IF NOT EXISTS object_distances (
 			object      TEXT PRIMARY KEY NOT NULL,
 			distance_ly REAL NOT NULL
+		)
+	`},
+	// migration 23: subs as Eirin's stacker measures them, for the stacking
+	// form's frame-filter graphs
+	{23, `
+		CREATE TABLE IF NOT EXISTS sub_metrics (
+			nas_path   TEXT PRIMARY KEY NOT NULL,
+			fwhm       REAL    NOT NULL,
+			roundness  REAL    NOT NULL,
+			background REAL    NOT NULL,
+			stars      INTEGER NOT NULL,
+			reg_stars  INTEGER NOT NULL
 		)
 	`},
 }

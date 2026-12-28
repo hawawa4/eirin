@@ -56,14 +56,6 @@
     {/if}
   </dl>
 
-  {#if progress.copied > 0}
-    <p class="hint">
-      {progress.copied === 1
-        ? "The copied file was added to the library."
-        : `The ${progress.copied.toLocaleString()} copied files were added to the library.`}
-    </p>
-  {/if}
-
   {#if errors.length > 0}
     <details class="list err-list">
       <summary>{errors.length} file{errors.length === 1 ? "" : "s"} failed</summary>
@@ -167,11 +159,6 @@
   }
   .counts .err dd {
     color: var(--danger);
-  }
-  .hint {
-    margin: 0;
-    font-size: var(--fs-sm);
-    color: var(--text-secondary);
   }
   .list {
     width: min(640px, 100%);

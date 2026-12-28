@@ -550,7 +550,10 @@ func (a *App) deleteSessionSubs(projectFolder, key, stackPath string) (int, erro
 		f, ok := frames[e.SourcePath]
 		rel, relErr := filepath.Rel(root, e.SourcePath)
 		inside := relErr == nil && rel != "." && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)
-		if !ok || f.FrameType != store.FrameTypeLight || !inside {
+		// The file must be there, at that very path: with the NAS gone, every
+		// sub would look deleted already and lose its record.
+		real, realErr := filepath.EvalSymlinks(e.Path)
+		if !ok || f.FrameType != store.FrameTypeLight || !inside || realErr != nil || real != e.SourcePath {
 			skipped++
 			continue
 		}

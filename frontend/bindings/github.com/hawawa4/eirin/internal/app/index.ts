@@ -20,6 +20,8 @@ export {
     CoverageScope,
     EnrichedFileEntry,
     FileEntry,
+    FrameStat,
+    FrameStats,
     FrameSuspect,
     GraXpertInfo,
     ImportCandidate,

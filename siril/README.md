@@ -7,6 +7,7 @@ its own README, changelog and releases; none of them needs the Eirin app.
 | Script | What it does |
 |---|---|
 | [EirinSharpStar](sharpstar/) | AI star sharpening for linear and stretched images |
+| [EirinBGE](bge/) | AI background and gradient extraction for linear images, with GraXpert's result side by side |
 | [EirinStack](stack/) | Stacks a Siril working folder on the GPU with eirin-stack, Eirin's stacker |
 
 ## Installing a script
@@ -32,7 +33,7 @@ echo ~/.local/share/siril/venv/lib/python3.14/site-packages \
 Each script folder has a `py` wrapper that runs this venv's Python; run its commands from inside
 the folder (for example `cd sharpstar && ./py tools/make_release.py ...`).
 
-Script releases are tagged `<script>-v<version>` (for example `sharpstar-v0.5.0`, `stack-v0.1.0`)
+Script releases are tagged `<script>-v<version>` (for example `sharpstar-v0.5.0`, `bge-v0.5.0`, `stack-v0.1.0`)
 and must be created with `--latest=false`: the Eirin app's updater reads the repository's latest
 release. EirinStack's releases are built by CI from the tag (`.github/workflows/siril-stack.yml`),
 because its zip includes eirin-stack.

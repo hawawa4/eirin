@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   // A target's pictures, full size over the 3-D view: fitted to the view at
   // first, then scroll to zoom, drag to pan, ←/→ through the target's
   // pictures, Esc to go back to where you were.
@@ -278,7 +279,7 @@
       {#if !gallery && pic.name}<span class="pv-dim pv-name" title={pic.name}>{pic.name}</span>{/if}
       {#if file.warning}<span class="pv-warn">{file.warning}</span>{/if}
     </div>
-    <span class="pv-hint">Scroll to zoom · drag to pan · double-click · Esc to close</span>
+    <InfoTip text="Scroll or double-click to zoom, drag to pan, Esc to close." />
     {#if zoom > 1}
       <button class="pv-btn" onclick={resetView} title="Fit (0)">Fit</button>
     {/if}
@@ -409,10 +410,6 @@
     color: var(--warning, #e0b050);
     white-space: nowrap;
   }
-  .pv-hint {
-    color: var(--text-secondary);
-    white-space: nowrap;
-  }
   .pv-btn {
     padding: 6px 14px;
     font-size: var(--fs-md);
@@ -433,8 +430,5 @@
     border-color: var(--accent);
   }
   @media (max-width: 900px) {
-    .pv-hint {
-      display: none;
-    }
   }
 </style>

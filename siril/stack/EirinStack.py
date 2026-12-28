@@ -17,11 +17,12 @@ Command:  pyscript EirinStack.py [-framing=auto] [-bge] [-spcc] ...   (pyscript 
 
 Version history:
     0.1.0  first release
+    0.1.1  fixed the colour balance of the stack (RGB equalization)
 """
 import sys
 from pathlib import Path
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))  # the eirinstack/ package next to this file
 

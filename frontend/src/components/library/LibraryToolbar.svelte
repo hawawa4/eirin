@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import type { ColumnDef, FrameType, LibraryGroupBy } from "../../lib/types";
   import { GROUP_BY_OPTIONS } from "../../lib/library/groups";
   import TypeChips from "./TypeChips.svelte";
@@ -249,7 +250,9 @@
       >
       {#if showColumnMenu}
         <div class="column-menu">
-          <span class="column-menu-title">Columns</span>
+          <span class="column-menu-title"
+            >Columns <InfoTip text="Drag headers to reorder, drag their edges to resize." /></span
+          >
           {#each sortedColumns as col (col.id)}
             <label class="column-menu-item">
               <input
@@ -260,7 +263,6 @@
               {col.label}
             </label>
           {/each}
-          <p class="column-menu-hint">Drag headers to reorder, drag their edges to resize.</p>
         </div>
       {/if}
     </div>
@@ -613,13 +615,5 @@
   .column-menu-item input {
     accent-color: var(--accent);
     cursor: pointer;
-  }
-  .column-menu-hint {
-    margin: 4px 12px 2px;
-    padding-top: 6px;
-    border-top: 1px solid var(--border);
-    font-size: var(--fs-xs);
-    color: var(--text-dim);
-    max-width: 200px;
   }
 </style>

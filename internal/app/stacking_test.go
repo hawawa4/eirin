@@ -37,11 +37,19 @@ func TestGetStackingOptions(t *testing.T) {
 	std, _ := a.store().CreateProject("s", "", "/p/s", store.ProjectKindStandard)
 	nightly, _ := a.store().CreateProject("n", "", "/p/n", store.ProjectKindNightly)
 
+	// Without eirin-stack a new project starts on Siril.
+	t.Setenv("PATH", t.TempDir())
 	o, err := a.GetStackingOptions("/p/s")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o != stacking.DefaultOptions() {
+	if o.Native() {
+		t.Errorf("no stacker: engine = %q", o.Engine)
+	}
+	exe := filepath.Join(t.TempDir(), "eirin-stack")
+	must(t, os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755))
+	must(t, a.store().Set(store.KeyNativeStackerPath, exe))
+	if o, _ = a.GetStackingOptions("/p/s"); o != stacking.DefaultOptions() {
 		t.Errorf("standard defaults = %+v", o)
 	}
 	o, _ = a.GetStackingOptions("/p/n")
@@ -52,6 +60,10 @@ func TestGetStackingOptions(t *testing.T) {
 	o, _ = a.GetStackingOptions("/p/s")
 	if o.FilterFrames || o.Weighting != "wfwhm" || o.FeatherAmount != 50 {
 		t.Errorf("remembered = %+v", o)
+	}
+	must(t, a.store().SetProjectStackOptions(std.ID, `{"engine":"siril","filterRoundness":97}`))
+	if o, _ = a.GetStackingOptions("/p/s"); o.Native() || o.FilterRoundness != 97 {
+		t.Errorf("a project keeps the engine and filters it was stacked with: %+v", o)
 	}
 	must(t, a.store().SetProjectStackOptions(nightly.ID, `not json`))
 	if o, _ = a.GetStackingOptions("/p/n"); !o.FilterFrames {
@@ -94,5 +106,19 @@ func TestGetStackPlan(t *testing.T) {
 	}
 	if !got["gone.fit"].Missing {
 		t.Errorf("gone.fit should be missing: %+v", got["gone.fit"])
+	}
+}
+
+func TestCountMissing(t *testing.T) {
+	dir := t.TempDir()
+	here := filepath.Join(dir, "a.fit")
+	must(t, os.WriteFile(here, []byte("a"), 0o644))
+	link := filepath.Join(dir, "link.fit")
+	must(t, os.Symlink(here, link))
+	dangling := filepath.Join(dir, "dangling.fit")
+	must(t, os.Symlink(filepath.Join(dir, "nope"), dangling))
+	paths := []string{here, link, dangling, filepath.Join(dir, "gone.fit"), filepath.Join(dir, "no", "dir.fit")}
+	if n := countMissing(paths); n != 3 {
+		t.Errorf("countMissing = %d, want 3", n)
 	}
 }

@@ -2,6 +2,7 @@
   import type { AppMode, Theme } from "../lib/types";
   import ModeSelector from "./ModeSelector.svelte";
   import StackingIndicator from "./StackingIndicator.svelte";
+  import { settingsNav } from "../lib/shell/settingsNav.svelte";
   import AnalysisIndicator from "./AnalysisIndicator.svelte";
   import { MODES } from "../lib/shell/modes";
 
@@ -47,7 +48,12 @@
 
   <div class="header-right">
     {#if showAnalysis}
-      <AnalysisIndicator onopen={() => onmodechange("settings")} />
+      <AnalysisIndicator
+        onopen={() => {
+          settingsNav.tab = "library";
+          onmodechange("settings");
+        }}
+      />
     {/if}
     {#if onopenproject}
       <StackingIndicator onopen={onopenproject} />
