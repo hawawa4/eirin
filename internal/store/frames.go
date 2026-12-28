@@ -374,6 +374,26 @@ func (s *Store) SetFrameHash(path, hash string) error {
 	return err
 }
 
+// SetFrameSizes stores the size of frames that have none yet, by path.
+func (s *Store) SetFrameSizes(sizes map[string]int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	stmt, err := tx.Prepare(`UPDATE frames SET file_size=? WHERE nas_path=? AND COALESCE(file_size, 0)=0`)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = stmt.Close() }()
+	for path, size := range sizes {
+		if _, err := stmt.Exec(size, path); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // HasFrame reports whether path has a frame record.
 func (s *Store) HasFrame(path string) (bool, error) {
 	var n int

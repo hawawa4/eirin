@@ -33,6 +33,13 @@ func (ix *appIndexer) isCurrent(gen uint64) bool {
 	return ix.gen == gen
 }
 
+// running reports whether a scan is running.
+func (ix *appIndexer) running() bool {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	return ix.cancel != nil
+}
+
 // BuildIndex traverses every subdirectory under rootPath, reads FITS headers
 // for files not yet in the cache, and stores them. Progress is reported via
 // "index:progress" Wails events. When force is true, already-indexed files are
@@ -106,11 +113,12 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 		// even if the walk goroutine itself is left stuck and leaked.
 		type scanResult struct {
 			fitsPaths, rasterPaths []string
+			sizes                  map[string]int64
 			complete               bool // false if any directory could not be read
 		}
 		scanDone := make(chan scanResult, 1)
 		go func() {
-			res := scanResult{complete: true}
+			res := scanResult{complete: true, sizes: map[string]int64{}}
 			scanned := 0
 			lastScanEmit := time.Now()
 			_ = filepath.WalkDir(rootPath, func(path string, d fs.DirEntry, err error) error {
@@ -126,6 +134,13 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 					res.fitsPaths = append(res.fitsPaths, path)
 				case indexer.IsRasterFile(d.Name()):
 					res.rasterPaths = append(res.rasterPaths, path)
+				default:
+					return nil
+				}
+				// Right after the listing a NAS mount knows the size already;
+				// asking later is a round trip per file.
+				if info, err := d.Info(); err == nil {
+					res.sizes[path] = info.Size()
 				}
 				scanned++
 				if time.Since(lastScanEmit) >= 80*time.Millisecond {
@@ -142,10 +157,11 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 		}()
 
 		var fitsPaths, rasterPaths []string
+		var sizes map[string]int64
 		scanComplete := false
 		select {
 		case res := <-scanDone:
-			fitsPaths, rasterPaths = res.fitsPaths, res.rasterPaths
+			fitsPaths, rasterPaths, sizes = res.fitsPaths, res.rasterPaths, res.sizes
 			scanComplete = res.complete
 		case <-ctx.Done():
 			emitIndexProgress(indexProgressEvent{Phase: "cancelled"})
@@ -187,10 +203,19 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 		}
 		// Paths already indexed but missing a hash (existing DB rows before this feature).
 		toHashOnly := make([]string, 0)
+		// And those without a size: FITS files indexed before it was stored.
+		unsized := map[string]int64{}
 		for _, p := range allPaths {
 			if f, ok := indexed0[p]; ok && f.CachedAt > 0 && f.FileHash == "" {
 				toHashOnly = append(toHashOnly, p)
 			}
+			if f, ok := indexed0[p]; ok && f.FileSize == 0 && sizes[p] > 0 {
+				unsized[p] = sizes[p]
+			}
+		}
+		if err := a.store().SetFrameSizes(unsized); err != nil {
+			slog.Error("index: set sizes", "err", err)
+			unsized = nil
 		}
 
 		alreadyCached := total - len(toIndexFits) - len(toIndexRaster)
@@ -230,6 +255,7 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 				errs++
 			} else {
 				f := store.Frame{
+					FileSize:   sizes[p],
 					Object:     hdr.Object,
 					Filter:     hdr.Filter,
 					ExpTime:    hdr.ExpTime,
@@ -346,7 +372,7 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 			Indexed: newlyIndexed,
 			Errors:  errs,
 		})
-		if phase == "done" && (newlyIndexed > 0 || pruned > 0) {
+		if phase == "done" && (newlyIndexed > 0 || pruned > 0 || len(unsized) > 0) {
 			a.syncPublicPairs() // a new export of a public FITS is public too
 			a.emitEvent("library:updated", nil)
 			a.autoAnalysis.wake() // analyze the new frames
