@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import type { ProjectKind } from "../../lib/projects/frames";
 
   interface Props {
@@ -13,19 +14,16 @@
     <input type="radio" name="projectKind" value="standard" bind:group={kind} />
     <span class="txt">
       <span class="name">Standard</span>
-      <span class="hint"
-        >Stack lights (and existing stacks) into one picture, then process it in Siril.</span
-      >
+      <InfoTip text="Lights, and existing stacks, become one picture." />
     </span>
   </label>
   <label class="opt" class:active={kind === "nightly"}>
     <input type="radio" name="projectKind" value="nightly" bind:group={kind} />
     <span class="txt">
       <span class="name">Per-night stacking</span>
-      <span class="hint"
-        >Lights are grouped by night, telescope and filter, and each night is stacked on its own
-        into the library, so its subs can be deleted.</span
-      >
+      <InfoTip
+        text="Each night is stacked on its own into the library, so its subs can be deleted."
+      />
     </span>
   </label>
 </fieldset>
@@ -64,16 +62,11 @@
   }
   .txt {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    align-items: center;
+    gap: 8px;
   }
   .name {
     font-size: var(--fs-md);
     color: var(--text-primary);
-  }
-  .hint {
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
-    line-height: 1.4;
   }
 </style>

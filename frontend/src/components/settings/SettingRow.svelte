@@ -1,11 +1,12 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   // One setting: what it is on the left, its value and actions on the right,
   // and anything longer (results, details) underneath.
   import type { Snippet } from "svelte";
 
   interface Props {
     label: string;
-    /** One short line under the label, only when the label isn't enough. */
+    /** Behind an (i) next to the label, only when the label isn't enough. */
     hint?: string;
     /** Next to the label (a status dot, a version). */
     status?: Snippet;
@@ -20,9 +21,9 @@
     <div class="text">
       <div class="label">
         <span>{label}</span>
+        {#if hint}<InfoTip text={hint} />{/if}
         {@render status?.()}
       </div>
-      {#if hint}<p class="hint">{hint}</p>{/if}
     </div>
     <div class="control">{@render children?.()}</div>
   </div>
@@ -49,15 +50,10 @@
   }
   .label {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
     font-size: var(--fs-md);
     color: var(--text-primary);
-  }
-  .hint {
-    margin: 1px 0 0;
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
   }
   .control {
     flex: 1;

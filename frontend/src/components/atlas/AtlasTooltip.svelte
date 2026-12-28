@@ -9,11 +9,9 @@
     y: number;
     boundsW: number;
     boundsH: number;
-    overlaid: boolean;
-    selected: boolean;
   }
 
-  let { entry, x, y, boundsW, boundsH, overlaid, selected }: Props = $props();
+  let { entry, x, y, boundsW, boundsH }: Props = $props();
 
   const W = 240;
   const H = 110;
@@ -31,15 +29,6 @@
   <div class="tt-row">
     {#if telescope}{telescope} ·
     {/if}{entry.pixelScale.toFixed(2)} ″/px · {entry.frameType}
-  </div>
-  <div class="tt-hint">
-    {#if selected}
-      Shift/Ctrl+click to remove from overlay
-    {:else if overlaid}
-      Click to show only this · Shift/Ctrl+click to remove
-    {:else}
-      Click to preview · Shift/Ctrl+click to add to overlay
-    {/if}
   </div>
 </div>
 
@@ -71,10 +60,5 @@
     font-size: var(--fs-xs);
     color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
-  }
-  .tt-hint {
-    margin-top: 3px;
-    font-size: var(--fs-xs);
-    color: var(--accent);
   }
 </style>

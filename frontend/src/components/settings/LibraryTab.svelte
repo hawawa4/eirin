@@ -90,17 +90,20 @@
 {/snippet}
 
 <SettingGroup title="Folders">
-  <SettingRow label="Library" hint="All your frames, usually on the NAS">
+  <SettingRow label="Library">
     {@render folder(rootFolder, onselectfolder)}
   </SettingRow>
-  <SettingRow label="Projects" hint="Local; links to the library's frames">
+  <SettingRow
+    label="Projects"
+    hint="Local folders that link to the library's frames, without copying them."
+  >
     {@render folder(projectsFolder, selectProjects)}
   </SettingRow>
 </SettingGroup>
 
 <SettingGroup title="Keeping it up to date">
   {#if rootFolder}
-    <SettingRow label="Files" hint="Imports are added by themselves">
+    <SettingRow label="Files">
       <button
         class="btn-ghost small"
         onclick={() => (confirmRescan = true)}
@@ -114,7 +117,10 @@
       </button>
     </SettingRow>
   {/if}
-  <SettingRow label="Background analysis" hint="Stars, FWHM and position of new frames">
+  <SettingRow
+    label="Background analysis"
+    hint="Finds the stars, FWHM and position of new frames while Eirin is idle."
+  >
     {#if analysis?.enabled}
       <span class="value end" class:error={!!analysis.error && analysis.phase === "idle"}>
         {describeAutoAnalysis(analysis)}{analysis.phase === "idle" && analysis.lastRun
@@ -139,10 +145,7 @@
 
 {#if confirmRescan}
   <Modal title="Re-read all files?" onclose={() => (confirmRescan = false)}>
-    <p>
-      This reads the header of every file in the library again, which can take a long time on a NAS.
-      Plate solves are kept, and you can cancel it at any time.
-    </p>
+    <p>Reads every file's header, which is slow on a NAS. Plate solves are kept.</p>
     {#snippet actions()}
       <button class="btn-ghost" data-autofocus onclick={() => (confirmRescan = false)}>
         Cancel

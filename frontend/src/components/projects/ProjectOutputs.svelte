@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import type * as app from "$models/app";
   import { RevealPath, OpenWithSiril } from "$app";
   import { attempt, toast } from "../../lib/toast.svelte";
@@ -73,8 +74,8 @@
       <p class="hint">Checking for output files…</p>
     {:else if files.length === 0}
       <p class="hint">
-        No stacked files yet. Use <strong>Stack…</strong> above, or process the frames in Siril and
-        save the results in <code>{folder}</code>: they appear here automatically.
+        No stacked files yet.
+        <InfoTip text={`Files saved from Siril in ${folder} show up here too.`} />
       </p>
     {:else}
       {#if error}<p class="hint error">Couldn't refresh: {error}</p>{/if}
@@ -184,12 +185,6 @@
   .hint.error {
     color: var(--danger);
     margin-bottom: 8px;
-  }
-  .hint code {
-    font-family: monospace;
-    color: var(--text-primary);
-    font-size: var(--fs-sm);
-    word-break: break-all;
   }
 
   .file-table {

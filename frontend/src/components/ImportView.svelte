@@ -67,8 +67,7 @@
       <p class="panel-title">Import new data</p>
       {#if rootFolder}
         <p class="panel-sub">
-          Choose a source folder (e.g. your Seestar mounted over USB or the network) to find files
-          that aren't in your library yet and copy them to <code>{rootFolder}</code>.
+          Copies new files into <code>{rootFolder}</code>.
         </p>
       {:else}
         <p class="panel-sub">No library folder is set. Choose one in Settings before importing.</p>

@@ -136,14 +136,7 @@
     </dl>
 
     {#if target.distanceLy <= 0}
-      <p class="up-hint">
-        {#if onsetdistance}
-          The catalog doesn't know this object, so it stays on the sky globe. Give it a distance to
-          place it.
-        {:else}
-          Its distance isn't known, so it stays on the sky globe.
-        {/if}
-      </p>
+      <p class="up-hint">Distance unknown: shown on the sky globe.</p>
     {/if}
 
     {#if onsetdistance}

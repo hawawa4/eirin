@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import type * as app from "$models/app";
   import { formatDec, formatRA } from "../../lib/utils";
   import type { FrameSize } from "../../lib/atlas/footprint";
@@ -158,11 +159,12 @@
     {/if}
 
     <details class="ap-fix">
-      <summary>Fix orientation{fixed ? " (adjusted)" : ""}</summary>
-      <p class="ap-fix-hint">
-        Only needed if the preview doesn't line up with the stars around it (e.g. a wrong rotation
-        sign from the plate solver). Applies for this session.
-      </p>
+      <summary
+        >Fix orientation{fixed ? " (adjusted)" : ""}
+        <InfoTip
+          text="For a preview that doesn't line up with the stars around it. Lasts until Eirin closes."
+        /></summary
+      >
       <div class="ap-fix-btns" role="group" aria-label="Rotation adjustment">
         {#each OFFSETS as o (o.value)}
           <button
@@ -385,10 +387,6 @@
   }
   .ap-fix summary:hover {
     color: var(--text-primary);
-  }
-  .ap-fix-hint {
-    margin: 6px 0;
-    line-height: 1.4;
   }
   .ap-fix-btns {
     display: flex;

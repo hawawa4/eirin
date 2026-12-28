@@ -364,15 +364,11 @@
   {:else if frames.length === 0 && gallery}
     <div class="note">
       <p class="note-title">No pictures yet</p>
-      <p>There is nothing to show here at the moment.</p>
     </div>
   {:else if frames.length === 0}
     <div class="note">
       <p class="note-title">No processed images yet</p>
-      <p>
-        The slideshow shows your processed images: files with “processed”, “final” or “hero” in the
-        name, and exported PNG / JPEG / TIFF pictures.
-      </p>
+      <p>Files named “processed”, “final” or “hero” and exported pictures show up here.</p>
       {#if onscan}<button class="note-btn" onclick={onscan}>Scan library</button>{/if}
     </div>
   {:else if !shown && !slideError}

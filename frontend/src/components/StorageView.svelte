@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "./InfoTip.svelte";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type * as app from "$models/app";
@@ -404,11 +405,9 @@
           {/if}
         {/each}
       {/if}
-      <span class="crumb-hint">
-        {path.length > 0
-          ? "Backspace to go up · "
-          : "Click an object to see its nights · "}Right-click a tile or row for actions
-      </span>
+      <InfoTip
+        text="Click an object to see its nights, right-click a tile or row for actions. Backspace goes up."
+      />
       {#if path.length > 0}
         <span class="spacer"></span>
         <button class="btn-ghost small" onclick={(e) => openMenu(current, e.clientX, e.clientY)}
@@ -681,11 +680,6 @@
     cursor: default;
   }
   .crumb-sep {
-    color: var(--text-secondary);
-  }
-  .crumb-hint {
-    margin-left: 8px;
-    font-size: var(--fs-xs);
     color: var(--text-secondary);
   }
   .btn-ghost.small {

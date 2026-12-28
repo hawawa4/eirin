@@ -82,9 +82,7 @@
     <div class="status-card">
       <div class="icon" aria-hidden="true">◎</div>
       <p class="title">No library folder selected</p>
-      <p class="detail">
-        Choose your library root folder in Settings to see your frames on the sky.
-      </p>
+      <p class="detail">Choose one in Settings.</p>
     </div>
   </div>
 {:else if indexed === 0 && scanning}
@@ -96,7 +94,6 @@
         {#if scanProgress && scanProgress.total > 0}
           {scanProgress.done.toLocaleString()} of {scanProgress.total.toLocaleString()} files read.
         {/if}
-        Plate-solved images appear here when the scan finishes.
       </p>
     </div>
   </div>
@@ -106,16 +103,11 @@
       <div class="icon" aria-hidden="true">◎</div>
       {#if gallery}
         <p class="title">Nothing to place on the sky yet</p>
-        <p class="detail">
-          None of these pictures has sky coordinates (they aren't plate-solved), so they can't be
-          shown on the map.
-        </p>
+        <p class="detail">None of these pictures has sky coordinates.</p>
       {:else if lib && lib.total === 0}
         <p class="title">Welcome to Eirin</p>
         <p class="detail">
-          This is the Sky Atlas: the images you mark as public, placed where they are on the sky.
-          Your library is empty so far — import from your Seestar, or scan the library folder if it
-          already holds data.
+          Your library is empty: import from your Seestar, or scan a folder that already holds data.
         </p>
         <div class="actions">
           {#if onnavigate}<button class="btn primary" onclick={() => onnavigate("import")}
@@ -127,8 +119,7 @@
         <p class="title">No stacked or processed images yet</p>
         <p class="detail">
           You have {lib.lights.toLocaleString()} light frame{lib.lights === 1 ? "" : "s"}. The atlas
-          shows final images, so stack some in a project first. Coverage already shows where your
-          lights point.
+          shows finished images: stack some in a project first.
         </p>
         <div class="actions">
           {#if onnavigate}
@@ -139,9 +130,7 @@
       {:else if lib && lib.pub === 0}
         <p class="title">No public images yet</p>
         <p class="detail">
-          The atlas shows the images you mark as public. In the Library, select your processed
-          images and click <strong>★ Public</strong> (or press the P key). The same images are what the
-          public gallery shows.
+          Select finished images in the Library and click <strong>★ Public</strong> to show them here.
         </p>
         <div class="actions">
           {#if onnavigate}<button class="btn primary" onclick={() => onnavigate("library")}
@@ -152,8 +141,7 @@
         <p class="title">Your public images aren't plate-solved</p>
         <p class="detail">
           {lib.pub.toLocaleString()} public image{lib.pub === 1 ? " has" : "s have"}
-          no sky coordinates. Plate-solve the matching FITS with <strong>Analyze</strong> in the Library
-          (right-click a group), or mark a plate-solved image public.
+          no sky coordinates. Run <strong>Analyze</strong> on them in the Library.
         </p>
         <div class="actions">
           {#if onnavigate}<button class="btn primary" onclick={() => onnavigate("library")}
@@ -164,9 +152,7 @@
       {:else}
         <p class="title">No public images with sky coordinates yet</p>
         <p class="detail">
-          The atlas shows your public images that have WCS (plate-solve) coordinates. Scan your
-          library to pick them up — images without coordinates can be plate-solved with
-          <strong>Analyze</strong> in the Library.
+          Scan your library to find them, or run <strong>Analyze</strong> on them in the Library.
         </p>
         {#if onscan}
           <div class="actions">

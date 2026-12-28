@@ -21,9 +21,8 @@
     projectFolder: string;
     /** Nightly projects: the nights to stack, each filtered on its own. */
     sessionKeys: string[];
-    native: boolean;
   }
-  let { opts = $bindable(), projectFolder, sessionKeys, native }: Props = $props();
+  let { opts = $bindable(), projectFolder, sessionKeys }: Props = $props();
 
   const FIELDS: Record<
     Metric,
@@ -120,10 +119,7 @@
 <div class="summary" role="status">
   {#if measuring}
     <progress max={total} value={stats.length}></progress>
-    <span
-      >Measuring frames, {stats.length.toLocaleString()} of {total.toLocaleString()}. No need to
-      wait: you can stack now.</span
-    >
+    <span>Measuring {stats.length.toLocaleString()} of {total.toLocaleString()}</span>
   {:else if frames.length}
     <span class="total"
       >Keeps {result.kept.toLocaleString()} of {plural(frames.length, "frame")}{left
@@ -143,9 +139,6 @@
     >
   {/if}
 </div>
-{#if !native && frames.length}
-  <span class="note">Measured by Eirin's stacker. Siril's numbers differ a little.</span>
-{/if}
 
 <style>
   .filters {
@@ -202,9 +195,5 @@
   .error {
     color: var(--warning, #d9a441);
     word-break: break-word;
-  }
-  .note {
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
   }
 </style>

@@ -412,13 +412,9 @@
   {:else if targets.length === 0}
     <div class="u-status chrome" role="note">
       <p class="u-status-title">No pictures to place yet</p>
-      {#if gallery}
-        <p class="u-status-sub">There are no pictures in this gallery.</p>
-      {:else}
+      {#if !gallery}
         <p class="u-status-sub">
-          The Universe shows your public pictures. Mark finished pictures as public in the Library
-          (the Public button, or <kbd>P</kbd>); they need an object name the catalog knows, or a
-          position in their header.
+          Mark finished pictures as public in the Library (<kbd>P</kbd>) to see them here.
         </p>
         {#if onscan}<button class="ctl-btn" onclick={onscan}>Scan the library</button>{/if}
       {/if}

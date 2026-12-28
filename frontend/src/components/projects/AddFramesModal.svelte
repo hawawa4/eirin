@@ -202,19 +202,6 @@
           >
         {/each}
       </div>
-      <p class="step-hint">
-        {type === "light"
-          ? project.kind === "nightly"
-            ? "Choose the objects to pick light frames from. They are grouped by night (and telescope and filter) as they are added."
-            : "Choose the objects to pick light frames from."
-          : type === "stacked"
-            ? "Stacks are grouped by object. Stacking the project merges them, each weighted by how many subs went into it."
-            : type === "dark"
-              ? "Darks are grouped by exposure and gain — pick the ones matching your lights."
-              : type === "flat"
-                ? "Flats are grouped by filter."
-                : "Biases are grouped by gain."}
-      </p>
 
       <div class="group-toolbar">
         <label class="check-all">
@@ -368,9 +355,6 @@
   .type-row .tool-btn {
     font-size: var(--fs-sm);
     padding: 4px 12px;
-  }
-  .step-hint {
-    margin: 0;
   }
   .group-toolbar,
   .frames-toolbar {

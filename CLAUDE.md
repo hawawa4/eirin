@@ -158,7 +158,11 @@ Settings → Application (desktop only, `components/settings/UpdatesRow.svelte`)
 
 ### Settings view
 
-`components/SettingsView.svelte` is a tab list (Library, Programs, Sharing, Application; `lib/shell/settingsNav.svelte.ts` holds the open one, so other views can point at a tab) over panels that all stay mounted. Each setting is one `SettingRow` (label, at most one short hint, controls on the right, optional details below) inside a `SettingGroup`; external programs use `ProgramRow`. Keep explanations out of it: a hint only when the label isn't enough, the rest in a tooltip or a `<details>`.
+`components/SettingsView.svelte` is a tab list (Library, Programs, Sharing, Application; `lib/shell/settingsNav.svelte.ts` holds the open one, so other views can point at a tab) over panels that all stay mounted. Each setting is one `SettingRow` (label, at most one short hint, controls on the right, optional details below) inside a `SettingGroup`; external programs use `ProgramRow`. Keep explanations out of it: a hint (shown behind an (i)) only when the label isn't enough, the rest in a tooltip or a `<details>`.
+
+### Text in the UI
+
+Never put explanations on the page. What an option does goes behind an (i) (`components/InfoTip.svelte`, hover or focus), and only when the label isn't enough; if the control makes it obvious, write nothing. Only state, results, warnings, errors and what a delete removes are always visible, in one short sentence.
 
 ### Landing page
 

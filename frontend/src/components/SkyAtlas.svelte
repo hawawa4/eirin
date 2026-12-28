@@ -912,21 +912,6 @@
     </div>
   {/if}
 
-  {#if !touring && hasFinals && !ui.atlasHintDismissed && sizesBusy === 0 && previewsBusy === 0 && !panelShown}
-    <div class="atlas-hint" role="note">
-      <span
-        >Drag to pan · scroll to zoom · click an image to preview it · Shift-click to compare</span
-      >
-      <span><kbd>T</kbd> tour · <kbd>/</kbd> find an object · <kbd>?</kbd> help</span>
-      <button
-        class="hint-close"
-        aria-label="Dismiss hint"
-        title="Don't show this again"
-        onclick={() => (ui.atlasHintDismissed = true)}>✕</button
-      >
-    </div>
-  {/if}
-
   {#if sizesBusy > 0 || previewsBusy > 0}
     <div class="atlas-busy" role="status">
       <div class="busy-spinner" aria-hidden="true"></div>
@@ -941,15 +926,7 @@
   {/if}
 
   {#if hoveredEntry && !touring && !cam.isPanning && !helpOpen}
-    <AtlasTooltip
-      entry={hoveredEntry}
-      x={hoverX}
-      y={hoverY}
-      boundsW={cam.w}
-      boundsH={cam.h}
-      overlaid={overlayPaths.includes(hoveredEntry.nasPath)}
-      selected={panelEntry?.nasPath === hoveredEntry.nasPath && overlay.length === 1}
-    />
+    <AtlasTooltip entry={hoveredEntry} x={hoverX} y={hoverY} boundsW={cam.w} boundsH={cam.h} />
   {/if}
 
   {#if panelEntry && panelShown}
@@ -1130,47 +1107,6 @@
   }
 
   /* Background-loading indicator, bottom-centre */
-  .atlas-hint {
-    position: absolute;
-    bottom: 16px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 5;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 4px 14px;
-    max-width: min(760px, calc(100% - 120px));
-    padding: 6px 8px 6px 14px;
-    background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
-  }
-  .atlas-hint kbd {
-    font-family: inherit;
-    font-size: var(--fs-xs);
-    color: var(--text-primary);
-    border: 1px solid var(--border-accent);
-    border-radius: 3px;
-    padding: 0 4px;
-  }
-  .hint-close {
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    background: transparent;
-    border: none;
-    border-radius: 4px;
-    color: var(--text-dim);
-    cursor: pointer;
-  }
-  .hint-close:hover {
-    color: var(--text-primary);
-    background: var(--bg-row-hover);
-  }
 
   .atlas-busy {
     position: absolute;

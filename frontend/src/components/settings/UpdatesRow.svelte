@@ -96,7 +96,7 @@
   });
 </script>
 
-<SettingRow label="Version" hint="Checked only when you ask">
+<SettingRow label="Version">
   <span class="value end">{version || "…"}</span>
   <button class="btn-ghost small" onclick={check} disabled={checking || installing}>
     {checking ? "Checking…" : "Check for updates"}
@@ -140,10 +140,7 @@
         {#if !info.canInstall && info.reason}
           <p class="note">{info.reason} Download the new version from the release page.</p>
         {:else if info.kind === "deb"}
-          <p class="note">
-            Installed from a .deb package: your system will ask for your password to install the
-            update.
-          </p>
+          <p class="note">Your system will ask for your password.</p>
         {/if}
         {#if info.notes}
           <details class="notes">
