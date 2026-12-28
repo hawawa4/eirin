@@ -45,7 +45,7 @@ check:
 
 # Build a production binary — Linux
 build:
-    wails3 build
+    wails3 build PRODUCTION=true
     @just stacker-into-bin copy
 
 # Build for Linux (explicit)
@@ -232,6 +232,10 @@ install-landing:
 
 install-backend:
     go mod tidy
+
+# Install the Wails CLI (wails3) at the version go.mod uses; run it again after updating Wails
+install-wails:
+    go install {{ if os() == "linux" { "-tags gtk3" } else { "" } }} github.com/wailsapp/wails/v3/cmd/wails3@$(go list -m -f '{{{{.Version}}' github.com/wailsapp/wails/v3)
 
 # Remove all build artifacts
 clean:

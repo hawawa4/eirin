@@ -9,7 +9,6 @@ on:
 env:
   GO_VERSION: '1.26'
   NODE_VERSION: '22.x'
-  WAILS3_VERSION: 'latest'
   APP_NAME: 'eirin'
   REGISTRY: ghcr.io
 
@@ -37,13 +36,14 @@ jobs:
       - name: Install nfpm
         run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.48.0
 
+      # The CLI must match the library: it generates the bindings.
       - name: Install Wails3 CLI
-        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS3_VERSION }}
+        run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@"$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
 
       # The updater compares this with the latest release tag. Manual runs
       # stay "dev" so they never offer or apply an update.
       - name: Build application (production)
-        run: wails3 build production=true
+        run: wails3 build PRODUCTION=true
         env:
           EIRIN_VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'dev' }}
 
