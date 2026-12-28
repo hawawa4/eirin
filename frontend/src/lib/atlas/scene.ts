@@ -9,10 +9,8 @@ import {
   polygonSpan,
   type FrameSize,
 } from "./footprint";
-import type { Figures } from "./constellations";
-import type { SkyCube } from "./milkyWay";
-import type { AtlasPalette } from "./palette";
-import { project, type Viewport } from "./projection";
+import type { SkyScene } from "./drawSky";
+import { project } from "./projection";
 
 /** Footprints smaller than this (canvas px, long side) are drawn as markers instead. */
 export const MIN_FOOTPRINT_PX = 6;
@@ -22,21 +20,12 @@ export const HIT_RADIUS_PX = 10;
 const MAX_SIZE_REQUESTS = 400;
 
 /** Everything the renderer and hit-tester need to know about the current state. */
-export interface AtlasScene {
-  vp: Viewport;
+export interface AtlasScene extends SkyScene {
   /** Frames passing the current filter. */
   frames: app.AtlasIndexEntry[];
   /** Overlaid frames in z-order (last = top, shown in the panel). */
   overlay: app.AtlasIndexEntry[];
   hoveredPath: string | null;
-  catalog: app.CatalogObject[];
-  showLabels: boolean;
-  /** Constellation figures and Milky Way to draw; null when off or not loaded yet. */
-  figures: Figures | null;
-  milkyWay: SkyCube | null;
-  palette: AtlasPalette;
-  /** Pulsing target ring after flying to a catalog object. */
-  focus: { ra: number; dec: number } | null;
   size(path: string): FrameSize | undefined;
   preview(path: string): ImageBitmap | undefined;
   previewLoading(path: string): boolean;

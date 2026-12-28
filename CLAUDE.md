@@ -146,7 +146,9 @@ The Sky Atlas is the landing view. Once it has loaded and painted (`onready`), A
 
 The server build has one HTTP listener: Wails' own server (the gallery frontend + RPC/WebSocket events, via `WAILS_SERVER_HOST`/`WAILS_SERVER_PORT`). Eirin's side-channel REST API (`internal/server`, `/api/status` `/api/frames` `/api/image`, via `EIRIN_PORT`) is desktop-only — don't conflate the two when changing ports.
 
-Sky guides (Atlas and gallery): the "Constellations" and "Milky Way" toggles (`ui.atlasConstellations`/`ui.atlasMilkyWay`, both on by default) draw right over the background, so pictures cover them (`lib/atlas/guides.ts`: canvas and lazy loading; pure and Vitest-tested `constellations.ts`, `milkyWay.ts`). They use the Universe view's sky data. The band is `milkyway.png` resampled once into a cube map and painted coarsely per view, not polygons, so nothing needs clipping; it fades out in fields under ~15°. Constellation names go last (`quiet` labels): they never cover a picture or another label, and the Labels toggle hides them.
+The Sky Atlas and Coverage are the same sky with different frames on it, and share everything but the frames: `lib/atlas/drawSky.ts` (all sky layers; each view passes a callback that draws its frames), `lib/atlas/skyLayers.svelte.ts` (which layers are on, one state for both) and `components/atlas/` `SkyBar`/`SkyButton`/`SkyZoom`/`HelpPopover`. Change the sky or its controls there, never in one view.
+
+Sky guides (Atlas, Coverage and gallery): the "Constellations" and "Milky Way" toggles (`ui.atlasConstellations`/`ui.atlasMilkyWay`, both on by default) draw right over the background, so pictures cover them (`lib/atlas/guides.ts`: canvas and lazy loading; pure and Vitest-tested `constellations.ts`, `milkyWay.ts`). They use the Universe view's sky data. The band is `milkyway.png` resampled once into a cube map and painted coarsely per view, not polygons, so nothing needs clipping; it fades out in fields under ~15°. Constellation names go last (`quiet` labels): they never cover a picture or another label, and the Labels toggle hides them.
 
 ### Universe view (3-D)
 

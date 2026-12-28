@@ -1,15 +1,19 @@
 // ── Coverage renderer ───────────────────────────────────────────────────────
-// Sky layers from the atlas, with each cluster drawn as its scope-coloured
+// The atlas's sky, with each cluster drawn as its scope-coloured
 // outline: dashed when the position is estimated, gold when selected.
 // Processed images are dotted white outlines on top, for reference.
 
 import type * as app from "$models/app";
-import { polygonOnScreen } from "../atlas/footprint";
-import { drawGrid } from "../atlas/grid";
-import { LABEL_FONT, LABEL_FONT_EMPHASIS, LABEL_FONT_SMALL, LabelPlacer } from "../atlas/labels";
+import { drawSky } from "../atlas/drawSky";
+import { polygonBounds, polygonOnScreen } from "../atlas/footprint";
+import {
+  LABEL_FONT,
+  LABEL_FONT_EMPHASIS,
+  LABEL_FONT_SMALL,
+  type LabelPlacer,
+} from "../atlas/labels";
 import { project } from "../atlas/projection";
 import { rgba, type AtlasPalette, type RGB } from "../atlas/palette";
-import { drawBackground, drawCatalog, drawCompass, drawFocus } from "../atlas/sky";
 import { clusterShape, type ClusterShape, type CoverageScene } from "./scene";
 import { clusterName } from "./selection";
 
@@ -18,28 +22,37 @@ type ClusterState = "normal" | "selected" | "hovered";
 /** Outlines at least this big (px) get their label centred inside. */
 const INNER_LABEL_PX = 70;
 
-const labels = new LabelPlacer();
-
 export function drawCoverage(ctx: CanvasRenderingContext2D, scene: CoverageScene): void {
-  const { vp, palette: pal } = scene;
-  ctx.clearRect(0, 0, vp.w, vp.h);
-  labels.reset(rgba(pal.ink, 0.82));
-  drawBackground(ctx, vp, pal);
-  drawGrid(ctx, vp, labels, scene.showLabels, pal);
+  drawSky(ctx, scene, (labels) => drawFramings(ctx, scene, labels));
+}
+
+function drawFramings(ctx: CanvasRenderingContext2D, scene: CoverageScene, labels: LabelPlacer) {
   const placed = placeClusters(scene);
   const processed = placeProcessed(scene);
   ctx.save();
-  for (const p of placed) drawShape(ctx, scene, p);
-  for (const pts of processed) drawProcessed(ctx, scene, pts);
+  for (const p of placed) {
+    if (p.shape.kind === "poly") avoidPoly(labels, p.shape.pts);
+    else labels.avoid(p.shape.cx - 6, p.shape.cy - 6, 12, 12);
+    drawShape(ctx, scene, p);
+  }
+  for (const pts of processed) {
+    if (!pts) continue;
+    avoidPoly(labels, pts);
+    drawProcessed(ctx, scene, pts);
+  }
   // Labels in priority order: selection/hover, framings, then processed.
   if (scene.showLabels) {
-    for (let i = placed.length - 1; i >= 0; i--) drawLabel(ctx, scene, placed[i]);
-    processed.forEach((pts, i) => drawProcessedLabel(ctx, scene, pts, scene.processed[i]));
+    for (let i = placed.length - 1; i >= 0; i--) drawLabel(ctx, scene, labels, placed[i]);
+    processed.forEach((pts, i) => {
+      if (pts) drawProcessedLabel(ctx, scene, labels, pts, scene.processed[i]);
+    });
   }
   ctx.restore();
-  drawCatalog(ctx, vp, pal, labels, scene.catalog, scene.showLabels);
-  drawFocus(ctx, vp, pal, scene.focus);
-  drawCompass(ctx, vp, pal);
+}
+
+function avoidPoly(labels: LabelPlacer, pts: [number, number][]) {
+  const [x0, y0, x1, y1] = polygonBounds(pts);
+  labels.avoid(x0, y0, x1 - x0, y1 - y0);
 }
 
 interface Placed {
@@ -82,9 +95,8 @@ function placeProcessed(scene: CoverageScene): ([number, number][] | null)[] {
 function drawProcessed(
   ctx: CanvasRenderingContext2D,
   scene: CoverageScene,
-  pts: [number, number][] | null,
+  pts: [number, number][],
 ) {
-  if (!pts) return;
   const pal = scene.palette;
   ctx.beginPath();
   ctx.moveTo(pts[0][0], pts[0][1]);
@@ -103,10 +115,10 @@ function drawProcessed(
 function drawProcessedLabel(
   ctx: CanvasRenderingContext2D,
   scene: CoverageScene,
-  pts: [number, number][] | null,
+  labels: LabelPlacer,
+  pts: [number, number][],
   f: app.ProcessedFootprint,
 ) {
-  if (!pts) return;
   let top = pts[0];
   for (const p of pts) if (p[1] < top[1]) top = p;
   labels.place(ctx, `✓ ${f.object || f.name}`, top[0], top[1] - 6, {
@@ -169,7 +181,12 @@ function drawMarker(
   ctx.stroke();
 }
 
-function drawLabel(ctx: CanvasRenderingContext2D, scene: CoverageScene, p: Placed) {
+function drawLabel(
+  ctx: CanvasRenderingContext2D,
+  scene: CoverageScene,
+  labels: LabelPlacer,
+  p: Placed,
+) {
   const { shape, state, c } = p;
   const emphasis = state !== "normal";
   if (!emphasis && shape.kind === "dot" && scene.vp.ppd < 3) return;

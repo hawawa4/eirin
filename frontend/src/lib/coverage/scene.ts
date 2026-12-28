@@ -2,7 +2,8 @@
 
 import type * as app from "$models/app";
 import { pointInPolygon, polygonArea, polygonSpan } from "../atlas/footprint";
-import type { AtlasPalette, RGB } from "../atlas/palette";
+import type { SkyScene } from "../atlas/drawSky";
+import type { RGB } from "../atlas/palette";
 import { angularSep, project, type Viewport } from "../atlas/projection";
 
 /** Outlines smaller than this (canvas px, long side) are drawn as markers instead. */
@@ -13,19 +14,13 @@ const HIT_RADIUS_PX = 9;
 const NO_HULL_RADIUS_DEG = 0.5;
 
 /** Everything the renderer and hit-tester need to know about the current state. */
-export interface CoverageScene {
-  vp: Viewport;
+export interface CoverageScene extends SkyScene {
   /** Clusters of the scopes currently shown. */
   clusters: app.CoverageCluster[];
   selected: ReadonlySet<string>;
   /** Processed images, drawn for reference only (never hit-tested). */
   processed: app.ProcessedFootprint[];
   hoveredId: string | null;
-  catalog: app.CatalogObject[];
-  showLabels: boolean;
-  palette: AtlasPalette;
-  /** Target ring after flying to a catalog object. */
-  focus: { ra: number; dec: number } | null;
   scopeColor(scope: string): RGB;
 }
 
