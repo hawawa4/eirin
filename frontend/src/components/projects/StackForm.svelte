@@ -35,6 +35,7 @@
   let opts = $state<app.StackingOptions | null>(null);
   let plan = $state<app.StackPlan | null>(null);
   let loadError = $state("");
+  let planError = $state("");
   let starting = $state(false);
   let error = $state("");
   /** Nightly: destination as a subfolder of the library root. */
@@ -47,6 +48,13 @@
 
   $effect(() => {
     void load();
+    // The summary reads the library, which can be slow: the form doesn't wait
+    // for it, and starting a stack checks the same things again.
+    if (!nightly) {
+      GetStackPlan(project.folder)
+        .then((p) => (plan = p))
+        .catch((e) => (planError = String(e)));
+    }
     CheckGraXpert()
       .then((info) => (graxpert = info))
       .catch(() => (graxpert = null));
@@ -61,7 +69,6 @@
       if (nightly && o.destination && rootFolder && o.destination.startsWith(rootFolder)) {
         destSub = o.destination.slice(rootFolder.length).replace(/^[\\/]+/, "");
       }
-      if (!nightly) plan = await GetStackPlan(project.folder);
       // A plain copy: Svelte only tracks edits to plain objects, and Wails
       // hands back a class instance (the {#if opts.…} blocks wouldn't update).
       opts = { ...o };
@@ -201,6 +208,10 @@
               Some stacks in the project are no longer in the library; remove them first.
             </p>
           {/if}
+        {:else if planError}
+          <p class="warn">Couldn't check what's in the project: {planError}</p>
+        {:else}
+          <p class="dim">Counting frames…</p>
         {/if}
       </div>
 

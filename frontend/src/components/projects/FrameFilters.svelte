@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The stacking form's frame filters, each over the spread of the frames it
-  // cuts. The frames are measured by Eirin's stacker the first time (about 20
+  // The stacking form's frame filters, each over a best-to-worst curve of the
+  // frames it cuts. The frames are measured by Eirin's stacker the first time (about 20
   // a second from a NAS) and remembered; the graphs fill in as they come.
   import { onMount } from "svelte";
   import { Events } from "@wailsio/runtime";
@@ -14,7 +14,7 @@
     type Metric,
   } from "../../lib/projects/frameStats";
   import { plural } from "../../lib/utils";
-  import FilterHistogram from "./FilterHistogram.svelte";
+  import FilterCurve from "./FilterCurve.svelte";
 
   interface Props {
     opts: app.StackingOptions;
@@ -105,12 +105,12 @@
 
 <div class="filters">
   {#each METRICS as m (m)}
-    <FilterHistogram
+    <FilterCurve
       metric={m}
       label={FIELDS[m].label}
       hint={FIELDS[m].hint}
       bind:pct={opts[FIELDS[m].key]}
-      values={frames.map((f) => f.values[m])}
+      {frames}
       out={result.out[m]}
       cut={result.cut[m]}
     />
@@ -120,7 +120,10 @@
 <div class="summary" role="status">
   {#if measuring}
     <progress max={total} value={stats.length}></progress>
-    <span>Measuring frames, {stats.length.toLocaleString()} of {total.toLocaleString()}</span>
+    <span
+      >Measuring frames, {stats.length.toLocaleString()} of {total.toLocaleString()}. No need to
+      wait: you can stack now.</span
+    >
   {:else if frames.length}
     <span class="total"
       >Keeps {result.kept.toLocaleString()} of {plural(frames.length, "frame")}{left

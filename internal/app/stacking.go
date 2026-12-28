@@ -204,6 +204,35 @@ func (a *App) GetNightSessions(projectFolder string) ([]NightSession, error) {
 	return out, nil
 }
 
+// countMissing counts the paths with no file. It lists each folder once, far
+// quicker on a NAS than asking about every file, and only asks about the
+// names a listing doesn't have.
+func countMissing(paths []string) int {
+	listed := map[string]map[string]bool{}
+	missing := 0
+	for _, p := range paths {
+		dir := filepath.Dir(p)
+		names, ok := listed[dir]
+		if !ok {
+			names = map[string]bool{}
+			entries, _ := os.ReadDir(dir)
+			for _, e := range entries {
+				if e.Type().IsRegular() {
+					names[e.Name()] = true
+				}
+			}
+			listed[dir] = names
+		}
+		if names[filepath.Base(p)] {
+			continue
+		}
+		if _, err := os.Stat(p); err != nil {
+			missing++
+		}
+	}
+	return missing
+}
+
 func (a *App) nightSession(projectFolder, key string, latest map[string]store.SessionStackRow) NightSession {
 	ns := NightSession{Key: key, Night: sessionNightFromKey(key)}
 	entries, _ := projectfs.ListSessionFrames(projectFolder, key)
@@ -212,12 +241,10 @@ func (a *App) nightSession(projectFolder, key string, latest map[string]store.Se
 		paths[i] = e.SourcePath
 	}
 	frames, _ := a.store().GetFrames(paths)
+	ns.Missing = countMissing(paths)
 	metaSet := false
 	for _, e := range entries {
 		ns.Subs++
-		if _, err := os.Stat(e.SourcePath); err != nil {
-			ns.Missing++
-		}
 		f, ok := frames[e.SourcePath]
 		if !ok {
 			continue

@@ -95,22 +95,21 @@ export function applyFilters(frames: readonly MeasuredFrame[], keep: Keep): Filt
   return { out, cut, kept };
 }
 
-export interface Bin {
-  from: number;
-  to: number;
+/** The frames filtered together, sorted for one metric. */
+export interface RankedSet {
+  /** Best frame first. */
+  values: number[];
+  /** How many of them the filter keeps: the first `kept`. */
   kept: number;
-  out: number;
 }
 
-export interface Histogram {
+export interface Ranking {
+  /** The value axis; values beyond it are drawn on its edge. */
   lo: number;
   hi: number;
-  bins: Bin[];
-  /** The tallest bin's count. */
-  max: number;
-  /** Frames beyond the axis, counted in the first / last bin. */
-  below: number;
-  above: number;
+  sets: RankedSet[];
+  /** Share of all the frames that is kept, 0–1. */
+  kept: number;
 }
 
 /** Robust spreads (MAD) shown on each side of the median. */
@@ -122,23 +121,31 @@ function median(sorted: readonly number[]): number {
 }
 
 /**
- * Histogram of `values`, each bin split into kept and left-out frames. The
- * axis follows the bulk of the frames (and always includes `cut`), so one
- * frame lost to a cloud doesn't squash all the others into one bar; frames
- * beyond it are counted in the end bins.
+ * Each set's frames from best to worst, for a curve over "best N% of the
+ * frames". The value axis follows the bulk of the frames (and always includes
+ * the cut), so one frame lost to a cloud doesn't flatten the whole curve.
  */
-export function histogram(
-  values: readonly number[],
+export function rank(
+  frames: readonly MeasuredFrame[],
+  metric: Metric,
   out: readonly boolean[],
   cut: number | null,
-  binCount: number,
-): Histogram | null {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
+): Ranking | null {
+  if (!frames.length) return null;
+  const bySet: Record<string, RankedSet> = {};
+  frames.forEach((f, i) => {
+    const s = (bySet[f.set] ??= { values: [], kept: 0 });
+    s.values.push(f.values[metric]);
+    if (!out[i]) s.kept++;
+  });
+  const sets = Object.values(bySet);
+  for (const s of sets) s.values.sort((a, b) => (HIGH_IS_GOOD[metric] ? b - a : a - b));
+
+  const sorted = frames.map((f) => f.values[metric]).sort((a, b) => a - b);
   const min = sorted[0];
   const max = sorted[sorted.length - 1];
   const mid = median(sorted);
-  const mad = median(values.map((v) => Math.abs(v - mid)).sort((a, b) => a - b));
+  const mad = median(sorted.map((v) => Math.abs(v - mid)).sort((a, b) => a - b));
   let lo = min;
   let hi = max;
   if (mad > 0) {
@@ -147,28 +154,27 @@ export function histogram(
     hi = Math.min(max, Math.max(mid + reach, cut ?? -Infinity));
   }
   if (!(hi > lo)) {
-    // Every frame alike: one bar in the middle of a small axis.
+    // Every frame alike: a flat line in the middle.
     const pad = Math.abs(mid) * 0.05 || 0.5;
     lo = mid - pad;
     hi = mid + pad;
   }
-  const step = (hi - lo) / binCount;
-  const bins: Bin[] = Array.from({ length: binCount }, (_, i) => ({
-    from: lo + i * step,
-    to: lo + (i + 1) * step,
-    kept: 0,
-    out: 0,
-  }));
-  let below = 0;
-  let above = 0;
-  values.forEach((v, i) => {
-    if (v < lo) below++;
-    if (v > hi) above++;
-    const b = bins[Math.min(binCount - 1, Math.max(0, Math.floor((v - lo) / step)))];
-    if (out[i]) b.out++;
-    else b.kept++;
-  });
-  return { lo, hi, bins, max: Math.max(...bins.map((b) => b.kept + b.out)), below, above };
+  return { lo, hi, sets, kept: sets.reduce((n, s) => n + s.kept, 0) / frames.length };
+}
+
+/**
+ * How high a value is drawn, 0–1: the better, the higher, so every metric's
+ * curve falls from the best frame to the worst.
+ */
+export function goodness(r: Ranking, metric: Metric, value: number): number {
+  const up = (Math.min(r.hi, Math.max(r.lo, value)) - r.lo) / (r.hi - r.lo);
+  return HIGH_IS_GOOD[metric] ? up : 1 - up;
+}
+
+/** The worst value among the best `share` (0–1) of a set's frames. */
+export function valueAt(set: RankedSet, share: number): number {
+  const n = set.values.length;
+  return set.values[Math.min(n, Math.max(1, Math.ceil(n * share))) - 1];
 }
 
 /** A metric's value for people. The background is in 16-bit counts, as in the subs. */

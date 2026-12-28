@@ -127,3 +127,30 @@ func TestDeleteSessionSubs(t *testing.T) {
 		t.Errorf("session links left = %+v", entries)
 	}
 }
+
+// With the library out of reach every sub looks gone already; none may lose
+// its record (or be remembered as deleted) for that.
+func TestDeleteSessionSubsKeepsRecordsOfUnreachableFiles(t *testing.T) {
+	a := newTestApp(t)
+	root, proj := t.TempDir(), t.TempDir()
+	must(t, a.store().Set(store.KeyRootFolder, root))
+	sub := filepath.Join(root, "Light_001.fit")
+	must(t, os.WriteFile(sub, []byte("sub"), 0o644))
+	must(t, a.store().UpsertFrame(sub, store.Frame{FrameType: store.FrameTypeLight}))
+	key := "2026-06-05_M_100_S50_IRCUT"
+	if _, err := projectfs.AddFrame(proj, projectfs.SessionLightsSubdir(key), sub, projectfs.ModeSymlink); err != nil {
+		t.Fatal(err)
+	}
+	must(t, os.Rename(root, root+"-unmounted"))
+
+	n, err := a.deleteSessionSubs(proj, key, "/nas/stack.fit")
+	if n != 0 || err == nil {
+		t.Errorf("deleted = %d, err = %v, want nothing deleted and a note", n, err)
+	}
+	if left, _ := a.store().GetFrames([]string{sub}); len(left) != 1 {
+		t.Error("the sub's record was removed")
+	}
+	if hashes, _ := a.store().GetDeletedSubHashes(); len(hashes) != 0 {
+		t.Errorf("tombstones = %v", hashes)
+	}
+}

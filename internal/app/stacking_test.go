@@ -108,3 +108,17 @@ func TestGetStackPlan(t *testing.T) {
 		t.Errorf("gone.fit should be missing: %+v", got["gone.fit"])
 	}
 }
+
+func TestCountMissing(t *testing.T) {
+	dir := t.TempDir()
+	here := filepath.Join(dir, "a.fit")
+	must(t, os.WriteFile(here, []byte("a"), 0o644))
+	link := filepath.Join(dir, "link.fit")
+	must(t, os.Symlink(here, link))
+	dangling := filepath.Join(dir, "dangling.fit")
+	must(t, os.Symlink(filepath.Join(dir, "nope"), dangling))
+	paths := []string{here, link, dangling, filepath.Join(dir, "gone.fit"), filepath.Join(dir, "no", "dir.fit")}
+	if n := countMissing(paths); n != 3 {
+		t.Errorf("countMissing = %d, want 3", n)
+	}
+}
