@@ -4,6 +4,7 @@
   import { CheckForUpdate, GetAppVersion, InstallUpdate, OpenReleasePage, RestartApp } from "$app";
   import type { UpdateInfo, UpdateProgress } from "../../lib/types";
   import { toast } from "../../lib/toast.svelte";
+  import SettingRow from "./SettingRow.svelte";
 
   interface Props {
     /** A running index blocks the restart so it isn't cut short. */
@@ -95,81 +96,73 @@
   });
 </script>
 
-<section class="card">
-  <h2 class="section-title">Updates</h2>
-  <p class="section-desc">
-    Eirin only looks for a new version when you ask here. It never checks in the background or
-    prompts at startup.
-  </p>
+<SettingRow label="Version" hint="Checked only when you ask">
+  <span class="value end">{version || "…"}</span>
+  <button class="btn-ghost small" onclick={check} disabled={checking || installing}>
+    {checking ? "Checking…" : "Check for updates"}
+  </button>
+  {#snippet below()}
+    {#if error}
+      <div class="update-box error" role="alert">{error}</div>
+    {/if}
 
-  <div class="info-row">
-    <span class="info-label">Version</span>
-    <span class="info-value">{version || "…"}</span>
-    <button class="btn-ghost small" onclick={check} disabled={checking || installing}>
-      {checking ? "Checking…" : "Check for updates"}
-    </button>
-  </div>
-
-  {#if error}
-    <div class="update-box error" role="alert">{error}</div>
-  {/if}
-
-  {#if installed}
-    <div class="update-box ok" role="status">
-      <span class="update-msg">
-        Version {info?.latest} is installed. Restart Eirin to start using it.
-        {#if indexRunning}An index is running; restart once it finishes.{/if}
-      </span>
-      <button class="btn-primary small" onclick={restart} disabled={indexRunning}>
-        Restart now
-      </button>
-    </div>
-  {:else if installing}
-    <div class="update-box" role="status">
-      <span class="update-msg">{statusText}</span>
-      <div class="bar" class:indeterminate={percent === null}>
-        <div class="bar-fill" style:width={percent === null ? undefined : `${percent}%`}></div>
-      </div>
-    </div>
-  {:else if info}
-    {#if info.available}
-      <div class="update-box" role="status">
+    {#if installed}
+      <div class="update-box ok" role="status">
         <span class="update-msg">
-          <strong>Version {info.latest}</strong> is available (you have {info.current}).
+          Version {info?.latest} is installed. Restart Eirin to start using it.
+          {#if indexRunning}An index is running; restart once it finishes.{/if}
         </span>
-        {#if info.canInstall}
-          <button class="btn-primary small" onclick={install}>
-            {info.kind === "deb" ? "Download and install…" : "Download and install"}
-          </button>
-        {:else}
-          <button class="btn-ghost small" onclick={openPage}>Open release page</button>
-        {/if}
+        <button class="btn-primary small" onclick={restart} disabled={indexRunning}>
+          Restart now
+        </button>
       </div>
-      {#if !info.canInstall && info.reason}
-        <p class="action-hint">{info.reason} Download the new version from the release page.</p>
-      {:else if info.kind === "deb"}
-        <p class="action-hint">
-          Installed from a .deb package: your system will ask for your password to install the
-          update.
+    {:else if installing}
+      <div class="update-box" role="status">
+        <span class="update-msg">{statusText}</span>
+        <div class="bar" class:indeterminate={percent === null}>
+          <div class="bar-fill" style:width={percent === null ? undefined : `${percent}%`}></div>
+        </div>
+      </div>
+    {:else if info}
+      {#if info.available}
+        <div class="update-box" role="status">
+          <span class="update-msg">
+            <strong>Version {info.latest}</strong> is available (you have {info.current}).
+          </span>
+          {#if info.canInstall}
+            <button class="btn-primary small" onclick={install}>
+              {info.kind === "deb" ? "Download and install…" : "Download and install"}
+            </button>
+          {:else}
+            <button class="btn-ghost small" onclick={openPage}>Open release page</button>
+          {/if}
+        </div>
+        {#if !info.canInstall && info.reason}
+          <p class="note">{info.reason} Download the new version from the release page.</p>
+        {:else if info.kind === "deb"}
+          <p class="note">
+            Installed from a .deb package: your system will ask for your password to install the
+            update.
+          </p>
+        {/if}
+        {#if info.notes}
+          <details class="notes">
+            <summary>What's new</summary>
+            <pre>{info.notes}</pre>
+          </details>
+        {/if}
+      {:else}
+        <p class="note" role="status">
+          {#if info.reason}
+            {info.reason} The latest release is {info.latest}.
+          {:else}
+            You're up to date.
+          {/if}
         </p>
       {/if}
-      {#if info.notes}
-        <details class="notes">
-          <summary>What's new</summary>
-          <pre>{info.notes}</pre>
-        </details>
-      {/if}
-    {:else}
-      <p class="action-hint" role="status">
-        {#if info.reason}
-          {info.reason} The latest release is {info.latest}.
-        {:else}
-          You're up to date.
-        {/if}
-      </p>
     {/if}
-  {/if}
-</section>
+  {/snippet}
+</SettingRow>
 
 <style>
   .update-box {
