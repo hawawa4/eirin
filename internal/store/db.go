@@ -32,14 +32,19 @@ func (s *Store) DBPath() string { return s.path }
 // environment variable is set, it is used as the path; otherwise the platform
 // config directory ($XDG_CONFIG_HOME/eirin/prefs.db on Linux, etc.) is used.
 func NewStore() (*Store, error) {
+	return NewStoreAt(DefaultPath())
+}
+
+// DefaultPath is where NewStore keeps the database.
+func DefaultPath() string {
 	if path := os.Getenv(EnvDBPath); path != "" {
-		return NewStoreAt(path)
+		return path
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		dir = "."
 	}
-	return NewStoreAt(filepath.Join(dir, "eirin", "prefs.db"))
+	return filepath.Join(dir, "eirin", "prefs.db")
 }
 
 // NewStoreAt opens (or creates) a SQLite database at an explicit path.

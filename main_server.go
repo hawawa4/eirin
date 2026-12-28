@@ -17,6 +17,11 @@ var galleryAssets embed.FS
 // desktop app's: the server doesn't ship the Library or Settings at all.
 func assets() fs.FS { return galleryAssets }
 
+// openWindow registers the page; there is no real window on a server.
+func openWindow(wailsApp *application.App, opts application.WebviewWindowOptions) {
+	wailsApp.Window.NewWithOptions(opts)
+}
+
 // services are the Go services visitors can call: only the gallery. The app
 // itself is not bound, so none of its methods are reachable.
 func services(a *app.App) []application.Service {
