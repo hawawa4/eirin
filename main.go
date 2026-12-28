@@ -30,10 +30,8 @@ func main() {
 		},
 	})
 
-	wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+	openWindow(wailsApp, application.WebviewWindowOptions{
 		Title:            "Eirin",
-		Width:            1600,
-		Height:           900,
 		BackgroundColour: application.NewRGBA(15, 17, 26, 255),
 		URL:              "/",
 	})

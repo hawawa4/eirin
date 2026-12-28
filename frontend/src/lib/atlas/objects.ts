@@ -1,7 +1,6 @@
 // ── Object list & catalog search ────────────────────────────────────────────
 
 import type * as app from "$models/app";
-import { isFits } from "../utils";
 import { sphericalMean } from "./fit";
 
 /** A named entry of the object list (ObjectBrowser). */
@@ -27,9 +26,18 @@ export function isFinalImage(e: app.AtlasIndexEntry): boolean {
   return e.frameType === "processed" || e.frameType === "image";
 }
 
-/** The image is a FITS file (otherwise a PNG/JPEG/TIFF rendering). */
-export function isFitsImage(e: app.AtlasIndexEntry): boolean {
-  return isFits(e.name);
+/**
+ * The entry standing for `nasPath` on the Atlas: the picture that has that
+ * file, whichever of its two files (FITS or export) the path is.
+ */
+export function atlasEntryFor(
+  index: app.AtlasIndexEntry[],
+  nasPath: string,
+): app.AtlasIndexEntry | undefined {
+  return (
+    index.find((e) => e.nasPath === nasPath) ??
+    index.find((e) => e.imgPath === nasPath || e.hqPath === nasPath)
+  );
 }
 
 /** Lower-cases and strips spaces/punctuation so "m 42", "M42" and "m-42" all match. */

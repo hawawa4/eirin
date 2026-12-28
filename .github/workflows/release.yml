@@ -24,7 +24,7 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -35,7 +35,7 @@ jobs:
             libglib2.0-dev-bin libgdk-pixbuf2.0-dev librsvg2-common patchelf desktop-file-utils imagemagick
 
       - name: Install nfpm
-        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+        run: go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.48.0
 
       - name: Install Wails3 CLI
         run: go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS3_VERSION }}
@@ -47,11 +47,25 @@ jobs:
         env:
           EIRIN_VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'dev' }}
 
+      # eirin-stack, the native stacker (stacker/, Rust, GPL-3.0-or-later), ships
+      # next to eirin, where Eirin looks for it. rustup installs the toolchain
+      # pinned in stacker/rust-toolchain.toml; ONNX Runtime is linked in.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: stacker
+
+      - name: Build eirin-stack
+        run: |
+          (cd stacker && cargo build --release --locked)
+          cp stacker/target/release/eirin-stack bin/eirin-stack
+          cp stacker/LICENSE bin/eirin-stack-LICENSE.txt
+          bin/eirin-stack --version
+
       - name: Package .zip
         run: |
           mkdir -p dist
           cd bin
-          zip -r ../dist/${{ env.APP_NAME }}-linux-amd64.zip ${{ env.APP_NAME }}
+          zip -r ../dist/${{ env.APP_NAME }}-linux-amd64.zip ${{ env.APP_NAME }} eirin-stack eirin-stack-LICENSE.txt
 
       - name: Package .deb (nfpm)
         run: |
@@ -67,12 +81,16 @@ jobs:
           maintainer: "Hawawa <me@hawawa.org>"
           description: "Local astrophotography library manager"
           homepage: "https://github.com/${{ github.repository }}"
-          license: "MIT"
+          license: "MIT AND GPL-3.0-or-later"
           depends:
             - libwebkit2gtk-4.1-0
           contents:
             - src: ./bin/${{ env.APP_NAME }}
               dst: /usr/bin/${{ env.APP_NAME }}
+            - src: ./bin/eirin-stack
+              dst: /usr/bin/eirin-stack
+            - src: ./bin/eirin-stack-LICENSE.txt
+              dst: /usr/share/doc/${{ env.APP_NAME }}/eirin-stack-LICENSE.txt
             - src: ./build/appicon.png
               dst: /usr/share/pixmaps/${{ env.APP_NAME }}.png
             - src: ./build/linux/${{ env.APP_NAME }}.desktop
@@ -81,17 +99,26 @@ jobs:
           nfpm package -f /tmp/nfpm.yaml -p deb -t dist/${{ env.APP_NAME }}-linux-amd64.deb
 
       - name: Install linuxdeploy + AppImage tooling
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Pinned: the plugin has no releases. Fetched through the authenticated API because
+          # anonymous raw.githubusercontent.com downloads from runners can be refused.
+          GTK_PLUGIN_COMMIT: 3b67a1d1c1b0c8268f57f2bce40fe2d33d409cea
         run: |
-          curl -Lo /tmp/linuxdeploy.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -fL --retry 3 -o /tmp/linuxdeploy.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
           chmod +x /tmp/linuxdeploy.AppImage
-          curl -Lo /tmp/linuxdeploy-plugin-gtk.sh https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/master/linuxdeploy-plugin-gtk.sh
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/linuxdeploy/linuxdeploy-plugin-gtk/contents/linuxdeploy-plugin-gtk.sh?ref=$GTK_PLUGIN_COMMIT" \
+            > /tmp/linuxdeploy-plugin-gtk.sh
           chmod +x /tmp/linuxdeploy-plugin-gtk.sh
           echo "/tmp" >> "$GITHUB_PATH"
 
       - name: Package .AppImage
         run: |
-          mkdir -p appdir/usr/bin appdir/usr/share/applications appdir/usr/share/icons/hicolor/256x256/apps
+          mkdir -p appdir/usr/bin appdir/usr/share/applications appdir/usr/share/icons/hicolor/256x256/apps appdir/usr/share/doc/${{ env.APP_NAME }}
           cp bin/${{ env.APP_NAME }} appdir/usr/bin/${{ env.APP_NAME }}
+          cp bin/eirin-stack appdir/usr/bin/eirin-stack
+          cp bin/eirin-stack-LICENSE.txt appdir/usr/share/doc/${{ env.APP_NAME }}/
           convert build/appicon.png -resize 256x256 appdir/usr/share/icons/hicolor/256x256/apps/${{ env.APP_NAME }}.png
           cp build/linux/${{ env.APP_NAME }}.desktop appdir/usr/share/applications/${{ env.APP_NAME }}.desktop
           export NO_STRIP=true
@@ -105,7 +132,7 @@ jobs:
           mv Eirin*.AppImage dist/${{ env.APP_NAME }}-linux-amd64.AppImage || mv eirin*.AppImage dist/${{ env.APP_NAME }}-linux-amd64.AppImage
 
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.APP_NAME }}-linux-amd64
           path: dist/*
@@ -120,7 +147,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -128,7 +155,7 @@ jobs:
 
       - name: Determine image tags
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository }}-server
           tags: |
@@ -137,7 +164,7 @@ jobs:
             type=raw,value=dev,enable=${{ !startsWith(github.ref, 'refs/tags/') }}
 
       - name: Build and push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
@@ -164,8 +191,23 @@ jobs:
           cd artifacts/${{ env.APP_NAME }}-linux-amd64
           sha256sum * > SHA256SUMS
 
+      # The repository also holds other release lines (e.g. sharpstar-v<version>
+      # for the Siril scripts), so pin the notes' starting point to the previous
+      # app tag instead of letting GitHub pick the most recent release of any kind.
+      - name: Find previous app tag
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PREV=$(gh api "repos/${GITHUB_REPOSITORY}/tags" --paginate --jq '.[].name' \
+            | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V \
+            | awk -v cur="${GITHUB_REF_NAME}" '$0 == cur { exit } { p = $0 } END { print p }')
+          echo "Previous app tag: ${PREV:-none}"
+          echo "tag=${PREV}" >> "$GITHUB_OUTPUT"
+
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: artifacts/**/*
           generate_release_notes: true
+          previous_tag: ${{ steps.prev.outputs.tag }}

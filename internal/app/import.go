@@ -146,13 +146,7 @@ func (a *App) indexImportedFileWithMeta(c ImportCandidate, dirMeta store.DirMeta
 			Instrument: instrument,
 			FrameType:  store.ClassifyFrameType(c.DestPath),
 		}
-		if hdr.RA != 0 && hdr.PixelScale > 0 {
-			ra, dec, ps, rot := hdr.RA, hdr.Dec, hdr.PixelScale, hdr.Rotation
-			frame.RA = &ra
-			frame.Dec = &dec
-			frame.PixelScale = &ps
-			frame.Rotation = &rot
-		}
+		headerPosition(&frame, hdr)
 		if err := a.store().UpsertFrame(c.DestPath, frame); err != nil {
 			slog.Warn("import: upsert", "path", c.DestPath, "err", err)
 		}

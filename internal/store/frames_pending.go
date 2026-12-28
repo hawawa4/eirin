@@ -1,0 +1,52 @@
+package store
+
+import (
+	"sort"
+
+	sq "github.com/Masterminds/squirrel"
+)
+
+// Lists of frames that still need work done on them in the background: Siril
+// analysis (see internal/app/autoanalyze*.go) and the header pointing of
+// frames indexed before it was kept.
+
+// GetFramesToAnalyze returns the non-rejected light, stacked and processed
+// frames under rootPath with neither Siril metrics nor a recorded analysis
+// failure, newest first (recent nights matter most). Callers skip raster
+// files.
+func (s *Store) GetFramesToAnalyze(rootPath string) ([]Frame, error) {
+	frames, err := s.framesUnder(rootPath, sq.And{
+		sq.Eq{"frame_type": []string{FrameTypeLight, FrameTypeStacked, FrameTypeProcessed}},
+		sq.Eq{"rejected": 0},
+		sq.Eq{"quality_analyzed": 0},
+		sq.Eq{"analysis_error": ""},
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.SliceStable(frames, func(i, j int) bool {
+		if frames[i].DateObs != frames[j].DateObs {
+			return frames[i].DateObs > frames[j].DateObs
+		}
+		return frames[i].NasPath < frames[j].NasPath
+	})
+	return frames, nil
+}
+
+// GetUnplacedFrames returns the frames under rootPath that have no position
+// at all (no stored RA/Dec and no plate solve).
+func (s *Store) GetUnplacedFrames(rootPath string) ([]Frame, error) {
+	return s.framesUnder(rootPath, sq.And{
+		sq.Eq{"wcs_solved": 0},
+		sq.Or{sq.Eq{"ra": nil}, sq.Eq{"dec": nil}, sq.And{sq.Eq{"ra": 0}, sq.Eq{"dec": 0}}},
+	})
+}
+
+// SetPointing stores where a frame's header says the telescope pointed, if
+// the frame still has no position (a plate solve or another position wins).
+func (s *Store) SetPointing(path string, ra, dec float64) error {
+	_, err := s.db.Exec(`UPDATE frames SET ra=?, dec=?
+		WHERE nas_path=? AND wcs_solved=0 AND (ra IS NULL OR dec IS NULL OR (ra=0 AND dec=0))`,
+		ra, dec, path)
+	return err
+}

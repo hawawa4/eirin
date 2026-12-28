@@ -10,6 +10,8 @@
     BatchRejectFiles,
     BatchUnrejectFiles,
     SetFilesPublic,
+    LinkImages,
+    UnlinkImages,
     BatchHardDeleteFiles,
     OpenWithSiril,
     AnalyzeFrames,
@@ -29,7 +31,7 @@
     Project,
   } from "../lib/types";
   import { libraryFrameToEntry, plural } from "../lib/utils";
-  import { canBePublic, publishable } from "../lib/library/public";
+  import { canBePublic, linkablePair, partnerPath, publishable } from "../lib/library/public";
   import { copyPaths } from "../lib/clipboard";
   import { makeColumnManager } from "../lib/columnManager";
   import { ui } from "../lib/uiState.svelte";
@@ -274,9 +276,17 @@
   let tabFrames = $derived(
     frames.filter((f) => f.isRejected === showRejected && (!publicOnly || f.isPublic)),
   );
-  let publicCount = $derived(frames.reduce((n, f) => n + (f.isPublic && !f.isRejected ? 1 : 0), 0));
+  // Pictures, not files: a FITS and its export count once.
+  let publicCount = $derived(
+    frames.reduce(
+      (n, f) => n + (f.isPublic && !f.isRejected && !(f.nasPath === f.imgPath && f.hqPath) ? 1 : 0),
+      0,
+    ),
+  );
   /** The Public chip appears once there is something that could be made public. */
-  let hasFinals = $derived(frames.some((f) => canBePublic(f.frameType) && !f.isRejected));
+  let hasFinals = $derived(
+    frames.some((f) => canBePublic(f.frameType, f.isPublic) && !f.isRejected),
+  );
   /** Everything but the type filter, so the type chips can show what each type would add. */
   let nonTypeFilters = $derived.by((): ColFilters => {
     const rest = { ...colFilters };
@@ -746,9 +756,9 @@
   });
 
   async function analyzeGroup(group: LibGroup, force: boolean) {
-    const paths = (force ? group.frames : group.frames.filter((f) => !f.qualityAnalyzed)).map(
-      (f) => f.nasPath,
-    );
+    const paths = (
+      force ? group.frames : group.frames.filter((f) => !f.qualityAnalyzed && !f.analysisError)
+    ).map((f) => f.nasPath);
     if (!paths.length) return;
     analyzingGroup = group.key;
     analysisProgress = null;
@@ -760,7 +770,10 @@
     analyzingGroup = null;
     analysisProgress = null;
     if (ok) {
-      if (errors > 0) toast.error(`Analysis finished with ${plural(errors, "error")}`);
+      if (errors > 0)
+        toast.error(
+          `Analysis finished with ${plural(errors, "error")}. Frames Siril can't read are skipped from now on (Re-analyze retries them)`,
+        );
       else toast.success(`Analyzed ${plural(paths.length, "frame")} in “${group.label}”`);
     }
     reload();
@@ -782,7 +795,13 @@
       return f !== undefined && f.isRejected !== rejected;
     });
     if (list.length === 0) return true;
-    const changed = new Set(list);
+    // A picture is public with both its files, so the other file follows.
+    const changed = new SvelteSet(list);
+    for (const p of list) {
+      const f = frameByPath.get(p);
+      const other = f ? partnerPath(f) : "";
+      if (other && frameByPath.has(other)) changed.add(other);
+    }
     const applyFlag = (value: boolean) => {
       const flip = (f: app.LibraryFrame) =>
         changed.has(f.nasPath) ? { ...f, isRejected: value } : f;
@@ -857,6 +876,35 @@
       );
     }
     return true;
+  }
+
+  /** Links a processed FITS and an image export (two selected files) as one picture. */
+  async function linkSelected(paths: string[]) {
+    const pair = linkablePair(paths, frameByPath);
+    if (!pair) {
+      toast.info("Select one processed FITS and one PNG/JPEG/TIFF image to link them");
+      return;
+    }
+    const ok = await attempt(async () => {
+      await LinkImages(pair.proc.nasPath, pair.img.nasPath);
+      return true;
+    }, "Could not link the images");
+    if (ok) {
+      toast.success(`${pair.img.fileName} is now the image of ${pair.proc.fileName}`);
+      await reload();
+    }
+  }
+
+  /** Separates a picture's two files. */
+  async function unlinkFile(path: string) {
+    const ok = await attempt(async () => {
+      await UnlinkImages(path);
+      return true;
+    }, "Could not unlink the images");
+    if (ok) {
+      toast.success("Unlinked: the two files are separate pictures now");
+      await reload();
+    }
   }
 
   /** The `p` key: publish the current/selected images, or unpublish them if all already are. */
@@ -977,6 +1025,8 @@
         isRejected: frame.isRejected,
         frameType: frame.frameType,
         isPublic: frame.isPublic,
+        linkedTo: partnerPath(frame) || undefined,
+        linkable: linkablePair(paths, frameByPath) !== null,
       },
       sirilAvailable: sirilAvailable && paths.length === 1,
       selectionCount: paths.length,
@@ -1030,7 +1080,9 @@
             analyzingGroup !== null
               ? "An analysis is already running"
               : group.unanalyzedCount === 0
-                ? "Every frame is analyzed — use Re-analyze"
+                ? group.failedCount > 0
+                  ? `Nothing left to analyze (${plural(group.failedCount, "frame")} couldn't be analyzed and are skipped) — use Re-analyze to retry them`
+                  : "Every frame is analyzed — use Re-analyze"
                 : undefined,
           run: () => analyzeGroup(group, false),
         },
@@ -1294,6 +1346,9 @@
       publishable={selectedFinals.length}
       allPublic={selectedFinals.length > 0 && selectedFinals.every((f) => f.isPublic)}
       onsetpublic={(v) => setPublic([...selectedPaths], v)}
+      onlink={linkablePair([...selectedPaths], frameByPath)
+        ? () => linkSelected([...selectedPaths])
+        : undefined}
     />
   {/if}
 
@@ -1435,7 +1490,8 @@
           onnext={nextPath ? () => setCursor(nextPath) : undefined}
           onreject={() => applyReject([path], true)}
           onrestore={() => applyReject([path], false)}
-          onsetpublic={canBePublic(previewFrame.frameType) && !previewFrame.isRejected
+          onsetpublic={canBePublic(previewFrame.frameType, previewFrame.isPublic) &&
+          !previewFrame.isRejected
             ? (v) => setPublic([path], v)
             : undefined}
           ondelete={() => askDelete([path])}
@@ -1494,6 +1550,14 @@
     onsetpublic={(_entry, v) => {
       closeCtx();
       setPublic(ctxPaths, v);
+    }}
+    onlink={() => {
+      closeCtx();
+      linkSelected(ctxPaths);
+    }}
+    onunlink={(entry) => {
+      closeCtx();
+      unlinkFile(entry.path);
     }}
     onharddelete={() => {
       closeCtx();

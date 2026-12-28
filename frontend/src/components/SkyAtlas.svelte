@@ -20,9 +20,9 @@
   import { PreviewCache, type PreviewTarget } from "../lib/atlas/previews";
   import { levelFor } from "../lib/images";
   import {
+    atlasEntryFor,
     buildObjectGroups,
     isFinalImage,
-    isFitsImage,
     objectKey,
     topFrame,
     type ObjectGroup,
@@ -50,7 +50,7 @@
     theme?: Theme;
     /** Desktop app: fullscreen is the native window rather than the browser's. */
     desktopMode?: boolean;
-    /** The public gallery: no file names or format switch, and nothing points at the library. */
+    /** The public gallery: no file names, and nothing points at the library. */
     gallery?: boolean;
     /** A library scan is running (the empty state says so instead of offering one). */
     scanning?: boolean;
@@ -59,6 +59,8 @@
     onshowobject?: (object: string) => void;
     /** Called once, when the first load has finished and is drawn on screen. */
     onready?: () => void;
+    /** Opens the Universe view on a picture's target. */
+    onshowin3d?: (nasPath: string) => void;
     /** Switch to another tab (empty-state shortcuts). */
     onnavigate?: (mode: "import" | "library" | "projects" | "coverage") => void;
   }
@@ -76,6 +78,7 @@
     onnavigate,
     onshowobject,
     onready,
+    onshowin3d,
   }: Props = $props();
 
   let palette = $derived(atlasPalette(theme));
@@ -94,19 +97,11 @@
   let loading = $state(true);
   let loadError = $state("");
 
-  // Only final (processed) images are shown, as either FITS or PNG/JPEG/TIFF.
-  // Format: null = automatic (FITS, unless there are only raster images).
-  type ImageFormat = "fits" | "png";
-  let formatChoice = $state<ImageFormat | null>(null);
-  let finals = $derived(index.filter(isFinalImage));
+  // Only final (processed) images are shown, each picture once: the backend
+  // sends one entry per picture, carrying both its files (high quality or not).
+  let visibleIndex = $derived(index.filter(isFinalImage));
   /** Nothing to draw: the controls are hidden and the status card explains why. */
-  let hasFinals = $derived(!loading && !loadError && finals.length > 0);
-  let fitsCount = $derived(finals.filter(isFitsImage).length);
-  let pngCount = $derived(finals.length - fitsCount);
-  let format = $derived<ImageFormat>(
-    formatChoice ?? (fitsCount === 0 && pngCount > 0 ? "png" : "fits"),
-  );
-  let visibleIndex = $derived(finals.filter((e) => isFitsImage(e) === (format === "fits")));
+  let hasFinals = $derived(!loading && !loadError && visibleIndex.length > 0);
   let objectGroups = $derived(buildObjectGroups(visibleIndex));
 
   let showLabels = $state(true);
@@ -159,6 +154,7 @@
   const previews = new PreviewCache(
     () => cacheVersion++,
     (entry, err) => toast.error(`Couldn't load preview for ${entry.name}: ${String(err)}`),
+    () => ui.highQuality,
   );
   let sizesBusy = $derived(cacheVersion >= 0 ? sizeQueue.busy : 0);
   let previewsBusy = $derived(cacheVersion >= 0 ? previews.loadingCount : 0);
@@ -246,6 +242,18 @@
     previewTimer = setTimeout(() => previews.sync(previewTargets()), 150);
   });
 
+  // The high quality switch: each picture swaps to its other file once that has loaded.
+  let syncedHq = ui.highQuality;
+  $effect(() => {
+    const hq = ui.highQuality;
+    if (hq === syncedHq) return;
+    syncedHq = hq;
+    untrack(() => {
+      previews.refile();
+      previews.sync(previewTargets());
+    });
+  });
+
   // Frame sizes for footprints: fetched for frames in view once the camera settles.
   let lazyTimer: ReturnType<typeof setTimeout> | null = null;
   $effect(() => {
@@ -293,7 +301,7 @@
   }
 
   function fitAll() {
-    fitTargets(targetsOf(visibleIndex.length > 0 ? visibleIndex : finals), {
+    fitTargets(targetsOf(visibleIndex), {
       panel: panelShown,
     });
   }
@@ -474,14 +482,13 @@
 
   /** Centres on one frame and overlays it (the viewer library's "Show on Sky Atlas"). */
   export function focusFrame(nasPath: string) {
-    const e = index.find((x) => x.nasPath === nasPath);
+    const e = atlasEntryFor(index, nasPath);
     if (!e) {
       pendingFocusPath = loading ? nasPath : null;
       return;
     }
     pendingFocusPath = null;
     if (!isFinalImage(e)) return; // raw stacks aren't shown
-    formatChoice = isFitsImage(e) ? "fits" : "png";
     pendingFit = false;
     selectOnly(e);
     fitTargets(targetsOf([e]), { cluster: false, panel: true });
@@ -624,6 +631,10 @@
         case "F":
           toggleImmersive(desktopMode);
           break;
+        case "q":
+        case "Q":
+          ui.highQuality = !ui.highQuality;
+          break;
         case "Escape":
           if (immersive.on) exitImmersive();
           else stopTour();
@@ -654,6 +665,10 @@
       case "t":
       case "T":
         startTour();
+        break;
+      case "q":
+      case "Q":
+        ui.highQuality = !ui.highQuality;
         break;
       case "?":
         helpOpen = !helpOpen;
@@ -717,7 +732,6 @@
       sizeQueue.reset();
       previews.clear();
       overlayPaths = [];
-      formatChoice = null;
       focus = null;
       fixes = {};
       loading = true;
@@ -750,12 +764,15 @@
       .catch((err) => toast.error(`Couldn't load the star catalog: ${String(err)}`));
 
     const unsubUpdated = Events.On("library:updated", () => loadIndex(false));
+    // The Atlas shows only public images: marking one in the Library must show here.
+    const unsubPublic = Events.On("library:public-changed", () => loadIndex(false));
 
     return () => {
       ro.disconnect();
       cam.stopAnim();
       if (lazyTimer) clearTimeout(lazyTimer);
       unsubUpdated();
+      unsubPublic();
     };
   });
 
@@ -799,17 +816,10 @@
     {rootPath}
     {loading}
     error={loadError}
-    indexed={finals.length}
-    visible={visibleIndex.length}
-    {format}
-    otherCount={format === "fits" ? pngCount : fitsCount}
+    indexed={visibleIndex.length}
     onretry={() => {
       loading = true;
       loadIndex(true);
-    }}
-    onswitchformat={() => {
-      formatChoice = format === "fits" ? "png" : "fits";
-      requestFit();
     }}
     {onscan}
     {gallery}
@@ -843,30 +853,9 @@
     />
   {/if}
 
-  <!-- Top-right control cluster: frame filter, show everything, tour, labels, help -->
+  <!-- Top-right control cluster: show everything, tour, labels, help -->
   {#if !touring && hasFinals}
     <div class="atlas-controls">
-      {#if !gallery}
-        <div class="seg" role="group" aria-label="Final images, by format">
-          <span class="seg-label">Final images</span>
-          <button
-            class="seg-btn"
-            class:active={format === "fits"}
-            aria-pressed={format === "fits"}
-            title="Processed FITS images"
-            onclick={() => (formatChoice = "fits")}
-            >FITS <span class="seg-count">{fitsCount}</span></button
-          >
-          <button
-            class="seg-btn"
-            class:active={format === "png"}
-            aria-pressed={format === "png"}
-            title="Exported PNG, JPEG and TIFF images"
-            onclick={() => (formatChoice = "png")}
-            >PNG <span class="seg-count">{pngCount}</span></button
-          >
-        </div>
-      {/if}
       <button
         class="ctl-btn"
         class:active={everythingShown}
@@ -880,6 +869,13 @@
         disabled={tourFrames.length === 0}
         title="Pan from image to image (T)"
         onclick={startTour}>▶ Tour</button
+      >
+      <button
+        class="ctl-btn"
+        class:active={ui.highQuality}
+        aria-pressed={ui.highQuality}
+        title="High quality: show the processed FITS (full dynamic range, heavier) instead of the image export (Q)"
+        onclick={() => (ui.highQuality = !ui.highQuality)}>HQ</button
       >
       <button
         class="ctl-btn"
@@ -916,21 +912,6 @@
     </div>
   {/if}
 
-  {#if !touring && hasFinals && !ui.atlasHintDismissed && sizesBusy === 0 && previewsBusy === 0 && !panelShown}
-    <div class="atlas-hint" role="note">
-      <span
-        >Drag to pan · scroll to zoom · click an image to preview it · Shift-click to compare</span
-      >
-      <span><kbd>T</kbd> tour · <kbd>/</kbd> find an object · <kbd>?</kbd> help</span>
-      <button
-        class="hint-close"
-        aria-label="Dismiss hint"
-        title="Don't show this again"
-        onclick={() => (ui.atlasHintDismissed = true)}>✕</button
-      >
-    </div>
-  {/if}
-
   {#if sizesBusy > 0 || previewsBusy > 0}
     <div class="atlas-busy" role="status">
       <div class="busy-spinner" aria-hidden="true"></div>
@@ -945,15 +926,7 @@
   {/if}
 
   {#if hoveredEntry && !touring && !cam.isPanning && !helpOpen}
-    <AtlasTooltip
-      entry={hoveredEntry}
-      x={hoverX}
-      y={hoverY}
-      boundsW={cam.w}
-      boundsH={cam.h}
-      overlaid={overlayPaths.includes(hoveredEntry.nasPath)}
-      selected={panelEntry?.nasPath === hoveredEntry.nasPath && overlay.length === 1}
-    />
+    <AtlasTooltip entry={hoveredEntry} x={hoverX} y={hoverY} boundsW={cam.w} boundsH={cam.h} />
   {/if}
 
   {#if panelEntry && panelShown}
@@ -969,6 +942,7 @@
       onclearall={clearSelection}
       onfixchange={(fix) => panelEntry && setFix(panelEntry.nasPath, fix)}
       onopen={onframeopen}
+      {onshowin3d}
       onmenu={openFrameMenu}
       {gallery}
     />
@@ -990,6 +964,7 @@
       fullscreen={immersive.on}
       onfullscreen={() => toggleImmersive(desktopMode)}
       onstop={stopTour}
+      hq={{ value: ui.highQuality, onchange: (v) => (ui.highQuality = v) }}
       autohide={immersive.on}
       bind:visible={controlsVisible}
     />
@@ -1048,15 +1023,6 @@
     gap: 8px;
     z-index: 40;
   }
-  .seg {
-    display: flex;
-    background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    overflow: hidden;
-    backdrop-filter: blur(2px);
-  }
-  .seg-btn,
   .ctl-btn {
     display: flex;
     align-items: center;
@@ -1069,29 +1035,12 @@
     border: none;
     cursor: pointer;
   }
-  .seg-label {
-    display: flex;
-    align-items: center;
-    padding: 5px 12px;
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-  .seg-label + .seg-btn,
-  .seg-btn + .seg-btn {
-    border-left: 1px solid var(--border);
-  }
-  .seg-count {
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-  }
   .ctl-btn {
     background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
     border: 1px solid var(--border);
     border-radius: 5px;
     backdrop-filter: blur(2px);
   }
-  .seg-btn:hover:not(.active),
   .ctl-btn:hover:not(.active) {
     color: var(--text-primary);
     background: var(--bg-row-hover);
@@ -1100,7 +1049,6 @@
     opacity: 0.45;
     cursor: default;
   }
-  .seg-btn.active,
   .ctl-btn.active {
     background: var(--accent);
     color: var(--accent-contrast);
@@ -1159,47 +1107,6 @@
   }
 
   /* Background-loading indicator, bottom-centre */
-  .atlas-hint {
-    position: absolute;
-    bottom: 16px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 5;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 4px 14px;
-    max-width: min(760px, calc(100% - 120px));
-    padding: 6px 8px 6px 14px;
-    background: color-mix(in srgb, var(--bg-panel) 88%, transparent);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
-  }
-  .atlas-hint kbd {
-    font-family: inherit;
-    font-size: var(--fs-xs);
-    color: var(--text-primary);
-    border: 1px solid var(--border-accent);
-    border-radius: 3px;
-    padding: 0 4px;
-  }
-  .hint-close {
-    width: 22px;
-    height: 22px;
-    padding: 0;
-    background: transparent;
-    border: none;
-    border-radius: 4px;
-    color: var(--text-dim);
-    cursor: pointer;
-  }
-  .hint-close:hover {
-    color: var(--text-primary);
-    background: var(--bg-row-hover);
-  }
 
   .atlas-busy {
     position: absolute;

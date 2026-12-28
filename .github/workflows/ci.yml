@@ -21,13 +21,13 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - uses: extractions/setup-just@v2
+      - uses: extractions/setup-just@v4
 
       - name: Install system deps
         run: |
@@ -56,3 +56,29 @@ jobs:
       # The headless viewer (-tags server) compiles different files and must stay read-only
       - name: Test (server build)
         run: just test-server
+
+  stacker:
+    name: Stacker (eirin-stack)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: stacker
+
+      # The GPU tests skip on runners without a GPU
+      - name: Test
+        working-directory: stacker
+        run: cargo test --release --locked --lib
+
+  siril-scripts:
+    name: Siril scripts (EirinStack)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      # Pure Python with a fake Siril and a fake eirin-stack; the window tests skip without PyQt6
+      - name: Test
+        working-directory: siril/stack
+        run: python3 -m unittest discover -s tests

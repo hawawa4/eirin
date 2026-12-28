@@ -1,15 +1,28 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
   import {
+    AddFramesToProject,
+    CancelProjectCheck,
+    GetProjectCheck,
+    HardDeleteFile,
+    KeepProjectFrames,
+    RejectFile,
+    StartProjectCheck,
+    UnkeepProjectFrames,
+    UnrejectFile,
     ListProjects,
     GetProjectLibraryFrames,
     GetProjectOutputFiles,
+    GetNightSessions,
+    GetStackQueue,
     RemoveFramesFromProject,
     OpenFolder,
   } from "$app";
+  import { Events } from "@wailsio/runtime";
   import type * as app from "$models/app";
   import { ui } from "../lib/uiState.svelte";
-  import { toast } from "../lib/toast.svelte";
+  import { attempt, toast } from "../lib/toast.svelte";
   import { describeAddResult, type ProjectFrameType } from "../lib/projects/frames";
   import { plural } from "../lib/utils";
   import ProjectSidebar from "./projects/ProjectSidebar.svelte";
@@ -21,6 +34,18 @@
   import AddFramesModal from "./projects/AddFramesModal.svelte";
   import SaveOutputsModal from "./projects/SaveOutputsModal.svelte";
   import FrameContextMenu, { type FrameMenuTarget } from "./projects/FrameContextMenu.svelte";
+  import NightSessions from "./projects/NightSessions.svelte";
+  import StackForm from "./projects/StackForm.svelte";
+  import StackProgress from "./projects/StackProgress.svelte";
+  import StackQueue from "./projects/StackQueue.svelte";
+  import ProjectCheck from "./projects/ProjectCheck.svelte";
+  import BlinkModal from "./BlinkModal.svelte";
+  import { checkState, ensureCheckListener, isChecking } from "../lib/projects/check.svelte";
+  import {
+    ensureStackingListener,
+    isRunning,
+    stackingState,
+  } from "../lib/projects/stacking.svelte";
 
   interface Props {
     rootFolder: string;
@@ -33,6 +58,8 @@
     sirilAvailable?: boolean;
     /** Switches to the Library focused on this frame. */
     onopeninlibrary?: (nasPath: string) => void;
+    /** Library files were rejected, restored or deleted from here. */
+    onlibrarychanged?: () => void;
   }
 
   let {
@@ -42,6 +69,7 @@
     onscan,
     sirilAvailable = false,
     onopeninlibrary,
+    onlibrarychanged,
   }: Props = $props();
 
   // ── Project list ──────────────────────────────────────────────────────────
@@ -104,6 +132,46 @@
     })();
   }
 
+  // ── Stack queue ───────────────────────────────────────────────────────────
+  let queueOpen = $state(false);
+  let queue = $state<app.StackQueue | null>(null);
+  let queueLoading = $state(false);
+  let queueError = $state("");
+  let queueReq = 0;
+
+  async function loadQueue(): Promise<void> {
+    const req = ++queueReq;
+    queueLoading = true;
+    try {
+      const q = await GetStackQueue();
+      if (req !== queueReq) return;
+      queue = q;
+      queueError = "";
+    } catch (e) {
+      if (req !== queueReq) return;
+      queueError = String(e);
+    } finally {
+      if (req === queueReq) queueLoading = false;
+    }
+  }
+
+  // Load on mount, and again if the library root changes.
+  $effect(() => {
+    void rootFolder;
+    untrack(() => void loadQueue());
+  });
+
+  function openQueue() {
+    queueOpen = true;
+    frameMenu = null;
+    void loadQueue();
+  }
+
+  function onQueueCreated(made: app.Project[]) {
+    const ids = new Set(made.map((p) => p.id));
+    projects = [...made, ...projects.filter((p) => !ids.has(p.id))];
+  }
+
   // ── Selected project's frames ─────────────────────────────────────────────
   let frames = $state<app.LibraryFrame[]>([]);
   let framesLoading = $state(false);
@@ -115,15 +183,27 @@
       frames = [];
       framesError = "";
     }
+    if (selected?.id !== p.id) {
+      sessions = [];
+      sessionsError = "";
+      check = null;
+    }
     selected = p;
+    queueOpen = false;
     frameMenu = null;
     ui.lastProjectId = p.id;
+    void reloadSessions();
+    void reloadCheck();
     return reloadFrames();
   }
 
   function clearSelection() {
     framesReq++;
+    sessionsReq++;
+    checkReq++;
+    check = null;
     selected = null;
+    sessions = [];
     frames = [];
     framesError = "";
     framesLoading = false;
@@ -150,6 +230,225 @@
 
   let projectFramePaths = $derived(new Set(frames.map((f) => f.nasPath)));
 
+  // ── Nightly projects: sessions ────────────────────────────────────────────
+  let sessions = $state<app.NightSession[]>([]);
+  let sessionsLoading = $state(false);
+  let sessionsError = $state("");
+  let sessionsReq = 0;
+
+  async function reloadSessions(): Promise<void> {
+    const proj = selected;
+    if (!proj || proj.kind !== "nightly") return;
+    const req = ++sessionsReq;
+    sessionsLoading = true;
+    sessionsError = "";
+    try {
+      const list = await GetNightSessions(proj.folder);
+      if (req !== sessionsReq) return;
+      sessions = list ?? [];
+    } catch (e) {
+      if (req !== sessionsReq) return;
+      sessionsError = String(e);
+    } finally {
+      if (req === sessionsReq) sessionsLoading = false;
+    }
+  }
+
+  // ── Frame check ───────────────────────────────────────────────────────────
+  // Siril analyzes the project's lights (on its own when lights are added)
+  // and the ones that look bad can be reviewed in Blink, with the reasons.
+  ensureCheckListener();
+  let check = $state<app.ProjectCheck | null>(null);
+  let checkReq = 0;
+
+  async function reloadCheck(): Promise<void> {
+    const proj = selected;
+    if (!proj) return;
+    const req = ++checkReq;
+    try {
+      const c = await GetProjectCheck(proj.folder);
+      if (req === checkReq) check = c;
+    } catch {
+      /* the banner just stays as it was; frames show their own errors */
+    }
+  }
+
+  /** Live progress of the selected project's check (events beat the last reload). */
+  let checkProgress = $derived(
+    selected ? (checkState.progress[selected.folder] ?? check?.progress ?? null) : null,
+  );
+
+  // Reload as frames get analyzed (every few, so suspects show up early) and at the end.
+  let lastCheckDone = -1;
+  let lastCheckPhase = "";
+  $effect(() => {
+    const p = checkProgress;
+    if (!p || !selected || p.projectFolder !== selected.folder) return;
+    const phaseChanged = p.phase !== lastCheckPhase;
+    const stepped = isChecking(p) && p.done !== lastCheckDone && p.done % 10 === 0;
+    lastCheckPhase = p.phase;
+    lastCheckDone = p.done;
+    if ((phaseChanged && !isChecking(p)) || stepped) untrack(() => void reloadCheck());
+  });
+
+  function startCheck() {
+    const proj = selected;
+    if (!proj) return;
+    void attempt(() => StartProjectCheck(proj.folder), "Couldn't start the frame check");
+  }
+
+  function cancelCheck() {
+    if (selected) void CancelProjectCheck(selected.folder);
+  }
+
+  // Review: Blink over the suspects, with their reasons. Reject marks the frame
+  // rejected in the library and takes it out of the project; Keep stops
+  // suggesting it here. Both can be undone while the review is open.
+  let review = $state<{
+    folder: string;
+    frames: app.LibraryFrame[];
+    notes: Record<string, string[]>;
+  } | null>(null);
+  const reviewKept = new SvelteSet<string>();
+  /** A frame was rejected, restored or deleted during the review. */
+  let reviewTouchedLibrary = false;
+
+  function openReview() {
+    if (!selected || !check?.suspects.length) return;
+    reviewKept.clear();
+    reviewTouchedLibrary = false;
+    review = {
+      folder: selected.folder,
+      frames: check.suspects.map((s) => s.frame),
+      notes: Object.fromEntries(
+        check.suspects.map((s) => [s.frame.nasPath, s.issues.map((i) => i.text)]),
+      ),
+    };
+  }
+
+  function closeReview() {
+    review = null;
+    if (reviewTouchedLibrary) onlibrarychanged?.();
+    void reloadFrames();
+    void reloadSessions();
+    void reloadCheck();
+  }
+
+  function setReviewRejected(path: string, rejected: boolean) {
+    if (!review) return;
+    review.frames = review.frames.map((f) =>
+      f.nasPath === path ? { ...f, isRejected: rejected } : f,
+    );
+  }
+
+  async function reviewReject(path: string) {
+    const r = review;
+    if (!r) return;
+    setReviewRejected(path, true);
+    const ok = await attempt(async () => {
+      await RejectFile(path);
+      await RemoveFramesFromProject(r.folder, [path]);
+      return true;
+    }, "Couldn't reject the frame");
+    if (!ok) setReviewRejected(path, false);
+    reviewTouchedLibrary = true;
+  }
+
+  async function reviewRestore(path: string) {
+    const r = review;
+    if (!r) return;
+    setReviewRejected(path, false);
+    const ok = await attempt(async () => {
+      await UnrejectFile(path);
+      await AddFramesToProject(r.folder, [path], "symlink");
+      return true;
+    }, "Couldn't restore the frame");
+    if (!ok) setReviewRejected(path, true);
+    reviewTouchedLibrary = true;
+  }
+
+  async function reviewKeep(path: string) {
+    const r = review;
+    if (!r) return;
+    const keep = !reviewKept.has(path);
+    if (keep) reviewKept.add(path);
+    else reviewKept.delete(path);
+    const ok = await attempt(async () => {
+      await (keep ? KeepProjectFrames(r.folder, [path]) : UnkeepProjectFrames(r.folder, [path]));
+      return true;
+    }, "Couldn't save the choice");
+    if (!ok) {
+      if (keep) reviewKept.delete(path);
+      else reviewKept.add(path);
+    }
+  }
+
+  async function reviewDelete(path: string) {
+    const r = review;
+    if (!r) return;
+    const ok = await attempt(async () => {
+      await RemoveFramesFromProject(r.folder, [path]);
+      await HardDeleteFile(path);
+      return true;
+    }, "Couldn't delete the frame");
+    if (!ok || !review) return;
+    reviewTouchedLibrary = true;
+    review.frames = review.frames.filter((f) => f.nasPath !== path);
+    toast.success("Deleted the frame from disk");
+    if (review.frames.length === 0) closeReview();
+  }
+
+  // ── Stacking ──────────────────────────────────────────────────────────────
+  ensureStackingListener();
+  let showStackForm = $state(false);
+  let stackSessions = $state<app.NightSession[]>([]);
+  let stackStatus = $derived(stackingState.status);
+  let stackBusy = $derived(isRunning(stackStatus));
+  /** The job's status, when it belongs to the selected project and isn't dismissed. */
+  let projectStack = $derived(
+    stackStatus &&
+      selected &&
+      stackStatus.projectFolder === selected.folder &&
+      !stackingState.dismissed
+      ? stackStatus
+      : null,
+  );
+
+  // Refresh frames and nights as nights finish (subs may be deleted) and at the end.
+  let lastResults = -1;
+  let lastPhase = "";
+  $effect(() => {
+    const s = stackStatus;
+    if (!s || !selected || s.projectFolder !== selected.folder) return;
+    const n = s.results.length;
+    if (n !== lastResults || s.phase !== lastPhase) {
+      const changed = lastResults !== -1 || lastPhase !== "";
+      lastResults = n;
+      lastPhase = s.phase;
+      if (changed) {
+        untrack(() => {
+          void reloadSessions();
+          void reloadFrames();
+        });
+      }
+    }
+  });
+
+  $effect(() => {
+    return Events.On("library:updated", () => {
+      if (active !== false) {
+        void reloadSessions();
+        void loadQueue();
+        void reloadCheck();
+      }
+    });
+  });
+
+  function openStackForm(chosen: app.NightSession[] = []) {
+    stackSessions = chosen;
+    showStackForm = true;
+  }
+
   async function removeFrames(paths: string[]) {
     const proj = selected;
     if (!proj) return;
@@ -160,7 +459,10 @@
       toast.error(`Couldn't remove frames: ${String(e)}`);
       throw e;
     } finally {
-      if (selected?.id === proj.id) await reloadFrames();
+      if (selected?.id === proj.id) {
+        void reloadCheck();
+        await reloadFrames();
+      }
     }
   }
 
@@ -217,15 +519,17 @@
     toast.success(`Created project “${p.name}”`);
   }
 
-  function onRemoved(p: app.Project, folderDeleted: boolean) {
+  function onRemoved(p: app.Project, folderDeleted: boolean, markedDone: boolean) {
     removeTarget = null;
     projects = projects.filter((x) => x.id !== p.id);
     if (selected?.id === p.id) clearSelection();
     if (ui.lastProjectId === p.id) ui.lastProjectId = null;
+    void loadQueue();
+    const queueNote = markedDone ? " Marked done in the stack queue." : "";
     if (folderDeleted) {
-      toast.success(`Deleted project “${p.name}” and its folder`);
+      toast.success(`Deleted project “${p.name}” and its folder.${queueNote}`);
     } else {
-      toast.success(`Removed “${p.name}” from the list. Its folder is still on disk.`, {
+      toast.success(`Removed “${p.name}” from the list. Its folder is still on disk.${queueNote}`, {
         action: { label: "Open folder", run: () => OpenFolder(p.folder) },
         timeout: 8000,
       });
@@ -238,13 +542,15 @@
     if (result.added > 0) toast.success(msg);
     else toast.info(msg);
     void reloadFrames();
+    void reloadSessions();
+    void reloadCheck();
   }
 </script>
 
 <div class="projects-layout">
   <ProjectSidebar
     {projects}
-    selectedId={selected?.id ?? null}
+    selectedId={queueOpen ? null : (selected?.id ?? null)}
     loading={loadingProjects}
     error={projectsError}
     {projectsFolder}
@@ -253,10 +559,28 @@
     onretry={() => void loadProjects()}
     {sirilAvailable}
     onremove={(p) => (removeTarget = p)}
+    queueCount={queue?.entries.length ?? null}
+    queueActive={queueOpen}
+    onqueue={openQueue}
+    stackingFolder={stackBusy ? (stackStatus?.projectFolder ?? null) : null}
   />
 
   <main class="project-detail">
-    {#if !selected}
+    {#if queueOpen}
+      <div class="detail-body">
+        <StackQueue
+          {queue}
+          loading={queueLoading}
+          error={queueError}
+          {rootFolder}
+          {projectsFolder}
+          onretry={() => void loadQueue()}
+          onchanged={() => void loadQueue()}
+          oncreated={onQueueCreated}
+          onopenproject={(id) => selectProjectById(id)}
+        />
+      </div>
+    {:else if !selected}
       <div class="empty-detail">
         <div class="empty-icon" aria-hidden="true">◫</div>
         {#if !projectsFolder}
@@ -272,13 +596,40 @@
       <ProjectHeader
         project={selected}
         {sirilAvailable}
+        {stackBusy}
         onremove={() => (removeTarget = selected)}
+        onstack={() => openStackForm()}
       />
 
       <!-- The one scroll area for the project: frames, then outputs. -->
       <div class="detail-body">
+        {#if projectStack}
+          <StackProgress status={projectStack} {sirilAvailable} />
+        {/if}
+        <ProjectCheck
+          {check}
+          progress={checkProgress}
+          {sirilAvailable}
+          onstart={startCheck}
+          oncancel={cancelCheck}
+          onreview={openReview}
+        />
+        {#if selected.kind === "nightly"}
+          <NightSessions
+            projectId={selected.id}
+            {sessions}
+            loading={sessionsLoading}
+            error={sessionsError}
+            {sirilAvailable}
+            busy={stackBusy}
+            onretry={() => void reloadSessions()}
+            onadd={() => (pickerType = "light")}
+            onstack={(chosen) => openStackForm(chosen)}
+          />
+        {/if}
         <ProjectFrames
           projectId={selected.id}
+          kind={selected.kind}
           {frames}
           loading={framesLoading}
           error={framesError}
@@ -288,14 +639,16 @@
           onframecontextmenu={(e, frame, paths) =>
             (frameMenu = { x: e.clientX, y: e.clientY, frame, paths })}
         />
-        <ProjectOutputs
-          folder={selected.folder}
-          files={outputs}
-          loaded={outputsLoaded}
-          error={outputsError}
-          onsave={() => (showSave = true)}
-          {sirilAvailable}
-        />
+        {#if selected.kind !== "nightly"}
+          <ProjectOutputs
+            folder={selected.folder}
+            files={outputs}
+            loaded={outputsLoaded}
+            error={outputsError}
+            onsave={() => (showSave = true)}
+            {sirilAvailable}
+          />
+        {/if}
       </div>
     {/if}
   </main>
@@ -334,6 +687,31 @@
     onremove={removeFrames}
     ondeleted={() => void reloadFrames()}
     {onopeninlibrary}
+  />
+{/if}
+
+{#if showStackForm && selected}
+  <StackForm
+    project={selected}
+    {rootFolder}
+    sessions={stackSessions}
+    onclose={() => (showStackForm = false)}
+    onstarted={() => (showStackForm = false)}
+  />
+{/if}
+
+{#if review && review.frames.length > 0}
+  <BlinkModal
+    frames={review.frames}
+    title="Frames that look bad — {review.frames.length}"
+    notes={review.notes}
+    rejectHint="Reject it in the library and remove it from this project"
+    kept={reviewKept}
+    onclose={closeReview}
+    onreject={(p) => void reviewReject(p)}
+    onrestore={(p) => void reviewRestore(p)}
+    onkeep={(p) => void reviewKeep(p)}
+    onharddelete={(p) => void reviewDelete(p)}
   />
 {/if}
 

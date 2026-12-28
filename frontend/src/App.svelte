@@ -19,6 +19,7 @@
   import StorageView from "./components/StorageView.svelte";
   import SkyAtlas from "./components/SkyAtlas.svelte";
   import SlideshowView from "./components/SlideshowView.svelte";
+  import UniverseView from "./components/UniverseView.svelte";
   import CoverageView from "./components/CoverageView.svelte";
   import Toaster from "./components/Toaster.svelte";
   import { loadUiState } from "./lib/uiState.svelte";
@@ -31,6 +32,8 @@
   import { isModalOpen } from "./lib/keys";
   import type { LibraryFocusFilter } from "./lib/library/filters";
   import { exitImmersive, immersive } from "./lib/shell/immersive.svelte";
+  import { ensureStackingListener } from "./lib/projects/stacking.svelte";
+  import { ensureAutoAnalysisListener } from "./lib/analysis/autoAnalysis.svelte";
 
   const PREF_ROOT_FOLDER = "root_folder";
   const PREF_LIBRARY_COLUMN_CONFIG = "library_column_config";
@@ -111,6 +114,8 @@
   } | null>(null);
   let projectsView = $state<{ selectProjectById: (id: number) => void } | null>(null);
   let skyAtlas = $state<{ focusFrame: (nasPath: string) => void } | null>(null);
+  let universeView = $state<{ focusPicture: (path: string) => void } | null>(null);
+  let slideshowView = $state<{ showPicture: (path: string) => void } | null>(null);
 
   // Fullscreen belongs to the view that asked for it (slideshow / atlas tour).
   $effect(() => {
@@ -144,6 +149,8 @@
       return;
     }
     if (desktopMode) {
+      ensureStackingListener(); // the header shows a running stack from any tab
+      ensureAutoAnalysisListener(); // and the background analysis
       const [siril, pf] = await Promise.allSettled([CheckSiril(), GetProjectsFolder()]);
       if (siril.status === "fulfilled") sirilInfo = siril.value;
       if (pf.status === "fulfilled") projectsFolder = pf.value;
@@ -252,10 +259,26 @@
     skyAtlas?.focusFrame(nasPath);
   }
 
+  async function showIn3d(nasPath: string) {
+    setMode("universe");
+    await tick();
+    universeView?.focusPicture(nasPath);
+  }
+
+  async function showInSlideshow(nasPath: string) {
+    setMode("slideshow");
+    await tick();
+    slideshowView?.showPicture(nasPath);
+  }
+
   async function openProject(project: Project) {
+    await openProjectById(project.id);
+  }
+
+  async function openProjectById(id: number) {
     setMode("projects");
     await tick();
-    projectsView?.selectProjectById(project.id);
+    projectsView?.selectProjectById(id);
   }
 </script>
 
@@ -271,6 +294,8 @@
       onthemechange={(t) => {
         theme = t;
       }}
+      onopenproject={desktopMode && projectsFolder ? openProjectById : undefined}
+      showAnalysis={desktopMode}
     />
   {/if}
 
@@ -286,8 +311,7 @@
         <p class="empty-title">No library folder yet</p>
         {#if desktopMode}
           <p class="empty-sub">
-            Choose the folder (usually on your NAS) that holds or will hold your astrophotography
-            data. Eirin catalogs it in place and never moves your files.
+            Choose the folder that holds your astrophotography data. Files are never moved.
           </p>
           <button class="btn-primary btn-large" onclick={selectFolder}>Choose library folder</button
           >
@@ -331,6 +355,7 @@
               active={appMode === "projects"}
               onscan={() => startScan()}
               onopeninlibrary={openInLibrary}
+              onlibrarychanged={() => libraryView?.reload()}
             />
           </div>
         {/if}
@@ -360,6 +385,21 @@
               onnavigate={setMode}
               onshowobject={(object) => showFilteredInLibrary({ object })}
               onready={preloadLibrary}
+              onshowin3d={showIn3d}
+            />
+          </div>
+        {/if}
+
+        {#if visited.universe}
+          <div class="view" class:hidden={appMode !== "universe"}>
+            <UniverseView
+              bind:this={universeView}
+              rootPath={rootFolder}
+              active={appMode === "universe"}
+              {theme}
+              onshowonatlas={showOnAtlas}
+              onslideshow={showInSlideshow}
+              onscan={() => startScan()}
             />
           </div>
         {/if}
@@ -367,6 +407,7 @@
         {#if visited.slideshow}
           <div class="view" class:hidden={appMode !== "slideshow"}>
             <SlideshowView
+              bind:this={slideshowView}
               rootPath={rootFolder}
               active={appMode === "slideshow"}
               {desktopMode}

@@ -99,7 +99,6 @@ func (a *App) GetLightCoverage(rootPath string) (LightCoverage, error) {
 	estimate := objectEstimator(frames, finals)
 
 	var placed, unplaced []coverage.Sub
-	samples := map[string][]string{}
 	scopeFrames := map[string]int{}
 	for _, f := range frames {
 		s := coverage.Sub{
@@ -108,9 +107,6 @@ func (a *App) GetLightCoverage(rootPath string) (LightCoverage, error) {
 			PixelScale: derefFloat(f.PixelScale), Rotation: derefFloat(f.Rotation),
 		}
 		scopeFrames[s.Scope]++
-		if len(samples[s.Scope]) < maxSizeProbes {
-			samples[s.Scope] = append(samples[s.Scope], s.Path)
-		}
 		switch {
 		case hasPosition(f):
 			s.RA, s.Dec = *f.RA, *f.Dec
@@ -123,11 +119,7 @@ func (a *App) GetLightCoverage(rootPath string) (LightCoverage, error) {
 		placed = append(placed, s)
 	}
 
-	fields := map[string]coverage.Field{}
-	for scope, paths := range samples {
-		sz := a.scopeSize(scope, paths)
-		fields[scope] = coverage.Field{Width: sz[0], Height: sz[1], PixelScale: scales[scope]}
-	}
+	fields := a.scopeFields(frames, scales)
 
 	out := LightCoverage{
 		Clusters: toCoverageClusters(coverage.Build(placed, fields), fields),
@@ -136,6 +128,24 @@ func (a *App) GetLightCoverage(rootPath string) (LightCoverage, error) {
 		Processed: a.processedFootprints(finals),
 	}
 	return out, nil
+}
+
+// scopeFields returns the sensor geometry of each telescope among frames:
+// its size read from one of its frames' headers (cached per scope) and its
+// pixel scale from scales.
+func (a *App) scopeFields(frames []store.Frame, scales map[string]float64) map[string]coverage.Field {
+	samples := map[string][]string{}
+	for _, f := range frames {
+		if len(samples[f.Telescope]) < maxSizeProbes {
+			samples[f.Telescope] = append(samples[f.Telescope], f.NasPath)
+		}
+	}
+	fields := make(map[string]coverage.Field, len(samples))
+	for scope, paths := range samples {
+		sz := a.scopeSize(scope, paths)
+		fields[scope] = coverage.Field{Width: sz[0], Height: sz[1], PixelScale: scales[scope]}
+	}
+	return fields
 }
 
 // objectEstimator returns a function that estimates where an OBJECT tag

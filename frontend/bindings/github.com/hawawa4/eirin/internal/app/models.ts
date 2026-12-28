@@ -7,10 +7,22 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as graxpert$0 from "../graxpert/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as importer$0 from "../importer/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as nativestack$0 from "../nativestack/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as siril$0 from "../siril/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as stacking$0 from "../stacking/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as stackqueue$0 from "../stackqueue/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as time$0 from "../../../../../time/models.js";
@@ -30,8 +42,9 @@ export class AddFramesResult {
     "alreadyPresent": number;
 
     /**
-     * Skipped lists NAS paths not added because their frame type (stacked,
-     * processed, image, unknown) has no place in a Siril project.
+     * Skipped lists NAS paths not added because their frame type has no
+     * place in the project (processed, image, unknown; in a nightly project,
+     * anything but lights).
      */
     "skipped": string[];
 
@@ -168,6 +181,14 @@ export class AtlasIndexEntry {
      */
     "telescope": string;
 
+    /**
+     * ImgPath and HQPath are the picture's PNG/JPEG/TIFF export and processed
+     * FITS ("" when it has none). NasPath is the one that carries the WCS (the
+     * FITS, else the export): what its size is read from.
+     */
+    "imgPath": string;
+    "hqPath": string;
+
     /** Creates a new AtlasIndexEntry instance. */
     constructor($$source: Partial<AtlasIndexEntry> = {}) {
         if (!("nasPath" in $$source)) {
@@ -197,6 +218,12 @@ export class AtlasIndexEntry {
         if (!("telescope" in $$source)) {
             this["telescope"] = "";
         }
+        if (!("imgPath" in $$source)) {
+            this["imgPath"] = "";
+        }
+        if (!("hqPath" in $$source)) {
+            this["hqPath"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -207,6 +234,79 @@ export class AtlasIndexEntry {
     static createFrom($$source: any = {}): AtlasIndexEntry {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new AtlasIndexEntry($$parsedSource as Partial<AtlasIndexEntry>);
+    }
+}
+
+/**
+ * AutoAnalysisStatus is the background analysis state, emitted as
+ * "autoanalysis:progress".
+ */
+export class AutoAnalysisStatus {
+    "enabled": boolean;
+    "phase": string;
+
+    /**
+     * Total frames to analyze in this pass, Done so far, Errors among them.
+     */
+    "total": number;
+    "done": number;
+    "errors": number;
+
+    /**
+     * Current is the file name being analyzed; WaitingFor what it waits for.
+     */
+    "current": string;
+    "waitingFor": string;
+
+    /**
+     * Error is why the last pass couldn't run (no Siril, unreadable library).
+     */
+    "error": string;
+
+    /**
+     * LastRun is when the last pass ended (RFC 3339, "" = not yet).
+     */
+    "lastRun": string;
+
+    /** Creates a new AutoAnalysisStatus instance. */
+    constructor($$source: Partial<AutoAnalysisStatus> = {}) {
+        if (!("enabled" in $$source)) {
+            this["enabled"] = false;
+        }
+        if (!("phase" in $$source)) {
+            this["phase"] = "";
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("errors" in $$source)) {
+            this["errors"] = 0;
+        }
+        if (!("current" in $$source)) {
+            this["current"] = "";
+        }
+        if (!("waitingFor" in $$source)) {
+            this["waitingFor"] = "";
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("lastRun" in $$source)) {
+            this["lastRun"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AutoAnalysisStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AutoAnalysisStatus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AutoAnalysisStatus($$parsedSource as Partial<AutoAnalysisStatus>);
     }
 }
 
@@ -282,6 +382,45 @@ export class CatalogObject {
     static createFrom($$source: any = {}): CatalogObject {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new CatalogObject($$parsedSource as Partial<CatalogObject>);
+    }
+}
+
+/**
+ * CheckIssue is one reason a frame looks bad.
+ */
+export class CheckIssue {
+    /**
+     * Metric is "unreadable", "fwhm", "stars" or "background".
+     */
+    "metric": string;
+    "text": string;
+    "value": number;
+    "typical": number;
+
+    /** Creates a new CheckIssue instance. */
+    constructor($$source: Partial<CheckIssue> = {}) {
+        if (!("metric" in $$source)) {
+            this["metric"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("value" in $$source)) {
+            this["value"] = 0;
+        }
+        if (!("typical" in $$source)) {
+            this["typical"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CheckIssue instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CheckIssue {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CheckIssue($$parsedSource as Partial<CheckIssue>);
     }
 }
 
@@ -602,6 +741,152 @@ export class FileEntry {
 }
 
 /**
+ * FrameStat is one light as the stacker measures it.
+ */
+export class FrameStat {
+    /**
+     * Set is the frames filtered together: the session of a nightly project,
+     * "" in a standard one.
+     */
+    "set": string;
+    "fwhm": number;
+    "roundness": number;
+
+    /**
+     * 0–1
+     */
+    "background": number;
+    "stars": number;
+
+    /**
+     * RegStars weighs the FWHM into the filter's wFWHM (see
+     * nativestack.Measurement).
+     */
+    "regStars": number;
+
+    /** Creates a new FrameStat instance. */
+    constructor($$source: Partial<FrameStat> = {}) {
+        if (!("set" in $$source)) {
+            this["set"] = "";
+        }
+        if (!("fwhm" in $$source)) {
+            this["fwhm"] = 0;
+        }
+        if (!("roundness" in $$source)) {
+            this["roundness"] = 0;
+        }
+        if (!("background" in $$source)) {
+            this["background"] = 0;
+        }
+        if (!("stars" in $$source)) {
+            this["stars"] = 0;
+        }
+        if (!("regStars" in $$source)) {
+            this["regStars"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FrameStat instance from a string or object.
+     */
+    static createFrom($$source: any = {}): FrameStat {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new FrameStat($$parsedSource as Partial<FrameStat>);
+    }
+}
+
+/**
+ * FrameStats is what is known of the lights a stack would use.
+ */
+export class FrameStats {
+    /**
+     * lights to stack
+     */
+    "total": number;
+
+    /**
+     * those already measured
+     */
+    "measured": FrameStat[];
+
+    /** Creates a new FrameStats instance. */
+    constructor($$source: Partial<FrameStats> = {}) {
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("measured" in $$source)) {
+            this["measured"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FrameStats instance from a string or object.
+     */
+    static createFrom($$source: any = {}): FrameStats {
+        const $$createField1_0 = $$createType7;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("measured" in $$parsedSource) {
+            $$parsedSource["measured"] = $$createField1_0($$parsedSource["measured"]);
+        }
+        return new FrameStats($$parsedSource as Partial<FrameStats>);
+    }
+}
+
+/**
+ * FrameSuspect is a frame of a project that looks bad.
+ */
+export class FrameSuspect {
+    "frame": LibraryFrame;
+    "issues": CheckIssue[];
+
+    /** Creates a new FrameSuspect instance. */
+    constructor($$source: Partial<FrameSuspect> = {}) {
+        if (!("frame" in $$source)) {
+            this["frame"] = (new LibraryFrame());
+        }
+        if (!("issues" in $$source)) {
+            this["issues"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new FrameSuspect instance from a string or object.
+     */
+    static createFrom($$source: any = {}): FrameSuspect {
+        const $$createField0_0 = $$createType8;
+        const $$createField1_0 = $$createType10;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("frame" in $$parsedSource) {
+            $$parsedSource["frame"] = $$createField0_0($$parsedSource["frame"]);
+        }
+        if ("issues" in $$parsedSource) {
+            $$parsedSource["issues"] = $$createField1_0($$parsedSource["issues"]);
+        }
+        return new FrameSuspect($$parsedSource as Partial<FrameSuspect>);
+    }
+}
+
+/**
+ * GraXpertInfo describes the detected (or user-configured) GraXpert
+ * installation. Re-exported from the graxpert package for Wails binding
+ * compatibility.
+ */
+export const GraXpertInfo = graxpert$0.Info;
+
+/**
+ * GraXpertInfo describes the detected (or user-configured) GraXpert
+ * installation. Re-exported from the graxpert package for Wails binding
+ * compatibility.
+ */
+export type GraXpertInfo = graxpert$0.Info;
+
+/**
  * ImportCandidate is a file in the source folder not yet in the library.
  * Re-exported from the importer package for Wails binding compatibility.
  */
@@ -693,6 +978,14 @@ export class LibraryFrame {
     "isPublic": boolean;
 
     /**
+     * ImgPath and HQPath are the files of the picture this final file belongs
+     * to: its PNG/JPEG/TIFF export and its processed FITS ("" when it has no
+     * such file). Only set for final images (see App.GetPictures).
+     */
+    "imgPath": string;
+    "hqPath": string;
+
+    /**
      * Plate solve results (zero when not solved)
      */
     "ra": number;
@@ -727,6 +1020,12 @@ export class LibraryFrame {
     "snr": number;
     "starCount": number;
     "qualityAnalyzed": boolean;
+
+    /**
+     * AnalysisError is set when Siril definitively failed on this frame; it is
+     * then skipped by "Analyze" until the user forces a re-analysis.
+     */
+    "analysisError": string;
 
     /**
      * Moon phase at capture time (0=new moon, 1=full moon; -1 when dateObs unavailable)
@@ -777,6 +1076,12 @@ export class LibraryFrame {
         if (!("isPublic" in $$source)) {
             this["isPublic"] = false;
         }
+        if (!("imgPath" in $$source)) {
+            this["imgPath"] = "";
+        }
+        if (!("hqPath" in $$source)) {
+            this["hqPath"] = "";
+        }
         if (!("ra" in $$source)) {
             this["ra"] = 0;
         }
@@ -812,6 +1117,9 @@ export class LibraryFrame {
         }
         if (!("qualityAnalyzed" in $$source)) {
             this["qualityAnalyzed"] = false;
+        }
+        if (!("analysisError" in $$source)) {
+            this["analysisError"] = "";
         }
         if (!("moonPhase" in $$source)) {
             this["moonPhase"] = 0;
@@ -874,10 +1182,10 @@ export class LightCoverage {
      * Creates a new LightCoverage instance from a string or object.
      */
     static createFrom($$source: any = {}): LightCoverage {
-        const $$createField0_0 = $$createType7;
-        const $$createField1_0 = $$createType7;
-        const $$createField2_0 = $$createType9;
-        const $$createField3_0 = $$createType11;
+        const $$createField0_0 = $$createType12;
+        const $$createField1_0 = $$createType12;
+        const $$createField2_0 = $$createType14;
+        const $$createField3_0 = $$createType16;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("clusters" in $$parsedSource) {
             $$parsedSource["clusters"] = $$createField0_0($$parsedSource["clusters"]);
@@ -892,6 +1200,159 @@ export class LightCoverage {
             $$parsedSource["processed"] = $$createField3_0($$parsedSource["processed"]);
         }
         return new LightCoverage($$parsedSource as Partial<LightCoverage>);
+    }
+}
+
+/**
+ * NativeStackerInfo describes the detected (or configured) eirin-stack
+ * executable.
+ */
+export const NativeStackerInfo = nativestack$0.Info;
+
+/**
+ * NativeStackerInfo describes the detected (or configured) eirin-stack
+ * executable.
+ */
+export type NativeStackerInfo = nativestack$0.Info;
+
+/**
+ * NativeStackerReport is eirin-stack's own check of its setup (GPU, ONNX
+ * Runtime, models, catalogues).
+ */
+export const NativeStackerReport = nativestack$0.Report;
+
+/**
+ * NativeStackerReport is eirin-stack's own check of its setup (GPU, ONNX
+ * Runtime, models, catalogues).
+ */
+export type NativeStackerReport = nativestack$0.Report;
+
+/**
+ * NightSession is one session (night × object × telescope × filter) of a
+ * nightly project.
+ */
+export class NightSession {
+    "key": string;
+    "night": string;
+    "object": string;
+    "telescope": string;
+    "filter": string;
+
+    /**
+     * lights in the session folder
+     */
+    "subs": number;
+
+    /**
+     * their total exposure, seconds
+     */
+    "exposure": number;
+
+    /**
+     * lights whose library file is gone
+     */
+    "missing": number;
+
+    /**
+     * Stack is the session's latest stack, nil if it hasn't been stacked.
+     */
+    "stack": NightStack | null;
+
+    /** Creates a new NightSession instance. */
+    constructor($$source: Partial<NightSession> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("night" in $$source)) {
+            this["night"] = "";
+        }
+        if (!("object" in $$source)) {
+            this["object"] = "";
+        }
+        if (!("telescope" in $$source)) {
+            this["telescope"] = "";
+        }
+        if (!("filter" in $$source)) {
+            this["filter"] = "";
+        }
+        if (!("subs" in $$source)) {
+            this["subs"] = 0;
+        }
+        if (!("exposure" in $$source)) {
+            this["exposure"] = 0;
+        }
+        if (!("missing" in $$source)) {
+            this["missing"] = 0;
+        }
+        if (!("stack" in $$source)) {
+            this["stack"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new NightSession instance from a string or object.
+     */
+    static createFrom($$source: any = {}): NightSession {
+        const $$createField8_0 = $$createType18;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("stack" in $$parsedSource) {
+            $$parsedSource["stack"] = $$createField8_0($$parsedSource["stack"]);
+        }
+        return new NightSession($$parsedSource as Partial<NightSession>);
+    }
+}
+
+/**
+ * NightStack is a finished per-night stack.
+ */
+export class NightStack {
+    "path": string;
+    "name": string;
+    "stackCount": number;
+    "livetime": number;
+    "subsDeleted": boolean;
+    "createdAt": string;
+
+    /**
+     * the stack file is still in the library
+     */
+    "exists": boolean;
+
+    /** Creates a new NightStack instance. */
+    constructor($$source: Partial<NightStack> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("stackCount" in $$source)) {
+            this["stackCount"] = 0;
+        }
+        if (!("livetime" in $$source)) {
+            this["livetime"] = 0;
+        }
+        if (!("subsDeleted" in $$source)) {
+            this["subsDeleted"] = false;
+        }
+        if (!("createdAt" in $$source)) {
+            this["createdAt"] = "";
+        }
+        if (!("exists" in $$source)) {
+            this["exists"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new NightStack instance from a string or object.
+     */
+    static createFrom($$source: any = {}): NightStack {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new NightStack($$parsedSource as Partial<NightStack>);
     }
 }
 
@@ -918,7 +1379,7 @@ export class PagedLightFrames {
      * Creates a new PagedLightFrames instance from a string or object.
      */
     static createFrom($$source: any = {}): PagedLightFrames {
-        const $$createField0_0 = $$createType13;
+        const $$createField0_0 = $$createType19;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("frames" in $$parsedSource) {
             $$parsedSource["frames"] = $$createField0_0($$parsedSource["frames"]);
@@ -977,6 +1438,12 @@ export class Project {
     "folder": string;
     "createdAt": string;
 
+    /**
+     * Kind is "standard" (stack everything into one picture) or "nightly"
+     * (per-night stacking: one stack per session, then the subs can go).
+     */
+    "kind": string;
+
     /** Creates a new Project instance. */
     constructor($$source: Partial<Project> = {}) {
         if (!("id" in $$source)) {
@@ -994,6 +1461,9 @@ export class Project {
         if (!("createdAt" in $$source)) {
             this["createdAt"] = "";
         }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -1004,6 +1474,133 @@ export class Project {
     static createFrom($$source: any = {}): Project {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new Project($$parsedSource as Partial<Project>);
+    }
+}
+
+/**
+ * ProjectCheck is the result of a project's frame check.
+ */
+export class ProjectCheck {
+    /**
+     * Lights counts the project's light frames known to the library (rejected
+     * ones aren't checked); Analyzed those with quality metrics, Failed those
+     * Siril couldn't read, and Pending those not analyzed yet.
+     */
+    "lights": number;
+    "analyzed": number;
+    "failed": number;
+    "pending": number;
+
+    /**
+     * Suspects are the frames that look bad, worst first, without the ones
+     * the user chose to keep (counted in Kept).
+     */
+    "suspects": FrameSuspect[];
+    "kept": number;
+
+    /**
+     * Progress is the check's analysis state (phase "" if none since startup).
+     */
+    "progress": ProjectCheckProgress;
+
+    /** Creates a new ProjectCheck instance. */
+    constructor($$source: Partial<ProjectCheck> = {}) {
+        if (!("lights" in $$source)) {
+            this["lights"] = 0;
+        }
+        if (!("analyzed" in $$source)) {
+            this["analyzed"] = 0;
+        }
+        if (!("failed" in $$source)) {
+            this["failed"] = 0;
+        }
+        if (!("pending" in $$source)) {
+            this["pending"] = 0;
+        }
+        if (!("suspects" in $$source)) {
+            this["suspects"] = [];
+        }
+        if (!("kept" in $$source)) {
+            this["kept"] = 0;
+        }
+        if (!("progress" in $$source)) {
+            this["progress"] = (new ProjectCheckProgress());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ProjectCheck instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ProjectCheck {
+        const $$createField4_0 = $$createType21;
+        const $$createField6_0 = $$createType22;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("suspects" in $$parsedSource) {
+            $$parsedSource["suspects"] = $$createField4_0($$parsedSource["suspects"]);
+        }
+        if ("progress" in $$parsedSource) {
+            $$parsedSource["progress"] = $$createField6_0($$parsedSource["progress"]);
+        }
+        return new ProjectCheck($$parsedSource as Partial<ProjectCheck>);
+    }
+}
+
+/**
+ * ProjectCheckProgress is the state of a project's frame check, emitted as
+ * "projectcheck:progress".
+ */
+export class ProjectCheckProgress {
+    "projectFolder": string;
+    "phase": string;
+
+    /**
+     * frames to analyze
+     */
+    "total": number;
+
+    /**
+     * frames analyzed so far
+     */
+    "done": number;
+
+    /**
+     * frames Siril couldn't analyze
+     */
+    "errors": number;
+    "error": string;
+
+    /** Creates a new ProjectCheckProgress instance. */
+    constructor($$source: Partial<ProjectCheckProgress> = {}) {
+        if (!("projectFolder" in $$source)) {
+            this["projectFolder"] = "";
+        }
+        if (!("phase" in $$source)) {
+            this["phase"] = "";
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("errors" in $$source)) {
+            this["errors"] = 0;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ProjectCheckProgress instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ProjectCheckProgress {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ProjectCheckProgress($$parsedSource as Partial<ProjectCheckProgress>);
     }
 }
 
@@ -1162,6 +1759,677 @@ export class SnapshotStatus {
 }
 
 /**
+ * StackInput is one existing stack in a standard project's stacks/ folder.
+ */
+export class StackInput {
+    "name": string;
+
+    /**
+     * the library file the project entry points at
+     */
+    "path": string;
+
+    /**
+     * StackCount is the stack's STACKCNT (subs in it): its weight in the
+     * merge. 0 means the header doesn't say, and the stack counts as one sub.
+     */
+    "stackCount": number;
+    "livetime": number;
+
+    /**
+     * the file it points at is gone
+     */
+    "missing": boolean;
+
+    /** Creates a new StackInput instance. */
+    constructor($$source: Partial<StackInput> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("stackCount" in $$source)) {
+            this["stackCount"] = 0;
+        }
+        if (!("livetime" in $$source)) {
+            this["livetime"] = 0;
+        }
+        if (!("missing" in $$source)) {
+            this["missing"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackInput instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackInput {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new StackInput($$parsedSource as Partial<StackInput>);
+    }
+}
+
+/**
+ * StackPlan describes what stacking a standard project would do.
+ */
+export class StackPlan {
+    "lights": number;
+    "stacks": StackInput[];
+
+    /**
+     * Telescope is the Seestar model detected from the frames ("" if unknown);
+     * Filter is their FILTER (IRCUT, LP).
+     */
+    "telescope": string;
+    "filter": string;
+
+    /**
+     * Mosaic is how far the lights' pointings spread, for the native engine's
+     * framing (auto = mosaic when Mosaic.Mosaic); nil when too few lights
+     * have a position.
+     */
+    "mosaic": stacking$0.MosaicSpread | null;
+
+    /** Creates a new StackPlan instance. */
+    constructor($$source: Partial<StackPlan> = {}) {
+        if (!("lights" in $$source)) {
+            this["lights"] = 0;
+        }
+        if (!("stacks" in $$source)) {
+            this["stacks"] = [];
+        }
+        if (!("telescope" in $$source)) {
+            this["telescope"] = "";
+        }
+        if (!("filter" in $$source)) {
+            this["filter"] = "";
+        }
+        if (!("mosaic" in $$source)) {
+            this["mosaic"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackPlan instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackPlan {
+        const $$createField1_0 = $$createType24;
+        const $$createField4_0 = $$createType26;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("stacks" in $$parsedSource) {
+            $$parsedSource["stacks"] = $$createField1_0($$parsedSource["stacks"]);
+        }
+        if ("mosaic" in $$parsedSource) {
+            $$parsedSource["mosaic"] = $$createField4_0($$parsedSource["mosaic"]);
+        }
+        return new StackPlan($$parsedSource as Partial<StackPlan>);
+    }
+}
+
+/**
+ * StackQueue is the queue: its settings, its entries (most recently
+ * captured first) and the entries currently hidden as done.
+ */
+export class StackQueue {
+    "settings": StackQueueSettings;
+    "entries": StackQueueEntry[];
+    "done": StackQueueDone[];
+
+    /** Creates a new StackQueue instance. */
+    constructor($$source: Partial<StackQueue> = {}) {
+        if (!("settings" in $$source)) {
+            this["settings"] = (new StackQueueSettings());
+        }
+        if (!("entries" in $$source)) {
+            this["entries"] = [];
+        }
+        if (!("done" in $$source)) {
+            this["done"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueue instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueue {
+        const $$createField0_0 = $$createType27;
+        const $$createField1_0 = $$createType29;
+        const $$createField2_0 = $$createType31;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("settings" in $$parsedSource) {
+            $$parsedSource["settings"] = $$createField0_0($$parsedSource["settings"]);
+        }
+        if ("entries" in $$parsedSource) {
+            $$parsedSource["entries"] = $$createField1_0($$parsedSource["entries"]);
+        }
+        if ("done" in $$parsedSource) {
+            $$parsedSource["done"] = $$createField2_0($$parsedSource["done"]);
+        }
+        return new StackQueue($$parsedSource as Partial<StackQueue>);
+    }
+}
+
+/**
+ * StackQueueCreate asks for a project from the entry Key, named Name ("" =
+ * its suggested name).
+ */
+export class StackQueueCreate {
+    "key": string;
+    "name": string;
+
+    /** Creates a new StackQueueCreate instance. */
+    constructor($$source: Partial<StackQueueCreate> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueueCreate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueueCreate {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new StackQueueCreate($$parsedSource as Partial<StackQueueCreate>);
+    }
+}
+
+/**
+ * StackQueueCreated is the outcome of one StackQueueCreate.
+ */
+export class StackQueueCreated {
+    "key": string;
+
+    /**
+     * nil if it couldn't be created
+     */
+    "project": Project | null;
+
+    /**
+     * subs added to it
+     */
+    "added": number;
+    "error": string;
+
+    /** Creates a new StackQueueCreated instance. */
+    constructor($$source: Partial<StackQueueCreated> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("project" in $$source)) {
+            this["project"] = null;
+        }
+        if (!("added" in $$source)) {
+            this["added"] = 0;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueueCreated instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueueCreated {
+        const $$createField1_0 = $$createType33;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("project" in $$parsedSource) {
+            $$parsedSource["project"] = $$createField1_0($$parsedSource["project"]);
+        }
+        return new StackQueueCreated($$parsedSource as Partial<StackQueueCreated>);
+    }
+}
+
+/**
+ * StackQueueDone is an entry the user marked done, hidden until DoneUntil.
+ * Marking an entry with several names marks each (Keys, Also: the names
+ * besides Object); they are listed, and undone, together.
+ */
+export class StackQueueDone {
+    "key": string;
+    "keys": string[];
+    "object": string;
+    "also": string[];
+    "telescope": string;
+    "filter": string;
+
+    /**
+     * RFC 3339
+     */
+    "doneAt": string;
+
+    /**
+     * RFC 3339
+     */
+    "doneUntil": string;
+
+    /** Creates a new StackQueueDone instance. */
+    constructor($$source: Partial<StackQueueDone> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("keys" in $$source)) {
+            this["keys"] = [];
+        }
+        if (!("object" in $$source)) {
+            this["object"] = "";
+        }
+        if (!("also" in $$source)) {
+            this["also"] = [];
+        }
+        if (!("telescope" in $$source)) {
+            this["telescope"] = "";
+        }
+        if (!("filter" in $$source)) {
+            this["filter"] = "";
+        }
+        if (!("doneAt" in $$source)) {
+            this["doneAt"] = "";
+        }
+        if (!("doneUntil" in $$source)) {
+            this["doneUntil"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueueDone instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueueDone {
+        const $$createField1_0 = $$createType0;
+        const $$createField3_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("keys" in $$parsedSource) {
+            $$parsedSource["keys"] = $$createField1_0($$parsedSource["keys"]);
+        }
+        if ("also" in $$parsedSource) {
+            $$parsedSource["also"] = $$createField3_0($$parsedSource["also"]);
+        }
+        return new StackQueueDone($$parsedSource as Partial<StackQueueDone>);
+    }
+}
+
+/**
+ * StackQueueEntry is an object × telescope × filter with subs from enough
+ * recent nights. Object names shot at the same spot (see stackqueue.Build)
+ * are one entry: Object is the one with the most subs, Also the others.
+ */
+export class StackQueueEntry {
+    "key": string;
+
+    /**
+     * Keys are those of all its names (Key first), as done marks store them.
+     */
+    "keys": string[];
+    "object": string;
+    "also": string[];
+    "telescope": string;
+    "filter": string;
+
+    /**
+     * oldest first
+     */
+    "nights": StackQueueNight[];
+    "subs": number;
+
+    /**
+     * seconds
+     */
+    "exposure": number;
+
+    /**
+     * SuggestedName is the default name of its project.
+     */
+    "suggestedName": string;
+
+    /**
+     * LastProject is the last project created from the entry, if it still exists.
+     */
+    "lastProject": Project | null;
+
+    /** Creates a new StackQueueEntry instance. */
+    constructor($$source: Partial<StackQueueEntry> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("keys" in $$source)) {
+            this["keys"] = [];
+        }
+        if (!("object" in $$source)) {
+            this["object"] = "";
+        }
+        if (!("also" in $$source)) {
+            this["also"] = [];
+        }
+        if (!("telescope" in $$source)) {
+            this["telescope"] = "";
+        }
+        if (!("filter" in $$source)) {
+            this["filter"] = "";
+        }
+        if (!("nights" in $$source)) {
+            this["nights"] = [];
+        }
+        if (!("subs" in $$source)) {
+            this["subs"] = 0;
+        }
+        if (!("exposure" in $$source)) {
+            this["exposure"] = 0;
+        }
+        if (!("suggestedName" in $$source)) {
+            this["suggestedName"] = "";
+        }
+        if (!("lastProject" in $$source)) {
+            this["lastProject"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueueEntry instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueueEntry {
+        const $$createField1_0 = $$createType0;
+        const $$createField3_0 = $$createType0;
+        const $$createField6_0 = $$createType35;
+        const $$createField10_0 = $$createType33;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("keys" in $$parsedSource) {
+            $$parsedSource["keys"] = $$createField1_0($$parsedSource["keys"]);
+        }
+        if ("also" in $$parsedSource) {
+            $$parsedSource["also"] = $$createField3_0($$parsedSource["also"]);
+        }
+        if ("nights" in $$parsedSource) {
+            $$parsedSource["nights"] = $$createField6_0($$parsedSource["nights"]);
+        }
+        if ("lastProject" in $$parsedSource) {
+            $$parsedSource["lastProject"] = $$createField10_0($$parsedSource["lastProject"]);
+        }
+        return new StackQueueEntry($$parsedSource as Partial<StackQueueEntry>);
+    }
+}
+
+/**
+ * StackQueueNight is one night of a queue entry.
+ */
+export const StackQueueNight = stackqueue$0.Night;
+
+/**
+ * StackQueueNight is one night of a queue entry.
+ */
+export type StackQueueNight = stackqueue$0.Night;
+
+/**
+ * StackQueueRef names a stack queue entry.
+ */
+export class StackQueueRef {
+    "key": string;
+    "object": string;
+    "also": string[];
+    "telescope": string;
+    "filter": string;
+
+    /**
+     * DoneDays is how long marking it done hides it.
+     */
+    "doneDays": number;
+
+    /** Creates a new StackQueueRef instance. */
+    constructor($$source: Partial<StackQueueRef> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("object" in $$source)) {
+            this["object"] = "";
+        }
+        if (!("also" in $$source)) {
+            this["also"] = [];
+        }
+        if (!("telescope" in $$source)) {
+            this["telescope"] = "";
+        }
+        if (!("filter" in $$source)) {
+            this["filter"] = "";
+        }
+        if (!("doneDays" in $$source)) {
+            this["doneDays"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackQueueRef instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackQueueRef {
+        const $$createField2_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("also" in $$parsedSource) {
+            $$parsedSource["also"] = $$createField2_0($$parsedSource["also"]);
+        }
+        return new StackQueueRef($$parsedSource as Partial<StackQueueRef>);
+    }
+}
+
+/**
+ * StackQueueSettings are the queue's settings (see stackqueue.Settings).
+ */
+export const StackQueueSettings = stackqueue$0.Settings;
+
+/**
+ * StackQueueSettings are the queue's settings (see stackqueue.Settings).
+ */
+export type StackQueueSettings = stackqueue$0.Settings;
+
+/**
+ * StackingOptions are the stacking form's values (see stacking.Options).
+ */
+export const StackingOptions = stacking$0.Options;
+
+/**
+ * StackingOptions are the stacking form's values (see stacking.Options).
+ */
+export type StackingOptions = stacking$0.Options;
+
+/**
+ * StackingResult is the outcome of one stack: a project stack, or one
+ * session of a nightly project.
+ */
+export class StackingResult {
+    /**
+     * session key; "" for a project stack
+     */
+    "session": string;
+    "ok": boolean;
+    "error": string;
+
+    /**
+     * files saved (project folder, or library for nights)
+     */
+    "outputs": string[];
+
+    /**
+     * subs in the stack (STACKCNT)
+     */
+    "stackCount": number;
+
+    /**
+     * Subs is how many subs the session had; SubsDeleted how many of them
+     * were deleted from the library afterwards.
+     */
+    "subs": number;
+    "subsDeleted": number;
+
+    /** Creates a new StackingResult instance. */
+    constructor($$source: Partial<StackingResult> = {}) {
+        if (!("session" in $$source)) {
+            this["session"] = "";
+        }
+        if (!("ok" in $$source)) {
+            this["ok"] = false;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("outputs" in $$source)) {
+            this["outputs"] = [];
+        }
+        if (!("stackCount" in $$source)) {
+            this["stackCount"] = 0;
+        }
+        if (!("subs" in $$source)) {
+            this["subs"] = 0;
+        }
+        if (!("subsDeleted" in $$source)) {
+            this["subsDeleted"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackingResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackingResult {
+        const $$createField3_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("outputs" in $$parsedSource) {
+            $$parsedSource["outputs"] = $$createField3_0($$parsedSource["outputs"]);
+        }
+        return new StackingResult($$parsedSource as Partial<StackingResult>);
+    }
+}
+
+/**
+ * StackingStatus is the state of the stacking job, emitted as
+ * "stacking:progress".
+ */
+export class StackingStatus {
+    "phase": string;
+    "projectFolder": string;
+
+    /**
+     * ProjectID and ProjectName identify the project being stacked, so any
+     * view can name it and link to it.
+     */
+    "projectId": number;
+    "projectName": string;
+
+    /**
+     * Kind is "project" (a standard project's stack) or "nights".
+     */
+    "kind": string;
+
+    /**
+     * session being stacked
+     */
+    "session": string;
+    "sessionIndex": number;
+    "sessionCount": number;
+    "step": string;
+
+    /**
+     * the latest Siril log lines
+     */
+    "log": string[];
+    "warnings": string[];
+    "error": string;
+    "results": StackingResult[];
+    "logFile": string;
+    "startedAt": string;
+    "finishedAt": string;
+
+    /** Creates a new StackingStatus instance. */
+    constructor($$source: Partial<StackingStatus> = {}) {
+        if (!("phase" in $$source)) {
+            this["phase"] = "";
+        }
+        if (!("projectFolder" in $$source)) {
+            this["projectFolder"] = "";
+        }
+        if (!("projectId" in $$source)) {
+            this["projectId"] = 0;
+        }
+        if (!("projectName" in $$source)) {
+            this["projectName"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("session" in $$source)) {
+            this["session"] = "";
+        }
+        if (!("sessionIndex" in $$source)) {
+            this["sessionIndex"] = 0;
+        }
+        if (!("sessionCount" in $$source)) {
+            this["sessionCount"] = 0;
+        }
+        if (!("step" in $$source)) {
+            this["step"] = "";
+        }
+        if (!("log" in $$source)) {
+            this["log"] = [];
+        }
+        if (!("warnings" in $$source)) {
+            this["warnings"] = [];
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("results" in $$source)) {
+            this["results"] = [];
+        }
+        if (!("logFile" in $$source)) {
+            this["logFile"] = "";
+        }
+        if (!("startedAt" in $$source)) {
+            this["startedAt"] = "";
+        }
+        if (!("finishedAt" in $$source)) {
+            this["finishedAt"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new StackingStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): StackingStatus {
+        const $$createField9_0 = $$createType0;
+        const $$createField10_0 = $$createType0;
+        const $$createField12_0 = $$createType37;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("log" in $$parsedSource) {
+            $$parsedSource["log"] = $$createField9_0($$parsedSource["log"]);
+        }
+        if ("warnings" in $$parsedSource) {
+            $$parsedSource["warnings"] = $$createField10_0($$parsedSource["warnings"]);
+        }
+        if ("results" in $$parsedSource) {
+            $$parsedSource["results"] = $$createField12_0($$parsedSource["results"]);
+        }
+        return new StackingStatus($$parsedSource as Partial<StackingStatus>);
+    }
+}
+
+/**
  * SuggestResult is a frame flagged as a statistical outlier within its group.
  */
 export class SuggestResult {
@@ -1204,12 +2472,179 @@ export class SuggestResult {
      * Creates a new SuggestResult instance from a string or object.
      */
     static createFrom($$source: any = {}): SuggestResult {
-        const $$createField0_0 = $$createType12;
+        const $$createField0_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("frame" in $$parsedSource) {
             $$parsedSource["frame"] = $$createField0_0($$parsedSource["frame"]);
         }
         return new SuggestResult($$parsedSource as Partial<SuggestResult>);
+    }
+}
+
+/**
+ * UniversePicture is one picture of a Universe target.
+ */
+export class UniversePicture {
+    /**
+     * Path is the picture's key (its primary file; an opaque id in the
+     * gallery). ImgPath / HQPath are its export and processed FITS, as in
+     * LibraryFrame.
+     */
+    "path": string;
+    "imgPath": string;
+    "hqPath": string;
+
+    /**
+     * Name is the file name (empty in the gallery, which never shows one).
+     */
+    "name": string;
+
+    /**
+     * DATE-OBS
+     */
+    "date": string;
+
+    /**
+     * Solved: it has a plate solution, so the Sky Atlas can show it.
+     */
+    "solved": boolean;
+
+    /** Creates a new UniversePicture instance. */
+    constructor($$source: Partial<UniversePicture> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("imgPath" in $$source)) {
+            this["imgPath"] = "";
+        }
+        if (!("hqPath" in $$source)) {
+            this["hqPath"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("date" in $$source)) {
+            this["date"] = "";
+        }
+        if (!("solved" in $$source)) {
+            this["solved"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UniversePicture instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UniversePicture {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new UniversePicture($$parsedSource as Partial<UniversePicture>);
+    }
+}
+
+/**
+ * UniverseTarget is one object of the user's in the Universe view.
+ */
+export class UniverseTarget {
+    "key": string;
+    "name": string;
+
+    /**
+     * galaxy | nebula | cluster | star | other
+     */
+    "category": string;
+
+    /**
+     * RA/Dec (J2000) and galactic L/B, in degrees.
+     */
+    "ra": number;
+    "dec": number;
+    "l": number;
+    "b": number;
+
+    /**
+     * DistanceLY is the distance from the Sun in light years, 0 if unknown;
+     * DistSource says where it comes from ("catalog", "user" or "").
+     */
+    "distanceLy": number;
+    "distSource": string;
+
+    /**
+     * Names are the object names its pictures carry.
+     */
+    "names": string[];
+
+    /**
+     * Pictures are newest first.
+     */
+    "pictures": UniversePicture[];
+
+    /**
+     * Hours and Nights are the integration of its non-rejected lights
+     * (desktop only; 0 in the gallery, whose snapshot has no lights).
+     */
+    "hours": number;
+    "nights": number;
+
+    /** Creates a new UniverseTarget instance. */
+    constructor($$source: Partial<UniverseTarget> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("category" in $$source)) {
+            this["category"] = "";
+        }
+        if (!("ra" in $$source)) {
+            this["ra"] = 0;
+        }
+        if (!("dec" in $$source)) {
+            this["dec"] = 0;
+        }
+        if (!("l" in $$source)) {
+            this["l"] = 0;
+        }
+        if (!("b" in $$source)) {
+            this["b"] = 0;
+        }
+        if (!("distanceLy" in $$source)) {
+            this["distanceLy"] = 0;
+        }
+        if (!("distSource" in $$source)) {
+            this["distSource"] = "";
+        }
+        if (!("names" in $$source)) {
+            this["names"] = [];
+        }
+        if (!("pictures" in $$source)) {
+            this["pictures"] = [];
+        }
+        if (!("hours" in $$source)) {
+            this["hours"] = 0;
+        }
+        if (!("nights" in $$source)) {
+            this["nights"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new UniverseTarget instance from a string or object.
+     */
+    static createFrom($$source: any = {}): UniverseTarget {
+        const $$createField9_0 = $$createType0;
+        const $$createField10_0 = $$createType39;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("names" in $$parsedSource) {
+            $$parsedSource["names"] = $$createField9_0($$parsedSource["names"]);
+        }
+        if ("pictures" in $$parsedSource) {
+            $$parsedSource["pictures"] = $$createField10_0($$parsedSource["pictures"]);
+        }
+        return new UniverseTarget($$parsedSource as Partial<UniverseTarget>);
     }
 }
 
@@ -1283,11 +2718,37 @@ const $$createType2 = SkyPoint.createFrom;
 const $$createType3 = $Create.Array($$createType2);
 const $$createType4 = CoverageObject.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = CoverageCluster.createFrom;
+const $$createType6 = FrameStat.createFrom;
 const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = CoverageScope.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = ProcessedFootprint.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = LibraryFrame.createFrom;
-const $$createType13 = $Create.Array($$createType12);
+const $$createType8 = LibraryFrame.createFrom;
+const $$createType9 = CheckIssue.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = CoverageCluster.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = CoverageScope.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = ProcessedFootprint.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = NightStack.createFrom;
+const $$createType18 = $Create.Nullable($$createType17);
+const $$createType19 = $Create.Array($$createType8);
+const $$createType20 = FrameSuspect.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = ProjectCheckProgress.createFrom;
+const $$createType23 = StackInput.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = stacking$0.MosaicSpread.createFrom;
+const $$createType26 = $Create.Nullable($$createType25);
+const $$createType27 = stackqueue$0.Settings.createFrom;
+const $$createType28 = StackQueueEntry.createFrom;
+const $$createType29 = $Create.Array($$createType28);
+const $$createType30 = StackQueueDone.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = Project.createFrom;
+const $$createType33 = $Create.Nullable($$createType32);
+const $$createType34 = stackqueue$0.Night.createFrom;
+const $$createType35 = $Create.Array($$createType34);
+const $$createType36 = StackingResult.createFrom;
+const $$createType37 = $Create.Array($$createType36);
+const $$createType38 = UniversePicture.createFrom;
+const $$createType39 = $Create.Array($$createType38);

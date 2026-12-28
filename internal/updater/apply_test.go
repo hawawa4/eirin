@@ -2,6 +2,7 @@ package updater
 
 import (
 	"archive/zip"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,7 +35,7 @@ func TestExtractBinary(t *testing.T) {
 	writeZip(t, zipPath, map[string]string{"eirin": "new-binary", "README": "hi"})
 
 	dest := filepath.Join(dir, "out")
-	if err := extractBinary(zipPath, dest); err != nil {
+	if err := extractBinary(zipPath, binaryName, dest); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(dest); string(got) != "new-binary" {
@@ -45,8 +46,8 @@ func TestExtractBinary(t *testing.T) {
 	}
 
 	writeZip(t, zipPath, map[string]string{"README": "hi"})
-	if err := extractBinary(zipPath, dest); err == nil {
-		t.Error("expected an error when the archive has no executable")
+	if err := extractBinary(zipPath, binaryName, dest); !errors.Is(err, errNotInArchive) {
+		t.Errorf("archive without the executable: %v", err)
 	}
 }
 

@@ -1,5 +1,5 @@
 # Ensure Go tools and Wails are on PATH for every recipe
-export PATH := env_var('HOME') + "/go/bin:/usr/local/go/bin:" + env_var('PATH')
+export PATH := env_var('HOME') + "/go/bin:/usr/local/go/bin:" + env_var('HOME') + "/.cargo/bin:" + env_var('PATH')
 
 # List available recipes
 default:
@@ -7,8 +7,11 @@ default:
 
 # ── Development ──────────────────────────────────────────────────────────────
 
-# Live-reload dev mode: Wails rebuilds Go on source change, Vite handles Svelte HMR
-dev:
+# Also builds eirin-stack (if Rust is installed) and links it next to bin/eirin, where
+# Eirin looks for it: no setting needed, and `just build-stacker` updates it live.
+#
+# Live-reload dev mode (Wails rebuilds Go, Vite does Svelte HMR; eirin-stack linked into bin/)
+dev: (stacker-into-bin "link")
     wails3 dev -config ./build/config.yml
 
 # ── Build ─────────────────────────────────────────────────────────────────────
@@ -43,6 +46,7 @@ check:
 # Build a production binary — Linux
 build:
     wails3 build
+    @just stacker-into-bin copy
 
 # Build for Linux (explicit)
 build-linux:
@@ -70,6 +74,106 @@ server-dev root port="8090": build-gallery
     @echo "Eirin gallery: http://127.0.0.1:{{port}}  (library: {{root}})"
     EIRIN_ROOT="{{root}}" EIRIN_DB_PATH="{{justfile_directory()}}/.dev-server/library.db" \
         WAILS_SERVER_HOST=127.0.0.1 WAILS_SERVER_PORT={{port}} ./eirin-server
+
+# ── Native stacker (stacker/: eirin-stack, Rust, GPL-3.0-or-later) ─────────
+
+# Build eirin-stack into stacker/target/release/ (one file: ONNX Runtime is linked in)
+build-stacker:
+    cd stacker && cargo build --release
+
+# mode: link = a symlink, for dev; copy = a real file, for builds. Skipped without Rust.
+#
+# Build eirin-stack and put it in bin/ next to eirin, where Eirin finds it on its own
+[script("bash")]
+stacker-into-bin mode="copy":
+    set -euo pipefail
+    if ! command -v cargo >/dev/null; then
+        echo "eirin-stack: no Rust toolchain (cargo), skipped; the native stacker won't be available" >&2
+        exit 0
+    fi
+    just build-stacker
+    mkdir -p bin
+    if [ "{{mode}}" = link ]; then
+        ln -sfn ../stacker/target/release/eirin-stack bin/eirin-stack
+    else
+        cp --remove-destination stacker/target/release/eirin-stack bin/eirin-stack
+    fi
+
+# Run eirin-stack's unit tests (the GPU ones skip without a GPU)
+test-stacker:
+    cd stacker && cargo test --release --lib
+
+# The job contract, then a whole project stack through the app; uses the binary
+# `just build-stacker` made. Example: just test-stacker-e2e /path/to/lights
+#
+# Run Eirin's Go side against the real eirin-stack on the first 12 subs of a folder
+test-stacker-e2e subs:
+    EIRIN_STACK_E2E_EXE="{{justfile_directory()}}/stacker/target/release/eirin-stack" \
+        EIRIN_STACK_E2E_SUBS="{{subs}}" \
+        go test ./internal/stacking ./internal/app -run 'NativeReal$' -v -count=1
+
+# ── Siril scripts (siril/: Python, run inside Siril) ─────────────────────────
+
+# Needs siril/.venv (see siril/README.md). Builds dist/EirinSharpStar/ from the shipped model first.
+#
+# Test EirinSharpStar: build the script, then the GUI self-test with a fake Siril
+sharpstar-test ck="runs/v4ft/ship.pt":
+    cd siril/sharpstar && ./py tools/build_plugin.py {{ck}} test
+    cd siril/sharpstar && QT_QPA_PLATFORM=offscreen ./py tools/gui_selftest.py data_cache/bench/m15_lin.npy
+
+# Publish with the gh command in siril/sharpstar/tools/make_release.py (tag sharpstar-v<version>,
+# --latest=false so the app's updater never sees it). Example: just sharpstar-release 0.5.0
+#
+# Build the EirinSharpStar release zip into siril/sharpstar/dist/ (needs a CHANGELOG.md entry)
+sharpstar-release version ck="runs/v4ft/ship.pt":
+    cd siril/sharpstar && ./py tools/make_release.py {{ck}} {{version}}
+
+# Needs siril/.venv, the model in siril/bge/runs/, GraXpert's AI model and the test stacks in
+# siril/bge/data_cache/realneb/ (see siril/bge/docs/DEVELOPMENT.md). Builds dist/EirinBGE/ first.
+#
+# Test EirinBGE: unit tests, then the built script (command line, GraXpert options, window) with a fake Siril
+bge-test ck="runs/a9/ck_16000.pt" image="data_cache/realneb/Stacked_1356_NGC1909deep_20.0s.fit":
+    cd siril/bge && ./py tests/test_graxpert_model.py && ./py tests/test_level.py
+    cd siril/bge && ./py tools/build_plugin.py {{ck}} --version test
+    cd siril/bge && ./py tests/plugin/t_install.py && ./py tests/plugin/t_cli.py && ./py tests/plugin/t_plus.py
+    cd siril/bge && ./py tests/plugin/t_gui.py "{{image}}" && ./py tests/plugin/t_gui2.py "{{image}}"
+
+# Publish with the gh command in siril/bge/tools/make_release.py (tag bge-v<version>,
+# --latest=false so the app's updater never sees it). Example: just bge-release 0.5.0
+#
+# Build the EirinBGE release zip into siril/bge/dist/ (needs a CHANGELOG.md entry)
+bge-release version ck="runs/a9/ck_16000.pt":
+    cd siril/bge && ./py tools/make_release.py {{ck}} {{version}}
+
+# Run EirinStack's unit tests (fake Siril, fake eirin-stack; the window offscreen)
+stack-script-test:
+    cd siril/stack && QT_QPA_PLATFORM=offscreen ./py -m unittest discover -s tests
+
+# For testing only: the eirin-stack in it needs this machine's glibc. Releases are built by CI.
+#
+# Build an EirinStack zip (script + this machine's eirin-stack) into siril/stack/dist/
+stack-script-zip version: build-stacker
+    cd siril/stack && ./py tools/make_release.py {{version}}
+
+# Bump VERSION in siril/stack/EirinStack.py and add a CHANGELOG.md section first. Pushes the tag
+# stack-v<version>; .github/workflows/siril-stack.yml then builds the zip on ubuntu-22.04 and
+# publishes it (never as the latest release). Example: just stack-script-release 0.1.0
+#
+# Release EirinStack: check the version, push the tag, let CI build and publish
+[script("bash")]
+stack-script-release version:
+    set -euo pipefail
+    (cd siril/stack && ./py tools/make_release.py --check {{version}})
+    git fetch -q origin main
+    if ! git merge-base --is-ancestor HEAD origin/main; then
+        echo "HEAD isn't on origin/main: push it first" >&2; exit 1
+    fi
+    if [ -n "$(git status --porcelain -- siril/stack)" ]; then
+        echo "siril/stack has uncommitted changes" >&2; exit 1
+    fi
+    git tag -a "stack-v{{version}}" -m "EirinStack {{version}}"
+    git push origin "stack-v{{version}}"
+    echo "Tagged stack-v{{version}}; follow the build with: gh run watch \$(gh run list --workflow siril-stack.yml -L1 --json databaseId -q '.[0].databaseId')"
 
 # Regenerate the TypeScript Wails bindings into frontend/bindings/
 bindings:

@@ -62,14 +62,14 @@ func TestLoadBadJSON(t *testing.T) {
 
 func TestNormalized(t *testing.T) {
 	c, err := Load(env(map[string]string{
-		EnvTheme: "PURPLE", EnvView: "library", EnvFormat: "tiff", EnvTitle: "   ",
+		EnvTheme: "PURPLE", EnvView: "library", EnvTitle: "   ",
 		EnvHomeURL: "javascript:alert(1)",
 	}), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	d := Default()
-	if c.Theme != d.Theme || c.View != d.View || c.Format != d.Format || c.Title != d.Title {
+	if c.Theme != d.Theme || c.View != d.View || c.Title != d.Title {
 		t.Errorf("invalid choices must fall back to the defaults: %+v", c)
 	}
 	if c.HomeURL != "" {
@@ -91,25 +91,6 @@ func TestSafeLink(t *testing.T) {
 	} {
 		if got := safeLink(link); got != want {
 			t.Errorf("safeLink(%q) = %v, want %v", link, got, want)
-		}
-	}
-}
-
-func TestChooseFormat(t *testing.T) {
-	tests := []struct {
-		mode         string
-		fits, raster int
-		want         string
-	}{
-		{FormatAuto, 5, 3, FormatRaster},
-		{FormatAuto, 5, 0, FormatFITS},
-		{FormatAuto, 0, 0, FormatFITS},
-		{FormatFITS, 5, 3, FormatFITS},
-		{FormatRaster, 5, 0, FormatRaster},
-	}
-	for _, tt := range tests {
-		if got := ChooseFormat(tt.mode, tt.fits, tt.raster); got != tt.want {
-			t.Errorf("ChooseFormat(%q, %d, %d) = %q, want %q", tt.mode, tt.fits, tt.raster, got, tt.want)
 		}
 	}
 }

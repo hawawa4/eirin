@@ -48,7 +48,7 @@
 </script>
 
 <Modal title="Edit metadata" {onclose} busy={working}>
-  <p class="desc">Overrides the catalog metadata. Empty fields are left unchanged.</p>
+  <p class="desc">Empty fields are left unchanged.</p>
   <form id="meta-form" class="form" onsubmit={submit}>
     <label class="field">
       Object

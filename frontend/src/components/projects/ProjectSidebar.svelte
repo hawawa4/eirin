@@ -19,6 +19,13 @@
     sirilAvailable?: boolean;
     /** Asks to remove a project from the list (right-click menu). */
     onremove?: (p: app.Project) => void;
+    /** Entries in the stack queue (null while unknown). */
+    queueCount?: number | null;
+    /** The stack queue is shown. */
+    queueActive?: boolean;
+    onqueue?: () => void;
+    /** Folder of the project being stacked, if any. */
+    stackingFolder?: string | null;
   }
   let {
     projects,
@@ -31,6 +38,10 @@
     onretry,
     sirilAvailable = false,
     onremove,
+    queueCount = null,
+    queueActive = false,
+    onqueue,
+    stackingFolder = null,
   }: Props = $props();
 
   let menu = $state<{ x: number; y: number; items: ActionMenuItem[] } | null>(null);
@@ -76,6 +87,19 @@
     </span>
   </div>
 
+  {#if onqueue}
+    <button
+      class="queue-btn"
+      class:active={queueActive}
+      aria-current={queueActive ? "true" : undefined}
+      title="Objects you've shot on several recent nights, ready to become projects"
+      onclick={onqueue}
+    >
+      <span>Stack queue</span>
+      {#if queueCount}<span class="queue-count">{queueCount}</span>{/if}
+    </button>
+  {/if}
+
   {#if !projectsFolder}
     <p class="sidebar-hint">Configure a Projects folder in Settings first.</p>
   {:else if error}
@@ -104,7 +128,14 @@
             }}
           >
             <span class="project-name" title={p.name}>{p.name}</span>
-            <span class="project-date">{formatShortDate(p.createdAt)}</span>
+            <span class="project-date">
+              {formatShortDate(p.createdAt)}
+              {#if stackingFolder === p.folder}
+                <span class="stacking" title="Stacking now"
+                  ><span class="spinner" aria-hidden="true"></span>stacking</span
+                >
+              {/if}
+            </span>
           </button>
         </li>
       {/each}
@@ -140,6 +171,41 @@
     color: var(--text-secondary);
     text-transform: uppercase;
     letter-spacing: 0.06em;
+  }
+  .queue-btn {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 12px;
+    background: none;
+    border: none;
+    border-left: 3px solid transparent;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--fs-md);
+    text-align: left;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .queue-btn:hover,
+  .queue-btn.active {
+    background: var(--bg-row-hover);
+  }
+  .queue-btn.active {
+    border-left-color: var(--accent);
+  }
+  .queue-count {
+    font-size: var(--fs-xs);
+    min-width: 18px;
+    padding: 0 6px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: var(--bg-base);
+    text-align: center;
+    font-weight: 600;
   }
   .sidebar-hint {
     font-size: var(--fs-sm);
@@ -197,8 +263,30 @@
     text-overflow: ellipsis;
   }
   .project-date {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-size: var(--fs-xs);
     color: var(--text-secondary);
     margin-top: 1px;
+  }
+  .stacking {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--accent);
+  }
+  .spinner {
+    width: 8px;
+    height: 8px;
+    border: 2px solid var(--border-accent);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 </style>

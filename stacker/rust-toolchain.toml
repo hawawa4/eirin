@@ -1,0 +1,7 @@
+# ort-sys 2.0.0-rc.10 copies the ONNX Runtime DLLs to a path computed from OUT_DIR that newer
+# cargo build-dir layouts no longer match (Windows builds panic in its build.rs). Unpin together
+# with an ort upgrade.
+[toolchain]
+channel = "1.86.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

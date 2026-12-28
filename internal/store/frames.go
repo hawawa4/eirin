@@ -61,6 +61,9 @@ type Frame struct {
 	SNR             *float64
 	StarCount       *int64
 	QualityAnalyzed bool
+	// AnalysisError is why Siril definitively could not analyze this frame
+	// (e.g. a damaged file); such frames are skipped until re-analysis is forced.
+	AnalysisError string
 
 	// App metadata
 	Approved        *bool
@@ -73,8 +76,9 @@ type Frame struct {
 	Public bool
 }
 
-// processedWords mark a finished result when one appears as a word in a file
-// name ("M31_final.tif", "NGC7000-HERO.png", "M31Final.fit").
+// processedWords mark a finished FITS result when one appears as a word in a
+// file name ("M31_final.fit", "NGC7000-HERO.fits", "M31Final.fit"). Rasters are
+// never processed.
 var processedWords = map[string]bool{"processed": true, "final": true, "hero": true}
 
 // IsProcessedName reports whether the file name contains PROCESSED, FINAL or
@@ -119,12 +123,10 @@ func nameWords(s string) []string {
 	return words
 }
 
-// ClassifyRasterType is the frame type for a raster (PNG/JPEG/TIFF) file:
-// processed when its name says so, otherwise image.
+// ClassifyRasterType is the frame type for a raster (PNG/JPEG/TIFF) file: always
+// image. Only FITS files are ever processed (see ClassifyFrameType), whatever a
+// picture's name says.
 func ClassifyRasterType(path string) string {
-	if IsProcessedName(path) {
-		return FrameTypeProcessed
-	}
 	return FrameTypeImage
 }
 
@@ -308,6 +310,17 @@ func (s *Store) GetCoverageLights(rootPath string) ([]Frame, error) {
 	})
 }
 
+// GetRecentLights returns the non-rejected light frames under rootPath whose
+// DATE-OBS is on or after since (YYYY-MM-DD, compared as text: DATE-OBS
+// values start with the date), for the stack queue.
+func (s *Store) GetRecentLights(rootPath, since string) ([]Frame, error) {
+	return s.framesUnder(rootPath, sq.And{
+		sq.Eq{"frame_type": FrameTypeLight},
+		sq.Eq{"rejected": 0},
+		sq.GtOrEq{"date_obs": since},
+	})
+}
+
 // framesUnder returns cached frames under rootPath matching the optional
 // extra condition, ordered by object then date.
 func (s *Store) framesUnder(rootPath string, extra sq.Sqlizer) ([]Frame, error) {
@@ -328,7 +341,7 @@ func (s *Store) framesUnder(rootPath string, extra sq.Sqlizer) ([]Frame, error) 
 			"object", "filter", "exptime", "gain", "ccd_temp", "date_obs", "telescope", "instrument",
 			"frame_type",
 			"ra", "dec", "pixel_scale", "rotation", "wcs_solved",
-			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed",
+			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed", "analysis_error",
 			"approved", "rejected", "rejection_reason", "tags", "notes", "public",
 		).
 		From("frames").
@@ -508,13 +521,21 @@ type FrameQuality struct {
 	StarCount  int64
 }
 
+// SetAnalysisFailed records that Siril definitively cannot analyze a frame, so
+// it is no longer offered for analysis. A frame that already has quality
+// metrics keeps them and is left untouched.
+func (s *Store) SetAnalysisFailed(nasPath, reason string) error {
+	_, err := s.db.Exec(`UPDATE frames SET analysis_error=? WHERE nas_path=? AND quality_analyzed=0`, reason, nasPath)
+	return err
+}
+
 // UpdateFrameQuality persists Siril quality metrics for a frame.
 // The row must already exist (frames are created by the indexer).
 func (s *Store) UpdateFrameQuality(nasPath string, q FrameQuality) error {
 	_, err := s.db.Exec(`
 		UPDATE frames SET
 			fwhm=?, fwhm_unit=?, background=?, noise=?, snr=?,
-			star_count=?, quality_analyzed=1
+			star_count=?, quality_analyzed=1, analysis_error=''
 		WHERE nas_path=?
 	`, q.FWHM, q.FWHMUnit, q.Background, q.Noise, q.SNR,
 		q.StarCount, nasPath)
@@ -702,8 +723,13 @@ func (s *Store) UpdateFrameMeta(path string, m FrameMeta) error {
 // RenameFrame renames the DB key for a frame from oldPath to newPath.
 // The physical file must already have been moved by the caller before this is invoked.
 func (s *Store) RenameFrame(oldPath, newPath string) error {
-	_, err := s.db.Exec(`UPDATE frames SET nas_path=? WHERE nas_path=?`, newPath, oldPath)
-	return err
+	if _, err := s.db.Exec(`UPDATE frames SET nas_path=? WHERE nas_path=?`, newPath, oldPath); err != nil {
+		return err
+	}
+	return renameImageLinks(func(q string, args ...any) error {
+		_, err := s.db.Exec(q, args...)
+		return err
+	}, oldPath, newPath)
 }
 
 // GetAtlasIndexFrames returns all indexed stacked and processed frames under
@@ -721,7 +747,7 @@ func (s *Store) GetAtlasIndexFrames(rootPath string) ([]Frame, error) {
 			"object", "filter", "exptime", "gain", "ccd_temp", "date_obs", "telescope", "instrument",
 			"frame_type",
 			"ra", "dec", "pixel_scale", "rotation", "wcs_solved",
-			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed",
+			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed", "analysis_error",
 			"approved", "rejected", "rejection_reason", "tags", "notes", "public",
 		).
 		From("frames").
@@ -863,7 +889,7 @@ func (s *Store) GetLightFramesPaged(rootPath string, objects []string, offset in
 			"object", "filter", "exptime", "gain", "ccd_temp", "date_obs", "telescope", "instrument",
 			"frame_type",
 			"ra", "dec", "pixel_scale", "rotation", "wcs_solved",
-			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed",
+			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed", "analysis_error",
 			"approved", "rejected", "rejection_reason", "tags", "notes", "public",
 		).
 		From("frames").
@@ -905,7 +931,7 @@ func (s *Store) getFramesChunk(paths []string, out map[string]Frame) error {
 			"object", "filter", "exptime", "gain", "ccd_temp", "date_obs", "telescope", "instrument",
 			"frame_type",
 			"ra", "dec", "pixel_scale", "rotation", "wcs_solved",
-			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed",
+			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed", "analysis_error",
 			"approved", "rejected", "rejection_reason", "tags", "notes", "public",
 		).
 		From("frames").
@@ -946,6 +972,7 @@ func scanFrame(rows *sql.Rows) (string, Frame, error) {
 		fwhmUnit                                sql.NullString
 		starCount                               sql.NullInt64
 		qualityAnalyzed                         int64
+		analysisError                           string
 
 		approved        sql.NullInt64
 		rejected        int64
@@ -959,7 +986,7 @@ func scanFrame(rows *sql.Rows) (string, Frame, error) {
 		&object, &filter, &exptime, &gain, &ccdTemp, &dateObs, &telescope, &instrument,
 		&frameType,
 		&ra, &dec, &pixScale, &rotation, &wcsSolved,
-		&fwhm, &fwhmUnit, &roundness, &background, &noise, &snr, &starCount, &qualityAnalyzed,
+		&fwhm, &fwhmUnit, &roundness, &background, &noise, &snr, &starCount, &qualityAnalyzed, &analysisError,
 		&approved, &rejected, &rejectionReason, &tags, &notes, &public,
 	)
 	if err != nil {
@@ -980,6 +1007,7 @@ func scanFrame(rows *sql.Rows) (string, Frame, error) {
 		FrameType:       frameType,
 		WCSSolved:       wcsSolved != 0,
 		QualityAnalyzed: qualityAnalyzed != 0,
+		AnalysisError:   analysisError,
 		Rejected:        rejected != 0,
 		Public:          public != 0,
 	}
@@ -1046,4 +1074,41 @@ func scanFrame(rows *sql.Rows) (string, Frame, error) {
 	}
 
 	return path, f, nil
+}
+
+// LightExposure is what the Universe view needs of a light frame.
+type LightExposure struct {
+	Object  string
+	ExpTime float64 // seconds
+	DateObs string
+}
+
+// GetLightExposures returns the object, exposure and date of every
+// non-rejected light frame under rootPath (a lean query: there may be tens
+// of thousands).
+func (s *Store) GetLightExposures(rootPath string) ([]LightExposure, error) {
+	prefix := rootPath
+	if len(prefix) > 0 && prefix[len(prefix)-1] != '/' {
+		prefix += "/"
+	}
+	rows, err := s.db.Query(
+		`SELECT object, exptime, date_obs FROM frames
+		 WHERE frame_type = ? AND rejected = 0 AND cached_at > 0 AND nas_path LIKE ?`,
+		FrameTypeLight, prefix+"%")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LightExposure
+	for rows.Next() {
+		var l LightExposure
+		var obj, date sql.NullString
+		var exp sql.NullFloat64
+		if err := rows.Scan(&obj, &exp, &date); err != nil {
+			return nil, err
+		}
+		l.Object, l.ExpTime, l.DateObs = obj.String, exp.Float64, date.String
+		out = append(out, l)
+	}
+	return out, rows.Err()
 }

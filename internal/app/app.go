@@ -19,6 +19,12 @@ type App struct {
 	indexer appIndexer
 	server  *http.Server
 	imports importJob
+	// stacks is the stacking job (project stacks and per-night stacks).
+	stacks stackJob
+	// checks is the projects' frame check queue (see projectcheck.go).
+	checks checkJob
+	// autoAnalysis analyzes the library in the background (autoanalyze.go).
+	autoAnalysis autoAnalysisJob
 	// previews caches Blink previews across calls (see fits.PreviewCache).
 	previews fits.PreviewCache
 	// images renders and caches the display images served on PreviewRoute

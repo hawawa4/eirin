@@ -1,0 +1,12 @@
+example/
+*.fit
+*.fits
+*.png
+*.jpg
+!docs/**/*.jpg
+!docs/**/*.png
+__pycache__/
+runs/
+data_cache/
+*.pt
+dist/

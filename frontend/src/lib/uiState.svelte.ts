@@ -14,6 +14,14 @@ export interface LibrarySort {
   dir: "asc" | "desc";
 }
 
+/** The Universe view: where the camera was and which layers are on. */
+export interface UniverseUi {
+  z: number;
+  yaw: number;
+  pitch: number;
+  layers: Record<string, boolean>;
+}
+
 export interface UiState {
   splitPct: number;
   libraryGroupBy: string;
@@ -23,9 +31,13 @@ export interface UiState {
   /** Library: per-column filter row under the table header is shown. */
   libraryFilterRow: boolean;
   /** Sky Atlas: the "how to use it" hint was dismissed. */
-  atlasHintDismissed: boolean;
-  /** Slideshow: "fits" or "png" images; null = automatic (FITS unless there are none). */
-  slideshowFormat: "fits" | "png" | null;
+  /**
+   * Pictures are shown as their processed FITS (full dynamic range, heavy)
+   * instead of their PNG/JPEG/TIFF export: Slideshow, Sky Atlas and gallery.
+   */
+  highQuality: boolean;
+  /** Universe view; null until it has been opened. */
+  universe: UniverseUi | null;
 }
 
 export const ui: UiState = $state({
@@ -35,8 +47,8 @@ export const ui: UiState = $state({
   lastProjectId: null,
   uiScale: DEFAULT_UI_SCALE,
   libraryFilterRow: false,
-  atlasHintDismissed: false,
-  slideshowFormat: null,
+  highQuality: false,
+  universe: null,
 });
 
 const SAVE_DEBOUNCE_MS = 400;
@@ -59,9 +71,17 @@ function merge(raw: unknown) {
   }
   if (UI_SCALES.includes(s.uiScale as UiScale)) ui.uiScale = s.uiScale as UiScale;
   if (typeof s.libraryFilterRow === "boolean") ui.libraryFilterRow = s.libraryFilterRow;
-  if (typeof s.atlasHintDismissed === "boolean") ui.atlasHintDismissed = s.atlasHintDismissed;
-  if (s.slideshowFormat === "fits" || s.slideshowFormat === "png" || s.slideshowFormat === null) {
-    ui.slideshowFormat = s.slideshowFormat;
+  if (typeof s.highQuality === "boolean") ui.highQuality = s.highQuality;
+  const u = s.universe as Partial<UniverseUi> | null | undefined;
+  if (
+    u &&
+    [u.z, u.yaw, u.pitch].every((v) => typeof v === "number" && Number.isFinite(v)) &&
+    u.layers &&
+    typeof u.layers === "object"
+  ) {
+    const layers: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(u.layers)) if (typeof v === "boolean") layers[k] = v;
+    ui.universe = { z: u.z!, yaw: u.yaw!, pitch: u.pitch!, layers };
   }
 }
 

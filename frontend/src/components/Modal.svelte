@@ -52,7 +52,8 @@
   onMount(() => {
     modalId = pushModal();
     const initial =
-      dialogEl.querySelector<HTMLElement>("[data-autofocus], [autofocus]") ?? focusables()[0];
+      dialogEl.querySelector<HTMLElement>("[data-autofocus], [autofocus]") ??
+      focusables().find((el) => !("infotip" in el.dataset));
     (initial ?? dialogEl).focus();
 
     return () => {

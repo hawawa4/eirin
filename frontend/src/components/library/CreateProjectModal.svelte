@@ -1,12 +1,16 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import { AddFramesToProjectDetailed, CreateProject } from "$app";
   import type { Project } from "../../lib/types";
   import { toast } from "../../lib/toast.svelte";
   import {
     describeTypeCounts,
-    isProjectFrameType,
+    frameTypesFor,
+    type ProjectFrameType,
+    type ProjectKind,
     type TypedFrame,
   } from "../../lib/projects/frames";
+  import KindChoice from "../projects/KindChoice.svelte";
   import { plural } from "../../lib/utils";
   import Modal from "../Modal.svelte";
 
@@ -23,10 +27,16 @@
   // svelte-ignore state_referenced_locally
   let name = $state(suggestedName);
   let mode = $state<"symlink" | "copy">("symlink");
+  // A selection of lights only is the usual start of a per-night project.
+  let kind = $state<ProjectKind>("standard");
   let error = $state("");
   let creating = $state(false);
 
-  let eligible = $derived(frames.filter((f) => isProjectFrameType(f.frameType)));
+  let eligible = $derived(
+    frames.filter((f) =>
+      (frameTypesFor(kind) as readonly string[]).includes(f.frameType as ProjectFrameType),
+    ),
+  );
   let ineligibleCount = $derived(frames.length - eligible.length);
 
   async function submit(e?: Event) {
@@ -37,7 +47,7 @@
     error = "";
     let project: Project;
     try {
-      project = await CreateProject(trimmed, "");
+      project = await CreateProject(trimmed, "", kind);
     } catch (err) {
       error = String(err);
       creating = false;
@@ -52,7 +62,12 @@
       const skipped = (res.skipped?.length ?? 0) + ineligibleCount;
       const parts = [`${plural(res.added, "frame")} added`];
       if (res.alreadyPresent) parts.push(`${res.alreadyPresent} already present`);
-      if (skipped) parts.push(`${skipped} skipped (not light/dark/flat/bias)`);
+      if (skipped)
+        parts.push(
+          kind === "nightly"
+            ? `${skipped} skipped (not lights)`
+            : `${skipped} skipped (no place in a project)`,
+        );
       toast.success(`Created project “${project.name}”: ${parts.join(", ")}`);
     } catch (err) {
       // The project exists; only adding frames failed. Still take the user there.
@@ -86,11 +101,12 @@
         data-autofocus
       />
     </label>
+    <KindChoice bind:kind />
     <fieldset class="mode">
       <legend>Add frames as</legend>
       <label class="mode-opt">
         <input type="radio" name="cpMode" value="symlink" bind:group={mode} />
-        Symlinks <span class="hint">(no extra disk space)</span>
+        Symlinks <InfoTip text="Take no extra disk space." />
       </label>
       <label class="mode-opt">
         <input type="radio" name="cpMode" value="copy" bind:group={mode} />
@@ -174,9 +190,6 @@
   .mode-opt input {
     accent-color: var(--accent);
     cursor: pointer;
-  }
-  .hint {
-    color: var(--text-secondary);
   }
   .error {
     margin: 0;

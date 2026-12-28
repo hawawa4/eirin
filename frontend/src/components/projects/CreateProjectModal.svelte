@@ -2,7 +2,8 @@
   import type * as app from "$models/app";
   import { CreateProject } from "$app";
   import Modal from "../Modal.svelte";
-  import { joinPath, sanitizeFolderName } from "../../lib/projects/frames";
+  import { joinPath, sanitizeFolderName, type ProjectKind } from "../../lib/projects/frames";
+  import KindChoice from "./KindChoice.svelte";
 
   interface Props {
     projectsFolder: string;
@@ -13,6 +14,7 @@
 
   let name = $state("");
   let description = $state("");
+  let kind = $state<ProjectKind>("standard");
   let creating = $state(false);
   let error = $state("");
 
@@ -26,7 +28,7 @@
     creating = true;
     error = "";
     try {
-      const p = await CreateProject(name.trim(), description.trim());
+      const p = await CreateProject(name.trim(), description.trim(), kind);
       oncreated(p);
     } catch (err) {
       error = String(err);
@@ -53,6 +55,7 @@
       <span>Description <em>(optional)</em></span>
       <input type="text" bind:value={description} spellcheck="false" />
     </label>
+    <KindChoice bind:kind />
     {#if folderPreview}
       <p class="preview">
         Folder: <code title={folderPreview}>{folderPreview}</code>

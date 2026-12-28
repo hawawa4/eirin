@@ -7,13 +7,18 @@
     /** Some pictures have sky coordinates, so the atlas has something to show. */
     hasSky: boolean;
     onnavigate: (view: GalleryView) => void;
+    /** Some picture has both files: the high quality switch has something to switch. */
+    hasChoice: boolean;
+    highQuality: boolean;
+    onhighquality: (on: boolean) => void;
   }
 
-  let { info, view, hasSky, onnavigate }: Props = $props();
+  let { info, view, hasSky, onnavigate, hasChoice, highQuality, onhighquality }: Props = $props();
 
   let tabs = $derived<{ id: GalleryView; label: string; disabled?: boolean }[]>([
     { id: "grid", label: "Gallery" },
     { id: "atlas", label: "Sky Atlas", disabled: !hasSky },
+    { id: "universe", label: "Universe", disabled: info.images.length === 0 },
     { id: "slideshow", label: "Slideshow", disabled: info.images.length === 0 },
   ]);
 </script>
@@ -35,6 +40,16 @@
       >
     {/each}
   </nav>
+
+  {#if hasChoice}
+    <button
+      class="hq"
+      class:active={highQuality}
+      aria-pressed={highQuality}
+      title="High quality: the processed FITS, full dynamic range but heavier to load (Q)"
+      onclick={() => onhighquality(!highQuality)}>HQ</button
+    >
+  {/if}
 
   {#if info.homeUrl}
     <a class="home" href={info.homeUrl}>{info.homeLabel}</a>
@@ -99,6 +114,30 @@
   .tab:disabled {
     opacity: 0.4;
     cursor: default;
+  }
+  .hq {
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    padding: 5px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .hq:hover:not(.active) {
+    color: var(--text-primary);
+    background: var(--bg-row-hover);
+  }
+  .hq.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+  }
+  .hq:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
   .tab:focus-visible,
   .title:focus-visible,

@@ -1,0 +1,11 @@
+# Development environment for the Siril scripts (training, benchmarks, tests). The scripts
+# themselves only need numpy, scipy and PyTorch or ONNX Runtime inside Siril's Python.
+# Install PyTorch for your GPU first: https://pytorch.org/get-started/locally/
+torch>=2.4
+numpy>=1.26
+scipy>=1.11
+astropy>=6.0
+pillow>=10.0
+onnx>=1.16
+onnxruntime>=1.18
+PyQt6>=6.6          # tools/gui_snapshot.py (offscreen GUI tests)

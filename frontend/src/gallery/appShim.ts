@@ -6,7 +6,7 @@
 // but a visitor can never reach (file manager, preferences) is a stub.
 
 import type * as app from "$models/app";
-import { getCatalog, getGallery, getImageSizes } from "./api";
+import { getCatalog, getGallery, getImageSizes, getUniverse } from "./api";
 import { toAtlasEntry, toLibraryFrame } from "./adapt";
 
 export async function GetAtlasIndex(): Promise<app.AtlasIndexEntry[]> {
@@ -21,15 +21,14 @@ export function GetCatalog() {
   return getCatalog();
 }
 
-/** The slideshow asks for "processed" (FITS) and "image" (PNG/JPEG/TIFF) separately. */
-export async function GetLibraryFramesByType(
-  _rootPath: string,
-  frameType: string,
-): Promise<app.LibraryFrame[]> {
-  const { images } = await getGallery();
-  const fits = frameType === "processed";
-  if (!fits && frameType !== "image") return [];
-  return images.filter((i) => (i.format === "fits") === fits).map(toLibraryFrame);
+/** The slideshow's pictures: every picture of the gallery, with its two files. */
+export async function GetPictures(): Promise<app.LibraryFrame[]> {
+  return (await getGallery()).images.map(toLibraryFrame);
+}
+
+/** The Universe view's targets (the gallery has one library: rootPath is ignored). */
+export async function GetUniverse(): Promise<app.UniverseTarget[]> {
+  return (await getUniverse()) ?? [];
 }
 
 // ── Not available to visitors ───────────────────────────────────────────────
@@ -41,3 +40,4 @@ export const RevealPath = unavailable;
 export const OpenFolder = unavailable;
 export const LoadPrefs = () => Promise.resolve({});
 export const SetPref = () => Promise.resolve();
+export const SetObjectDistance = unavailable;

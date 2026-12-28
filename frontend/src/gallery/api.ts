@@ -32,6 +32,11 @@ export function getCatalog(): Promise<app.CatalogObject[]> {
   return call("GetCatalog");
 }
 
+/** The Universe view's targets, under opaque ids. */
+export function getUniverse(): Promise<app.UniverseTarget[]> {
+  return call("GetUniverse");
+}
+
 /** Pixel sizes by opaque id; pictures that can't be read are left out. */
 export function getImageSizes(paths: string[]): Promise<Record<string, app.AtlasFrameSize>> {
   return call("GetImageSizes", paths);

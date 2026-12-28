@@ -99,6 +99,12 @@ func (s *Store) RewriteRoot(oldRoot, newRoot string) error {
 			return fmt.Errorf("rewrite paths: %w", err)
 		}
 	}
+	if err := rewriteImageLinkPrefix(func(q string, args ...any) error {
+		_, err := tx.Exec(q, args...)
+		return err
+	}, oldPrefix, newPrefix, oldLen); err != nil {
+		return fmt.Errorf("rewrite image links: %w", err)
+	}
 	if _, err := tx.Exec(
 		`INSERT INTO preferences (key, value) VALUES (?, ?)
 		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
@@ -127,8 +133,17 @@ func (s *Store) PruneToFinals() error {
 	}{
 		{`DELETE FROM frames WHERE frame_type NOT IN (?, ?, ?) OR rejected <> 0 OR public = 0`,
 			[]any{FrameTypeStacked, FrameTypeProcessed, FrameTypeImage}},
+		{`DELETE FROM image_links WHERE img_path NOT IN (SELECT nas_path FROM frames)`, nil},
 		{`DELETE FROM projects`, nil},
+		{`DELETE FROM session_stacks`, nil},
+		{`DELETE FROM deleted_subs`, nil},
+		{`DELETE FROM stack_queue`, nil},
+		{`DELETE FROM project_kept_frames`, nil},
+		{`DELETE FROM sub_metrics`, nil},
 		{`DELETE FROM preferences WHERE key <> ?`, []any{KeyRootFolder}},
+		// User distances stay for catalog objects and the names of the
+		// remaining (public) pictures; any other name is private.
+		{`DELETE FROM object_distances WHERE object NOT LIKE 'cat:%' AND object NOT IN (SELECT ` + normalizedObject + ` FROM frames)`, nil},
 	}
 	for _, st := range stmts {
 		if _, err := tx.Exec(st.sql, st.args...); err != nil {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import { onMount } from "svelte";
   import { AddFramesToProjectDetailed, ListProjects } from "$app";
   import type { Project } from "../../lib/types";
@@ -75,7 +76,7 @@
         <legend>Add frames as</legend>
         <label class="mode-opt">
           <input type="radio" name="atpMode" value="symlink" bind:group={mode} />
-          Symlinks <span class="hint">(no extra disk space)</span>
+          Symlinks <InfoTip text="Take no extra disk space." />
         </label>
         <label class="mode-opt">
           <input type="radio" name="atpMode" value="copy" bind:group={mode} />
@@ -153,9 +154,6 @@
   .mode-opt input {
     accent-color: var(--accent);
     cursor: pointer;
-  }
-  .hint {
-    color: var(--text-secondary);
   }
   .error {
     margin: 0;

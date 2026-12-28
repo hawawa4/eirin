@@ -14,6 +14,7 @@ import (
 
 	"github.com/hawawa4/eirin/internal/gallery"
 	"github.com/hawawa4/eirin/internal/indexer"
+	"github.com/hawawa4/eirin/internal/linkedimg"
 	"github.com/hawawa4/eirin/internal/previews"
 	"github.com/hawawa4/eirin/internal/store"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -27,12 +28,17 @@ import (
 
 // GalleryImage is one picture of the gallery, as visitors see it.
 type GalleryImage struct {
-	// Path is the opaque id the picture is requested by (PreviewRoute's path).
+	// Path is the opaque id of the picture itself (what links and the Sky
+	// Atlas key it by).
 	Path string `json:"path"`
+	// ImgPath and HQPath are the opaque ids of the picture's files, as the
+	// preview route's path: the PNG/JPEG/TIFF export (shown by default) and the
+	// processed FITS ("high quality"). Either is empty when the picture has no
+	// such file; at least one is set.
+	ImgPath string `json:"imgPath,omitempty"`
+	HQPath  string `json:"hqPath,omitempty"`
 	// Title is the object's name.
 	Title string `json:"title"`
-	// Format is "fits" or "raster".
-	Format string `json:"format"`
 	gallery.Details
 
 	// Plate solution; Solved is false when the picture has none (it can't be
@@ -42,9 +48,6 @@ type GalleryImage struct {
 	Dec        float64 `json:"dec"`
 	PixelScale float64 `json:"pixelScale"` // arcsec/pixel
 	Rotation   float64 `json:"rotation"`   // degrees, north through east
-
-	// real is the library path; it never leaves the server.
-	real string
 }
 
 // GalleryInfo is everything the gallery's page needs, in one reply.
@@ -52,11 +55,10 @@ type GalleryInfo struct {
 	gallery.Config
 	// Loaded is false until a library snapshot has been read.
 	Loaded bool `json:"loaded"`
-	// Images are the pictures of the Grid and the Slideshow.
+	// Images are the pictures, each once: its export and its processed FITS
+	// are two files of one picture (internal/linkedimg).
 	Images []GalleryImage `json:"images"`
-	// Sky are the plate-solved pictures of the Sky Atlas: the Images that
-	// have a solution, or — when none of them do (PNG/JPEG exports carry no
-	// WCS) — the plate-solved FITS files.
+	// Sky are the Images that are plate-solved, for the Sky Atlas.
 	Sky []GalleryImage `json:"sky"`
 }
 
@@ -64,6 +66,8 @@ type GalleryInfo struct {
 type galleryState struct {
 	info  GalleryInfo
 	index *gallery.Index
+	// universe is the Universe view's targets, with opaque ids.
+	universe []UniverseTarget
 	// warm lists what to pre-render: every picture a visitor can open.
 	warm []previews.Request
 }
@@ -83,7 +87,7 @@ func (a *App) loadGalleryConfig(dbPath string) error {
 		return err
 	}
 	a.snapshots.gallery.cfg = cfg
-	slog.Info("gallery: configured", "title", cfg.Title, "view", cfg.View, "format", cfg.Format, "theme", cfg.Theme)
+	slog.Info("gallery: configured", "title", cfg.Title, "view", cfg.View, "theme", cfg.Theme)
 	return nil
 }
 
@@ -94,7 +98,15 @@ func (a *App) refreshGallery(st *store.Store) {
 		slog.Error("gallery: reading the snapshot", "err", err)
 		return
 	}
-	state := buildGallery(a.snapshots.gallery.cfg, frames)
+	links, err := st.GetImageLinks()
+	if err != nil {
+		slog.Warn("gallery: reading image links", "err", err)
+	}
+	dists, err := st.GetObjectDistances()
+	if err != nil {
+		slog.Warn("gallery: reading object distances", "err", err)
+	}
+	state := buildGallery(a.snapshots.gallery.cfg, frames, links, dists)
 	a.snapshots.gallery.state.Store(state)
 	if len(state.info.Images) == 0 {
 		slog.Warn("gallery: no pictures to show; mark processed images as public in the desktop app's Library (Public button, or the p key) and let the snapshot republish")
@@ -103,74 +115,72 @@ func (a *App) refreshGallery(st *store.Store) {
 	slog.Info("gallery: pictures loaded", "count", len(state.info.Images))
 }
 
-// buildGallery picks the pictures to show out of a snapshot's frames.
-func buildGallery(cfg gallery.Config, frames []store.Frame) *galleryState {
-	var fits, raster []store.Frame
+// buildGallery picks the pictures to show out of a snapshot's frames; dists
+// are the user's object distances, for the Universe view.
+func buildGallery(cfg gallery.Config, frames []store.Frame, links map[string]string, dists map[string]float64) *galleryState {
+	// Only files marked public are paired: a picture never brings along a
+	// file the user didn't mark (the snapshot is pruned the same way).
+	var marked []store.Frame
 	for _, f := range frames {
-		if f.Rejected || !f.Public || (f.FrameType != store.FrameTypeProcessed && f.FrameType != store.FrameTypeImage) {
-			continue
-		}
-		if indexer.IsRasterFile(f.NasPath) {
-			raster = append(raster, f)
-		} else if indexer.IsFitsFile(f.NasPath) {
-			fits = append(fits, f)
+		if f.Public {
+			marked = append(marked, f)
 		}
 	}
-	format := gallery.ChooseFormat(cfg.Format, len(fits), len(raster))
-	shown, other := fits, raster
-	if format == gallery.FormatRaster {
-		shown, other = raster, fits
-	}
-
+	shown := linkedimg.Build(marked, links)
 	images := toGalleryImages(shown)
-	sky := solved(images)
-	if len(sky) == 0 {
-		sky = solved(toGalleryImages(other))
+	var sky []GalleryImage
+	for _, img := range images {
+		if img.Solved {
+			sky = append(sky, img)
+		}
 	}
 
 	// Every file a visitor can reach is in the index (and nothing else is).
 	var reals []string
 	var warm []previews.Request
-	seen := map[string]bool{}
-	for _, list := range [][]GalleryImage{images, sky} {
-		for _, img := range list {
-			if seen[img.real] {
-				continue
-			}
-			seen[img.real] = true
-			reals = append(reals, img.real)
+	for _, p := range shown {
+		for _, f := range p.Files() {
+			reals = append(reals, f.NasPath)
 			// Finished pictures are shown as they are: stretch 0, as in
 			// stretchFor (frontend/src/lib/images.ts).
-			warm = append(warm, previews.Request{Path: img.real, Raster: indexer.IsRasterFile(img.real)})
+			warm = append(warm, previews.Request{Path: f.NasPath, Raster: indexer.IsRasterFile(f.NasPath)})
 		}
 	}
 
 	return &galleryState{
-		info:  GalleryInfo{Config: cfg, Loaded: true, Images: images, Sky: sky},
-		index: gallery.NewIndex(reals),
-		warm:  warm,
+		info: GalleryInfo{
+			Config: cfg,
+			Loaded: true,
+			Images: images,
+			Sky:    sky,
+		},
+		index:    gallery.NewIndex(reals),
+		universe: buildUniverse(shown, dists, nil, gallery.PublicPath, false),
+		warm:     warm,
 	}
 }
 
-func toGalleryImages(frames []store.Frame) []GalleryImage {
-	out := make([]GalleryImage, 0, len(frames))
-	for _, f := range frames {
+func toGalleryImages(pics []linkedimg.Picture) []GalleryImage {
+	out := make([]GalleryImage, 0, len(pics))
+	for _, p := range pics {
+		f := p.Primary()
 		img := GalleryImage{
-			real:       f.NasPath,
 			Path:       gallery.PublicPath(f.NasPath),
 			Title:      strings.TrimSpace(f.Object),
-			Format:     gallery.FormatFITS,
 			Details:    gallery.Describe(filepath.Base(f.NasPath), f.Telescope, f.Filter, f.DateObs, f.ExpTime),
 			RA:         derefFloat(f.RA),
 			Dec:        derefFloat(f.Dec),
 			PixelScale: derefFloat(f.PixelScale),
 			Rotation:   derefFloat(f.Rotation),
 		}
+		if p.Img != nil {
+			img.ImgPath = gallery.PublicPath(p.Img.NasPath)
+		}
+		if p.Proc != nil {
+			img.HQPath = gallery.PublicPath(p.Proc.NasPath)
+		}
 		if img.Title == "" {
 			img.Title = "Untitled"
-		}
-		if indexer.IsRasterFile(f.NasPath) {
-			img.Format = gallery.FormatRaster
 		}
 		img.Solved = img.RA != 0 && img.PixelScale != 0
 		out = append(out, img)
@@ -182,16 +192,6 @@ func toGalleryImages(frames []store.Frame) []GalleryImage {
 			strings.Compare(a.Path, b.Path),
 		)
 	})
-	return out
-}
-
-func solved(images []GalleryImage) []GalleryImage {
-	out := make([]GalleryImage, 0, len(images))
-	for _, img := range images {
-		if img.Solved {
-			out = append(out, img)
-		}
-	}
 	return out
 }
 
@@ -227,6 +227,15 @@ func (g *Gallery) GetGallery() GalleryInfo {
 		return st.info
 	}
 	return GalleryInfo{Config: g.app.snapshots.gallery.cfg}
+}
+
+// GetUniverse returns the pictures grouped into targets for the Universe
+// view, under opaque ids and without file names or integration times.
+func (g *Gallery) GetUniverse() []UniverseTarget {
+	if st := g.app.snapshots.gallery.state.Load(); st != nil {
+		return st.universe
+	}
+	return nil
 }
 
 // GetCatalog returns the star catalog for the Sky Atlas's labels.

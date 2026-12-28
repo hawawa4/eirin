@@ -4,3 +4,5 @@ dist/
 node_modules/
 package-lock.json
 dist-gallery/
+# Generated sky data (scripts/universe-sky)
+src/lib/universe/data/

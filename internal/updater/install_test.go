@@ -75,6 +75,37 @@ func TestInstallBinaryFromZip(t *testing.T) {
 	}
 }
 
+func TestInstallBinaryFromZipWithStacker(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "eirin")
+	stacker := filepath.Join(dir, "eirin-stack")
+	for p, body := range map[string]string{target: "old", stacker: "old stacker"} {
+		if err := os.WriteFile(p, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zipPath := filepath.Join(t.TempDir(), "r.zip")
+	writeZip(t, zipPath, map[string]string{"eirin": "new binary", "eirin-stack": "new stacker", "eirin-stack-LICENSE.txt": "GPL"})
+	zipBytes, _ := os.ReadFile(zipPath)
+
+	inst := Install{Kind: KindBinary, Path: target}
+	c, rel := releaseServer(t, map[string][]byte{inst.assetName(): zipBytes})
+	if err := c.Install(context.Background(), rel, inst, func(Progress) {}); err != nil {
+		t.Fatal(err)
+	}
+	for p, want := range map[string]string{target: "new binary", stacker: "new stacker"} {
+		if got, _ := os.ReadFile(p); string(got) != want {
+			t.Errorf("%s = %q, want %q", filepath.Base(p), got, want)
+		}
+		if st, _ := os.Stat(p); st.Mode().Perm()&0o100 == 0 {
+			t.Errorf("%s is not executable", filepath.Base(p))
+		}
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 2 {
+		t.Errorf("temp files left in install dir: %v", entries)
+	}
+}
+
 func TestInstallDeb(t *testing.T) {
 	if DebPrerequisites() != "" {
 		t.Skip("pkexec/apt-get not available")

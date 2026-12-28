@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 
 	sq "github.com/Masterminds/squirrel"
 	_ "modernc.org/sqlite"
@@ -20,6 +21,8 @@ type Store struct {
 	db   *sql.DB
 	qb   sq.StatementBuilderType
 	path string // filesystem path of the database file
+
+	backupMu sync.Mutex // one Backup at a time: they share a temporary file
 }
 
 // DBPath returns the filesystem path of the SQLite database file.
@@ -29,14 +32,19 @@ func (s *Store) DBPath() string { return s.path }
 // environment variable is set, it is used as the path; otherwise the platform
 // config directory ($XDG_CONFIG_HOME/eirin/prefs.db on Linux, etc.) is used.
 func NewStore() (*Store, error) {
+	return NewStoreAt(DefaultPath())
+}
+
+// DefaultPath is where NewStore keeps the database.
+func DefaultPath() string {
 	if path := os.Getenv(EnvDBPath); path != "" {
-		return NewStoreAt(path)
+		return path
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		dir = "."
 	}
-	return NewStoreAt(filepath.Join(dir, "eirin", "prefs.db"))
+	return filepath.Join(dir, "eirin", "prefs.db")
 }
 
 // NewStoreAt opens (or creates) a SQLite database at an explicit path.
@@ -173,4 +181,84 @@ var migrations = []migration{
 	{11, `CREATE INDEX IF NOT EXISTS idx_frames_file_hash ON frames(file_hash)`},
 	// migration 12: images the user chose to show in the public gallery
 	{12, `ALTER TABLE frames ADD COLUMN public INTEGER NOT NULL DEFAULT 0`},
+	// migration 13: why Siril analysis definitively failed for a frame ('' = no failure)
+	{13, `ALTER TABLE frames ADD COLUMN analysis_error TEXT NOT NULL DEFAULT ''`},
+	// migration 14: project kind ('standard' or 'nightly' = per-night stacking)
+	{14, `ALTER TABLE projects ADD COLUMN kind TEXT NOT NULL DEFAULT 'standard'`},
+	// migration 15: last stacking form values used in the project (JSON, '' = defaults)
+	{15, `ALTER TABLE projects ADD COLUMN stack_options TEXT NOT NULL DEFAULT ''`},
+	// migration 16: per-night stacks made by a nightly project
+	{16, `
+		CREATE TABLE IF NOT EXISTS session_stacks (
+			id           INTEGER PRIMARY KEY AUTOINCREMENT,
+			project_id   INTEGER NOT NULL,
+			session_key  TEXT    NOT NULL,
+			stack_path   TEXT    NOT NULL,
+			stack_count  INTEGER NOT NULL DEFAULT 0,
+			livetime     REAL    NOT NULL DEFAULT 0,
+			subs_deleted INTEGER NOT NULL DEFAULT 0,
+			created_at   TEXT    NOT NULL
+		)
+	`},
+	{17, `CREATE INDEX IF NOT EXISTS idx_session_stacks_project ON session_stacks(project_id, session_key)`},
+	// migration 18: subs deleted after being stacked, so the importer never
+	// copies them back from the telescope (keyed by the 1 MiB prefix hash)
+	{18, `
+		CREATE TABLE IF NOT EXISTS deleted_subs (
+			file_hash  TEXT PRIMARY KEY NOT NULL,
+			nas_path   TEXT NOT NULL,
+			stack_path TEXT NOT NULL DEFAULT '',
+			deleted_at TEXT NOT NULL
+		)
+	`},
+	// migration 19: the stack queue's per-entry state (object × telescope ×
+	// filter): the user's "done" mark and the last project made from it
+	{19, `
+		CREATE TABLE IF NOT EXISTS stack_queue (
+			group_key       TEXT PRIMARY KEY NOT NULL,
+			object          TEXT NOT NULL DEFAULT '',
+			telescope       TEXT NOT NULL DEFAULT '',
+			filter          TEXT NOT NULL DEFAULT '',
+			done_at         TEXT NOT NULL DEFAULT '',
+			done_until      TEXT NOT NULL DEFAULT '',
+			last_project_id INTEGER NOT NULL DEFAULT 0
+		)
+	`},
+	// migration 20: frames the project's frame check flagged and the user
+	// chose to keep, so they aren't suggested again
+	{20, `
+		CREATE TABLE IF NOT EXISTS project_kept_frames (
+			project_id INTEGER NOT NULL,
+			nas_path   TEXT    NOT NULL,
+			PRIMARY KEY (project_id, nas_path)
+		)
+	`},
+	// migration 21: manual links between a raster image and the processed FITS
+	// it is the picture of (proc_path '-' = never pair it by file name)
+	{21, `
+		CREATE TABLE IF NOT EXISTS image_links (
+			img_path  TEXT PRIMARY KEY NOT NULL,
+			proc_path TEXT NOT NULL
+		)
+	`},
+	// migration 22: distances the user set for objects in the Universe view,
+	// by target key (universe.Target.Key)
+	{22, `
+		CREATE TABLE IF NOT EXISTS object_distances (
+			object      TEXT PRIMARY KEY NOT NULL,
+			distance_ly REAL NOT NULL
+		)
+	`},
+	// migration 23: subs as Eirin's stacker measures them, for the stacking
+	// form's frame-filter graphs
+	{23, `
+		CREATE TABLE IF NOT EXISTS sub_metrics (
+			nas_path   TEXT PRIMARY KEY NOT NULL,
+			fwhm       REAL    NOT NULL,
+			roundness  REAL    NOT NULL,
+			background REAL    NOT NULL,
+			stars      INTEGER NOT NULL,
+			reg_stars  INTEGER NOT NULL
+		)
+	`},
 }

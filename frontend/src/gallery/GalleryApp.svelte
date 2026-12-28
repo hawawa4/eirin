@@ -4,8 +4,11 @@
   import type * as app from "$models/app";
   import SkyAtlas from "../components/SkyAtlas.svelte";
   import SlideshowView from "../components/SlideshowView.svelte";
+  import UniverseView from "../components/UniverseView.svelte";
   import { exitImmersive, immersive } from "../lib/shell/immersive.svelte";
   import { usePrefsLocally } from "../lib/prefs";
+  import { hasBoth } from "../lib/pictures";
+  import { ui } from "../lib/uiState.svelte";
   import { getGallery } from "./api";
   import { describeImage } from "./describe";
   import { hashFor, parseHash, type Route } from "./route";
@@ -30,6 +33,7 @@
   });
 
   let skyAtlas = $state<{ focusFrame: (nasPath: string) => void } | null>(null);
+  let slideshow = $state<{ showPicture: (path: string) => void } | null>(null);
 
   // ── Loading ───────────────────────────────────────────────────────────────
   async function load() {
@@ -80,6 +84,12 @@
     skyAtlas?.focusFrame(path);
   }
 
+  async function showInSlideshow(path: string) {
+    location.hash = hashFor("slideshow");
+    await tick();
+    slideshow?.showPicture(path);
+  }
+
   // Fullscreen belongs to the view that asked for it (slideshow / atlas tour).
   $effect(() => {
     void view;
@@ -90,9 +100,13 @@
   let byPath = $derived(
     new Map((info?.images ?? []).concat(info?.sky ?? []).map((i) => [i.path, i])),
   );
+
+  let visibleImages = $derived(info?.images ?? []);
   let hasSky = $derived((info?.sky.length ?? 0) > 0);
+  /** Some picture has both files, so the high quality switch changes something. */
+  let hasChoice = $derived(visibleImages.some(hasBoth));
   let openIndex = $derived(
-    route.image ? (info?.images.findIndex((i) => i.path === route.image) ?? -1) : -1,
+    route.image ? visibleImages.findIndex((i) => i.path === route.image) : -1,
   );
 
   function describe(frame: app.LibraryFrame) {
@@ -105,7 +119,15 @@
 
 <div class="layout">
   {#if info && !immersive.on}
-    <GalleryHeader {info} {view} {hasSky} onnavigate={go} />
+    <GalleryHeader
+      {info}
+      {view}
+      {hasSky}
+      onnavigate={go}
+      {hasChoice}
+      highQuality={ui.highQuality}
+      onhighquality={(v) => (ui.highQuality = v)}
+    />
   {/if}
 
   <main class="views">
@@ -128,7 +150,7 @@
       </div>
     {:else}
       <div class="view" class:hidden={view !== "grid"}>
-        <GalleryGrid {info} onopen={openImage} />
+        <GalleryGrid {info} images={visibleImages} onopen={openImage} />
       </div>
 
       {#if visited.atlas}
@@ -143,9 +165,23 @@
         </div>
       {/if}
 
+      {#if visited.universe}
+        <div class="view" class:hidden={view !== "universe"}>
+          <UniverseView
+            rootPath="gallery"
+            active={view === "universe"}
+            theme={info.theme}
+            gallery
+            onshowonatlas={hasSky ? showOnSky : undefined}
+            onslideshow={showInSlideshow}
+          />
+        </div>
+      {/if}
+
       {#if visited.slideshow}
         <div class="view" class:hidden={view !== "slideshow"}>
           <SlideshowView
+            bind:this={slideshow}
             rootPath="gallery"
             active={view === "slideshow"}
             gallery
@@ -160,7 +196,7 @@
 
 {#if info && openIndex >= 0}
   <Lightbox
-    images={info.images}
+    images={visibleImages}
     index={openIndex}
     {hasSky}
     onclose={closeImage}

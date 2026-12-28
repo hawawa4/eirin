@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/hawawa4/eirin)](https://github.com/hawawa4/eirin/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE.md)
 
-Eirin is a desktop app for managing astrophotography data. It keeps your subs, calibration frames and finished images in one folder (ideally on a NAS), lets you preview and cull FITS frames, and builds the project folders [Siril](https://siril.org) needs for stacking. It doesn't stack or process anything itself.
+Eirin is a desktop app for managing astrophotography data. It keeps your subs, calibration frames and finished images in one folder (ideally on a NAS), lets you preview and cull FITS frames, and builds the project folders [Siril](https://siril.org) needs for stacking. It can also stack Seestar projects, with Siril or with its own stacker. Processing after that is up to you.
 
 It was built around the Seestar S30 Pro and S50 Pro, so that's the workflow it fits best. Other cameras may work, but they haven't been tested much.
 
@@ -42,7 +42,7 @@ Other details:
 
 - FITS preview with four stretch levels, debayering of one-shot-colour frames, zoom and pan, and the main header fields at a glance.
 - A red theme for use at the scope.
-- Settings → Updates can check GitHub for a new release and install it. It only checks when you click the button.
+- Settings → Application can check GitHub for a new release and install it. It only checks when you click the button.
 
 Screenshots and short clips of each view are on the [website](https://eirin.hawawa.org).
 
@@ -56,9 +56,9 @@ Download the latest build from the [Releases page](https://github.com/hawawa4/ei
 
 - **`.deb`** (Debian, Ubuntu and derivatives): `sudo apt install ./eirin-linux-amd64.deb`
 - **`.AppImage`**: `chmod +x eirin-linux-amd64.AppImage && ./eirin-linux-amd64.AppImage`
-- **`.zip`**: extract it and run the `eirin` binary
+- **`.zip`**: extract it and run the `eirin` binary (keep `eirin-stack` next to it)
 
-All three need `libwebkit2gtk-4.1-0` (the `.deb` pulls it in for you).
+All three include `eirin-stack`, Eirin's own stacker (see below). All three need `libwebkit2gtk-4.1-0` (the `.deb` pulls it in for you).
 
 ### Windows and macOS
 
@@ -67,6 +67,19 @@ No packages are published yet. The app builds on both with `wails3`, but that is
 ### Siril
 
 Needed for plate-solving, FWHM analysis and opening projects. Eirin finds it on your `PATH`, or you can point it at the binary in Settings. Without Siril you can still import, browse, preview, cull and use the atlas for frames that already have coordinates in their headers.
+
+### eirin-stack
+
+Eirin's own stacker, included in the release packages. It stacks on the GPU, then can remove the background and colour-calibrate the result (SPCC), without Siril. It's the default in a project's Stack form; you can pick Siril there instead. Settings → Programs shows whether Eirin found it.
+
+From source: if Rust is installed, `just build` builds it and puts it next to `eirin`. More in [stacker/README.md](stacker/README.md).
+
+### Siril scripts
+
+Standalone Python scripts for Siril, in [`siril/`](siril/). They don't need the Eirin app and are released separately (look for their names on the Releases page):
+
+- [EirinSharpStar](siril/sharpstar/): AI star sharpening for linear and stretched images.
+- [EirinBGE](siril/bge/): AI background and gradient extraction for linear images.
 
 ## Getting started
 
@@ -102,7 +115,7 @@ A public photo gallery for your finished images, for running on another machine 
 
 It never shares the desktop's database. The desktop app publishes a snapshot, and the server loads it:
 
-1. In the desktop app, choose what to show: in the Library, select your processed images and click **★ Public** (or press `p`, or right-click → Show in public gallery). Nothing is public until you mark it, and the **Public** chip next to the type chips filters to what is. Then turn on **Settings → Server viewer**. It writes a copy of the library database to `<library>/.eirin/library.db` shortly after changes and when the app closes.
+1. In the desktop app, choose what to show: in the Library, select your processed images and click **★ Public** (or press `p`, or right-click → Show in public gallery). Nothing is public until you mark it, and the **Public** chip next to the type chips filters to what is. Then turn on **Settings → Sharing → Publish for the server**. It writes a copy of the library database to `<library>/.eirin/library.db` shortly after changes and when the app closes.
 2. Run the server with the library mounted. Images are published to `ghcr.io/hawawa4/eirin-server` on tagged releases:
 
    ```yaml
@@ -131,8 +144,7 @@ The gallery is configured by environment variables, by a JSON file, or both (the
 | `EIRIN_GALLERY_SUBTITLE` | `subtitle` | none | A line under the title on the front page |
 | `EIRIN_GALLERY_ABOUT` | `about` | none | A few sentences on the front page; blank lines separate paragraphs |
 | `EIRIN_GALLERY_THEME` | `theme` | `blue` | `blue`, `red` or `grey` |
-| `EIRIN_GALLERY_VIEW` | `view` | `grid` | Page it opens on: `grid`, `atlas` or `slideshow` |
-| `EIRIN_GALLERY_FORMAT` | `format` | `auto` | Which rendering to show. The library often holds a final image twice, as processed FITS and as a PNG/JPEG/TIFF export. `auto` shows the exports when there are any, `raster` or `fits` force one |
+| `EIRIN_GALLERY_VIEW` | `view` | `grid` | Page it opens on: `grid`, `atlas`, `universe` or `slideshow` |
 | `EIRIN_GALLERY_HOME_URL` | `homeUrl` | none | Adds a link in the header (an `http(s)` URL or a path on the same site), e.g. back to your landing page |
 | `EIRIN_GALLERY_HOME_LABEL` | `homeLabel` | `About this project` | Text of that link |
 
@@ -140,7 +152,9 @@ The gallery is configured by environment variables, by a JSON file, or both (the
 { "title": "My night sky", "subtitle": "Seestar S50", "theme": "red", "view": "slideshow" }
 ```
 
-Pictures can be linked to: `/#/atlas`, `/#/slideshow`, or `/#/image/<id>` (what the address bar shows while a picture is open). The Sky Atlas shows the plate-solved pictures; PNG/JPEG exports carry no coordinates, so if only the FITS files are solved those are what the Atlas draws.
+Pictures can be linked to: `/#/atlas`, `/#/slideshow`, or `/#/image/<id>` (what the address bar shows while a picture is open).
+
+A picture is up to two files: the processed FITS (full dynamic range, heavy) and its PNG/JPEG/TIFF export. Eirin pairs them when they sit in the same folder with the same name, and you can link two differently named files by hand in the Library (select both, **⛓ Link**). Marking either one public publishes both. Visitors see the export by default and can switch to the FITS with the **HQ** button (or `Q`); a picture without a FITS says so. The Sky Atlas places a picture from its FITS's plate solution, so pictures with no solved FITS aren't on it.
 
 ## Building from source
 
@@ -152,6 +166,7 @@ Pictures can be linked to: `/#/atlas`, `/#/slideshow`, or `/#/image/<id>` (what 
 | Node.js | 22+ |
 | [Wails CLI](https://v3alpha.wails.io) | v3 (alpha) |
 | [just](https://github.com/casey/just) | any recent |
+| Rust | 1.86 (only for `eirin-stack`, `just build-stacker`) |
 | staticcheck | for `just lint` |
 
 On Linux you also need the WebKit GTK development package: `sudo apt install libwebkit2gtk-4.1-dev` (Ubuntu 22.04+ and derivatives).
@@ -184,6 +199,10 @@ Everything goes through `just`. Run `just` on its own to list every recipe.
 | `just build-server` | Headless binary, `eirin-server` (run `just build-gallery` first) |
 | `just docker-build` | Extract the static server binary to `./dist/` |
 | `just bindings` | Regenerate the Wails TypeScript bindings |
+| `just build-stacker` / `just test-stacker` | Build or test `eirin-stack` (`stacker/`, Rust) |
+| `just sharpstar-test` / `just sharpstar-release <version>` | Test EirinSharpStar or build its release zip (`siril/sharpstar/`, Python; see [siril/README.md](siril/README.md)) |
+| `just bge-test` / `just bge-release <version>` | The same for EirinBGE (`siril/bge/`) |
+| `just test-stacker-e2e <lights>` | Stack the first 12 subs of a folder with the real `eirin-stack`, through Eirin |
 
 CI runs lint, type-check and both test suites on pull requests. To run one Go test: `go test ./internal/store/... -run TestName`.
 
@@ -197,10 +216,13 @@ The backend is under `internal/`, split by responsibility. `app` is the Wails-bo
 |---------|----------------|
 | `app` | Wails service: `*App` methods, events, dialogs; in the server build, the `Gallery` service |
 | `gallery` | The public gallery's pure logic: configuration, opaque image ids, metadata read from file names |
+| `linkedimg` | Pairs a processed FITS with its PNG/JPEG/TIFF export into one picture |
 | `store` | SQLite database: frames, projects, preferences |
 | `importer`, `indexer` | Scanning and copying files from the device; FITS file detection |
 | `fits` | FITS parsing, pixel processing, previews |
 | `siril` | Siril detection, execution and output parsing |
+| `stacking` | Project and per-night stacking, with Siril or `eirin-stack` |
+| `nativestack` | Running `eirin-stack`: the job file, its events, the setup check |
 | `projectfs` | Building project folders and symlinks |
 | `catalog`, `coverage`, `telescopes` | Star and object catalogue, annotations, moon phase; framing clustering for the Coverage view; identifying the Seestar model from a frame's field of view |
 | `fileman` | Reveal files and open folders in the OS file manager |
@@ -209,6 +231,8 @@ The backend is under `internal/`, split by responsibility. `app` is the Wails-bo
 | `updater` | GitHub release check and in-place install |
 
 The frontend is Svelte and TypeScript in `frontend/`. The bindings in `frontend/bindings/` are generated by Wails; don't edit them by hand.
+
+Two other programs live in the same repository but are built and released on their own: `stacker/` (`eirin-stack`, Rust) and `siril/` (Python scripts that run inside Siril, see [siril/README.md](siril/README.md)).
 
 Conventions worth knowing:
 
@@ -267,4 +291,8 @@ I built it for my own Seestar data, so bug reports and suggestions are welcome b
 
 ## License
 
-MIT, see [LICENSE.md](LICENSE.md).
+MIT, see [LICENSE.md](LICENSE.md), except `stacker/`, `siril/sharpstar/baselines/graxpert_deconv.py` and `siril/bge/baselines/graxpert_bge.py`.
+
+`stacker/` (`eirin-stack`) is a separate program under the GNU GPL v3 or later (see [stacker/LICENSE](stacker/LICENSE)). It started as a copy of [darkroom](https://github.com/tks98/darkroom). Eirin runs it as an external program and shares no code with it.
+
+`siril/sharpstar/baselines/graxpert_deconv.py` and `siril/bge/baselines/graxpert_bge.py` are ports of GraXpert's code under the GPL v3, used only to benchmark EirinSharpStar and EirinBGE against GraXpert. They are not part of the Siril scripts.

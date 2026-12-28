@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import Modal from "../Modal.svelte";
 
   interface Props {
@@ -12,23 +13,17 @@
 
 <Modal title="Delete files from the source?" onclose={oncancel} danger width="min(500px, 92vw)">
   <p>
-    Eirin will copy {count.toLocaleString()}
-    {count === 1 ? "file" : "files"} into your library, then delete them from
+    {count.toLocaleString()}
+    {count === 1 ? "file is" : "files are"} copied to the library, then deleted from
   </p>
   <p class="path">{sourceFolder}</p>
-  <ul>
-    <li>
-      A source file is deleted <strong>only after</strong> its library copy is verified identical (same
-      size and full SHA-256 checksum).
-    </li>
-    <li>
-      This includes files skipped because they're already in the library: their source copy is
-      deleted once the existing library copy is verified identical.
-    </li>
-    <li>
-      Files that can't be verified are kept on the device and listed when the import finishes.
-    </li>
-  </ul>
+  <p>
+    Each file is deleted <strong>only after</strong> its library copy is verified identical. This
+    includes files the library already had.
+    <InfoTip
+      text="Same size and full SHA-256 checksum. Files that can't be verified stay on the device and are listed at the end."
+    />
+  </p>
 
   {#snippet actions()}
     <button class="btn-ghost" data-autofocus onclick={oncancel}>Cancel</button>
@@ -46,13 +41,6 @@
     font-size: var(--fs-sm);
     color: var(--text-secondary);
     word-break: break-all;
-  }
-  ul {
-    margin: 0;
-    padding-left: 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
   }
   strong {
     color: var(--text-primary);

@@ -18,6 +18,8 @@
     /** All of those are already public: the button removes them instead. */
     allPublic?: boolean;
     onsetpublic?: (value: boolean) => void;
+    /** The selection is a processed FITS and its export: offer to link them as one picture. */
+    onlink?: () => void;
   }
 
   let {
@@ -34,6 +36,7 @@
     publishable = 0,
     allPublic = false,
     onsetpublic,
+    onlink,
   }: Props = $props();
 </script>
 
@@ -83,6 +86,16 @@
         : "Show the selected processed images in the public gallery"}
     >
       {allPublic ? "☆ Unpublish" : "★ Public"} <kbd>p</kbd>
+    </button>
+  {/if}
+  {#if onlink && !showRejected}
+    <button
+      class="sel-btn"
+      onclick={onlink}
+      disabled={busy}
+      title="Treat the processed FITS and the image export as two files of one picture"
+    >
+      ⛓ Link
     </button>
   {/if}
   <span class="sel-spacer"></span>

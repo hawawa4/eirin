@@ -1,14 +1,10 @@
 <script lang="ts">
   import type { AppInfo, SirilInfo } from "../lib/types";
-  import { openFolder } from "../lib/shell/fileActions";
-  import RootFolderSection from "./settings/RootFolderSection.svelte";
-  import ProjectsFolderSection from "./settings/ProjectsFolderSection.svelte";
-  import SirilSection from "./settings/SirilSection.svelte";
-  import AppearanceSection from "./settings/AppearanceSection.svelte";
-  import DatabaseSection from "./settings/DatabaseSection.svelte";
-  import ApiServerSection from "./settings/ApiServerSection.svelte";
-  import SnapshotPublishSection from "./settings/SnapshotPublishSection.svelte";
-  import UpdatesSection from "./settings/UpdatesSection.svelte";
+  import { SETTINGS_TABS, settingsNav } from "../lib/shell/settingsNav.svelte";
+  import AppTab from "./settings/AppTab.svelte";
+  import LibraryTab from "./settings/LibraryTab.svelte";
+  import ProgramsTab from "./settings/ProgramsTab.svelte";
+  import SharingTab from "./settings/SharingTab.svelte";
 
   interface Props {
     rootFolder: string;
@@ -36,34 +32,61 @@
     onprojectsfolderset,
   }: Props = $props();
 
-  let desktopMode = $derived(appInfo.capabilities.desktopMode);
+  function onTabKeydown(e: KeyboardEvent) {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const n = SETTINGS_TABS.length;
+    const next = (SETTINGS_TABS.findIndex((t) => t.id === settingsNav.tab) + step + n) % n;
+    settingsNav.tab = SETTINGS_TABS[next].id;
+    document.getElementById(`settings-tab-${settingsNav.tab}`)?.focus();
+  }
 </script>
 
 <div class="settings-view">
-  <div class="settings-body">
-    <RootFolderSection
-      {rootFolder}
-      {desktopMode}
-      {indexRunning}
-      {onselectfolder}
-      onscan={() => onbuildindex()}
-      onrescanall={() => onrebuildindex()}
-      onreveal={desktopMode ? (p) => openFolder(p) : undefined}
-    />
+  <div class="tabs" role="tablist" aria-label="Settings" aria-orientation="vertical">
+    {#each SETTINGS_TABS as t (t.id)}
+      <button
+        id="settings-tab-{t.id}"
+        role="tab"
+        aria-selected={settingsNav.tab === t.id}
+        aria-controls="settings-panel-{t.id}"
+        tabindex={settingsNav.tab === t.id ? 0 : -1}
+        onclick={() => (settingsNav.tab = t.id)}
+        onkeydown={onTabKeydown}>{t.label}</button
+      >
+    {/each}
+  </div>
 
-    {#if desktopMode}
-      <ProjectsFolderSection {projectsFolder} {onprojectsfolderset} />
-      <SirilSection {onsirilchange} />
-      <SnapshotPublishSection />
-    {/if}
-
-    {#if desktopMode}
-      <UpdatesSection {indexRunning} />
-    {/if}
-
-    <AppearanceSection />
-    <DatabaseSection dbPath={appInfo.dbPath} {desktopMode} />
-    <ApiServerSection {appInfo} />
+  <!-- Every tab stays mounted, so an update download or a backup survives a switch. -->
+  <div class="panels">
+    {#each SETTINGS_TABS as t (t.id)}
+      <div
+        class="panel"
+        id="settings-panel-{t.id}"
+        role="tabpanel"
+        aria-labelledby="settings-tab-{t.id}"
+        hidden={settingsNav.tab !== t.id}
+      >
+        {#if t.id === "library"}
+          <LibraryTab
+            {rootFolder}
+            {projectsFolder}
+            {indexRunning}
+            {onselectfolder}
+            onscan={onbuildindex}
+            onrescanall={onrebuildindex}
+            {onprojectsfolderset}
+          />
+        {:else if t.id === "programs"}
+          <ProgramsTab {onsirilchange} />
+        {:else if t.id === "sharing"}
+          <SharingTab {appInfo} />
+        {:else}
+          <AppTab dbPath={appInfo.dbPath} {indexRunning} />
+        {/if}
+      </div>
+    {/each}
   </div>
 </div>
 
@@ -71,157 +94,122 @@
   .settings-view {
     flex: 1;
     display: flex;
-    flex-direction: column;
+    justify-content: center;
+    gap: 24px;
+    padding: 24px;
     overflow: hidden;
     background: var(--bg-base);
   }
 
-  .settings-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 24px;
+  .tabs {
+    flex: 0 0 150px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    max-width: 760px;
-    width: 100%;
-    margin: 0 auto;
+    gap: 2px;
   }
-
-  /* ── Shared section styles (used by the components in ./settings/) ───── */
-
-  .settings-view :global(.card) {
-    background: var(--bg-panel);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 20px 24px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .settings-view :global(.section-title) {
-    font-size: var(--fs-lg);
-    font-weight: 600;
-    color: var(--text-primary);
-    margin: 0;
-  }
-
-  .settings-view :global(.section-desc) {
-    font-size: var(--fs-sm);
+  .tabs button {
+    padding: 7px 12px;
+    background: transparent;
+    border: none;
+    border-radius: 6px;
     color: var(--text-secondary);
-    margin: 0;
-    line-height: 1.5;
+    font-size: var(--fs-md);
+    text-align: left;
+    cursor: pointer;
+  }
+  .tabs button:hover {
+    color: var(--text-primary);
+    background: var(--bg-row);
+  }
+  .tabs button[aria-selected="true"] {
+    color: var(--text-primary);
+    background: var(--bg-row-hover);
   }
 
-  .settings-view :global(.path-row) {
+  .panels {
+    flex: 0 1 820px;
+    min-width: 0;
+    overflow-y: auto;
+  }
+  .panel {
     display: flex;
-    align-items: center;
-    gap: 10px;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .panel[hidden] {
+    display: none;
+  }
+
+  /* ── Shared by the components in ./settings/ ──────────────────────────── */
+
+  .panels :global(.value) {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--fs-sm);
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: text;
+  }
+  .panels :global(.value.end) {
+    text-align: right;
+    color: var(--text-secondary);
+  }
+  .panels :global(.value.error),
+  .panels :global(p.error) {
+    color: var(--danger);
+  }
+  .panels :global(p.error),
+  .panels :global(.note) {
+    margin: 0;
+    font-size: var(--fs-xs);
+    line-height: 1.5;
+    user-select: text;
+  }
+  .panels :global(.note) {
+    color: var(--text-secondary);
+  }
+  .panels :global(.mono),
+  .panels :global(code) {
+    font-family: monospace;
+  }
+  .panels :global(code) {
+    color: var(--text-primary);
+  }
+  .panels :global(.path-field) {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 8px;
     background: var(--bg-base);
     border: 1px solid var(--border);
     border-radius: 5px;
-    padding: 6px 12px;
-  }
-  .settings-view :global(.path-row .btn-secondary) {
-    margin-right: 0;
-  }
-
-  .settings-view :global(.path-value),
-  .settings-view :global(.path-input) {
-    flex: 1;
-    min-width: 0;
+    color: var(--text-primary);
     font-family: monospace;
     font-size: var(--fs-sm);
-    color: var(--text-primary);
-  }
-  .settings-view :global(.path-value) {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    user-select: text;
-  }
-  .settings-view :global(.path-input) {
-    background: transparent;
-    border: none;
     outline: none;
   }
-  .settings-view :global(.path-input::placeholder) {
-    color: var(--text-secondary);
-  }
-  .settings-view :global(.path-row:focus-within) {
+  .panels :global(.path-field:focus) {
     border-color: var(--accent);
   }
-
-  .settings-view :global(.action-row) {
+  .panels :global(.toggle) {
     display: flex;
     align-items: center;
-    gap: 8px;
-  }
-
-  .settings-view :global(.btn-group) {
-    display: flex;
     gap: 6px;
-    flex-shrink: 0;
-  }
-
-  .settings-view :global(.action-hint) {
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
-    margin: 0;
-    line-height: 1.5;
-  }
-  .settings-view :global(.action-hint strong) {
-    color: var(--text-primary);
-    font-weight: 600;
-  }
-
-  .settings-view :global(.card code) {
-    font-family: monospace;
-    background: var(--bg-base);
-    border-radius: 3px;
-    padding: 1px 4px;
-    font-size: var(--fs-xs);
-    color: var(--accent);
-  }
-
-  .settings-view :global(.info-row) {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .settings-view :global(.info-row:last-of-type) {
-    border-bottom: none;
-  }
-
-  .settings-view :global(.info-label) {
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
-    width: 56px;
-    flex-shrink: 0;
-  }
-
-  .settings-view :global(.info-value) {
-    flex: 1;
     font-size: var(--fs-sm);
     color: var(--text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
-    min-width: 0;
-    user-select: text;
+    cursor: pointer;
   }
-
-  .settings-view :global(.mono) {
-    font-family: monospace;
-  }
-
-  .settings-view :global(.btn-ghost.small) {
-    padding: 3px 10px;
+  .panels :global(summary) {
+    cursor: pointer;
     font-size: var(--fs-xs);
+    color: var(--text-secondary);
+  }
+  .panels :global(button.small) {
     flex-shrink: 0;
+    padding: 4px 10px;
+    font-size: var(--fs-xs);
     white-space: nowrap;
   }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type * as app from "$models/app";
   import { ImportOutputFiles, OpenFolder } from "$app";
@@ -77,13 +78,11 @@
   dismissOnBackdrop={false}
   width="min(680px, 94vw)"
 >
-  <p class="intro">
-    Copies the selected files from the project folder into your library and indexes them. Existing
-    library files are never overwritten.
-  </p>
   <p class="intro hint">
-    Files with <strong>PROCESSED</strong>, <strong>FINAL</strong> or <strong>HERO</strong> in the name
-    are tagged as processed (PROC).
+    Files named PROCESSED, FINAL or HERO become <strong>public</strong>.
+    <InfoTip
+      text="Public pictures show in the Atlas, the Universe and the public gallery. Stacks and PNG, JPEG or TIFF files are never made public. Nothing in the library is overwritten."
+    />
   </p>
 
   <form id="save-outputs-form" class="form" onsubmit={submit}>

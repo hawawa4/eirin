@@ -18,9 +18,31 @@
     onharddelete?: (nasPath: string, name: string) => void;
     /** Frame to start on (defaults to the first). */
     startPath?: string | null;
+    /** Header title (defaults to "Blink comparison — N frames"). */
+    title?: string;
+    /** Notes shown under each frame, by path (e.g. why it looks bad). */
+    notes?: Record<string, string[]>;
+    /** Tooltip of the Reject button, when rejecting does more than usual. */
+    rejectHint?: string;
+    /** Frames marked as kept on purpose (see onkeep). */
+    kept?: ReadonlySet<string>;
+    /** Toggles the frame's "kept" mark (shown with a Keep button and `k`). */
+    onkeep?: (nasPath: string) => void;
   }
 
-  let { frames, onclose, onreject, onrestore, onharddelete, startPath = null }: Props = $props();
+  let {
+    frames,
+    onclose,
+    onreject,
+    onrestore,
+    onharddelete,
+    startPath = null,
+    title,
+    notes,
+    rejectHint,
+    kept,
+    onkeep,
+  }: Props = $props();
 
   // ── State ─────────────────────────────────────────────────────────────────
   // svelte-ignore state_referenced_locally
@@ -156,7 +178,11 @@
   }
 
   function advance() {
-    if (frames.length > 1) currentIndex = (currentIndex + 1) % frames.length;
+    if (frames.length < 2) return;
+    currentIndex = (currentIndex + 1) % frames.length;
+    // The parent may update `frames` in the same tick (reject flips a flag);
+    // follow the new frame, or the effect above would snap back to the old one.
+    lastPath = frames[currentIndex].nasPath;
   }
 
   function doReject() {
@@ -165,6 +191,15 @@
     stopBlink();
     onreject(frame.nasPath);
     advance();
+  }
+
+  function doKeep() {
+    const frame = frames[currentIndex];
+    if (!frame || !onkeep || frame.isRejected) return;
+    stopBlink();
+    const wasKept = kept?.has(frame.nasPath) ?? false;
+    onkeep(frame.nasPath);
+    if (!wasKept) advance();
   }
 
   function doRestore() {
@@ -235,6 +270,11 @@
         e.preventDefault();
         doRestore();
         return;
+      case "k":
+        if (!onkeep) return;
+        e.preventDefault();
+        doKeep();
+        return;
       case "Delete":
         e.preventDefault();
         if (confirmDelete) doHardDelete();
@@ -264,6 +304,8 @@
   onDestroy(() => stopBlink());
 
   const current = $derived(frames[currentIndex]);
+  const currentNotes = $derived((current && notes?.[current.nasPath]) || []);
+  const currentKept = $derived(!!current && !!kept?.has(current.nasPath));
 </script>
 
 <svelte:window onkeydown={onWindowKeydown} />
@@ -276,10 +318,10 @@
     role="dialog"
     tabindex="-1"
     aria-modal="true"
-    aria-label="Blink comparison"
+    aria-label={title ?? "Blink comparison"}
   >
     <div class="blink-header">
-      <span class="blink-title">Blink comparison — {frames.length} frames</span>
+      <span class="blink-title">{title ?? `Blink comparison — ${frames.length} frames`}</span>
       <button class="blink-close" onclick={onclose} aria-label="Close blink" title="Close (Esc)"
         >✕</button
       >
@@ -301,6 +343,8 @@
       <div class="blink-badge">{currentIndex + 1} / {frames.length}</div>
       {#if current?.isRejected}
         <div class="blink-rejected-badge">REJECTED</div>
+      {:else if currentKept}
+        <div class="blink-rejected-badge blink-kept-badge">KEPT</div>
       {/if}
       <!-- Preload indicator: how many of the window are ready -->
       {#if readyAhead < Math.min(AHEAD, frames.length - 1)}
@@ -323,6 +367,14 @@
       {/if}
     </div>
 
+    {#if currentNotes.length}
+      <ul class="blink-notes">
+        {#each currentNotes as n, i (i)}
+          <li><span class="blink-note-icon" aria-hidden="true">⚠</span>{n}</li>
+        {/each}
+      </ul>
+    {/if}
+
     <div class="blink-controls">
       <button class="blink-btn" onclick={() => step(-1)} title="Previous (←)" aria-label="Previous"
         >⏮</button
@@ -339,7 +391,7 @@
       <button class="blink-btn" onclick={() => step(1)} title="Next (→)" aria-label="Next">⏭</button
       >
 
-      {#if onreject || onrestore || onharddelete}
+      {#if onreject || onrestore || onharddelete || onkeep}
         <div class="blink-actions">
           {#if current?.isRejected && onrestore}
             <button class="blink-action-btn restore-btn" onclick={doRestore} title="Restore (u)">
@@ -350,9 +402,25 @@
               class="blink-action-btn reject-btn"
               disabled={current?.isRejected}
               onclick={doReject}
-              title={current?.isRejected ? "Already rejected" : "Reject this frame (x)"}
+              title={current?.isRejected
+                ? "Already rejected"
+                : `${rejectHint ?? "Reject this frame"} (x)`}
             >
               ✕ Reject
+            </button>
+          {/if}
+          {#if onkeep}
+            <button
+              class="blink-action-btn keep-btn"
+              class:active={currentKept}
+              aria-pressed={currentKept}
+              disabled={current?.isRejected}
+              onclick={doKeep}
+              title={currentKept
+                ? "Kept: press again to undo (k)"
+                : "It's fine: keep it and stop suggesting it (k)"}
+            >
+              ✓ {currentKept ? "Kept" : "Keep"}
             </button>
           {/if}
           {#if onharddelete}
@@ -412,7 +480,7 @@
         {/if}
       </div>
 
-      <div class="blink-dots">
+      <div class="blink-dots" class:hidden={frames.length < 2}>
         {#each [-2, -1, 0, 1, 2] as offset (offset)}
           {@const idx = (((currentIndex + offset) % frames.length) + frames.length) % frames.length}
           {@const frame = frames[idx]}
@@ -421,6 +489,7 @@
               class="blink-dot"
               class:active={offset === 0}
               class:rejected={frame.isRejected}
+              class:kept={kept?.has(frame.nasPath)}
               class:pending={!isSettled(frame.nasPath)}
               onclick={() => {
                 stopBlink();
@@ -441,6 +510,7 @@
       <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> gentle/normal/strong</span>
       {#if onreject}<span><kbd>x</kbd> reject</span>{/if}
       {#if onrestore}<span><kbd>u</kbd> restore</span>{/if}
+      {#if onkeep}<span><kbd>k</kbd> keep</span>{/if}
       {#if onharddelete}<span><kbd>Del</kbd> delete</span>{/if}
       <span><kbd>Esc</kbd> close</span>
     </div>
@@ -570,6 +640,27 @@
     flex-shrink: 0;
   }
 
+  .blink-notes {
+    list-style: none;
+    margin: 0;
+    padding: 6px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    font-size: var(--fs-sm);
+    color: var(--text-primary);
+  }
+  .blink-note-icon {
+    color: var(--warning, #d9a441);
+    margin-right: 8px;
+  }
+  .blink-kept-badge {
+    background: var(--success);
+    color: var(--accent-contrast);
+  }
+
   .blink-name {
     font-size: var(--fs-sm);
     font-family: "Consolas", monospace;
@@ -686,6 +777,12 @@
   .blink-dot.rejected {
     background: var(--danger);
   }
+  .blink-dot.kept {
+    background: var(--success);
+  }
+  .blink-dots.hidden {
+    visibility: hidden;
+  }
   .blink-dot:hover {
     background: var(--text-secondary);
   }
@@ -722,6 +819,22 @@
     color: #fff;
   }
   .reject-btn:disabled {
+    border-color: var(--border);
+    color: var(--text-dim);
+    cursor: not-allowed;
+  }
+
+  .keep-btn {
+    background: transparent;
+    border-color: var(--success);
+    color: var(--success);
+  }
+  .keep-btn:hover:not(:disabled),
+  .keep-btn.active {
+    background: var(--success);
+    color: var(--accent-contrast);
+  }
+  .keep-btn:disabled {
     border-color: var(--border);
     color: var(--text-dim);
     cursor: not-allowed;

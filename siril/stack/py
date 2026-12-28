@@ -1,0 +1,4 @@
+#!/bin/sh
+# Python for development: the shared venv in siril/.venv, which sees Siril's packages read-only.
+export PYTHONDONTWRITEBYTECODE=1
+exec "$(cd "$(dirname "$0")/.." && pwd)/.venv/bin/python" "$@"

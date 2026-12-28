@@ -1,9 +1,12 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import type * as app from "$models/app";
   import { formatDec, formatRA } from "../../lib/utils";
   import type { FrameSize } from "../../lib/atlas/footprint";
   import type { OrientationFix } from "../../lib/atlas/orientation";
   import { telescopeLabel } from "../../lib/slideshow/frameInfo";
+  import { pictureFile } from "../../lib/pictures";
+  import { ui } from "../../lib/uiState.svelte";
 
   interface Props {
     /** Frame shown in the panel (top of the overlay). */
@@ -19,6 +22,8 @@
     onclearall: () => void;
     onfixchange: (fix: OrientationFix) => void;
     onopen?: (nasPath: string) => void;
+    /** Opens the Universe view on this picture's target. */
+    onshowin3d?: (nasPath: string) => void;
     /** Right-click on the panel or an overlay row: the atlas's frame menu. */
     onmenu?: (nasPath: string, x: number, y: number) => void;
     /** The public gallery: no file names or frame type. */
@@ -37,6 +42,7 @@
     onclearall,
     onfixchange,
     onopen,
+    onshowin3d,
     onmenu,
     gallery = false,
   }: Props = $props();
@@ -51,6 +57,8 @@
   // Top of the list = top of the stack.
   let stack = $derived([...overlay].reverse());
   let telescope = $derived(telescopeLabel(entry.name, entry.telescope));
+  /** Which file of the picture is on screen, and a warning when there's no high quality one. */
+  let shownFile = $derived(pictureFile(entry, ui.highQuality));
   let fixed = $derived(fix.offset !== 0 || fix.mirror);
 
   const OFFSETS: { value: number; label: string; title: string }[] = [
@@ -83,6 +91,10 @@
         <dt>Telescope</dt>
         <dd>{telescope}</dd>
       {/if}
+      {#if shownFile.warning}
+        <dt>Quality</dt>
+        <dd class="ap-warning">{shownFile.warning}</dd>
+      {/if}
       {#if !gallery}
         <dt>Type</dt>
         <dd>{entry.frameType}{previewLoading ? " · loading preview…" : ""}</dd>
@@ -112,6 +124,9 @@
 
     {#if onopen}
       <button class="ap-open-btn" onclick={() => onopen(entry.nasPath)}>Open in Library →</button>
+    {/if}
+    {#if onshowin3d}
+      <button class="ap-link ap-3d" onclick={() => onshowin3d(entry.nasPath)}>Show in 3-D →</button>
     {/if}
 
     {#if overlay.length > 1}
@@ -144,11 +159,12 @@
     {/if}
 
     <details class="ap-fix">
-      <summary>Fix orientation{fixed ? " (adjusted)" : ""}</summary>
-      <p class="ap-fix-hint">
-        Only needed if the preview doesn't line up with the stars around it (e.g. a wrong rotation
-        sign from the plate solver). Applies for this session.
-      </p>
+      <summary
+        >Fix orientation{fixed ? " (adjusted)" : ""}
+        <InfoTip
+          text="For a preview that doesn't line up with the stars around it. Lasts until Eirin closes."
+        /></summary
+      >
       <div class="ap-fix-btns" role="group" aria-label="Rotation adjustment">
         {#each OFFSETS as o (o.value)}
           <button
@@ -251,6 +267,9 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
+  .ap-warning {
+    color: var(--warning, #d9a441);
+  }
   .ap-file {
     font-size: var(--fs-xs);
     word-break: break-all;
@@ -269,6 +288,11 @@
   }
   .ap-open-btn:hover {
     filter: brightness(1.1);
+  }
+
+  .ap-3d {
+    align-self: flex-start;
+    font-size: var(--fs-sm);
   }
 
   .ap-overlay {
@@ -363,10 +387,6 @@
   }
   .ap-fix summary:hover {
     color: var(--text-primary);
-  }
-  .ap-fix-hint {
-    margin: 6px 0;
-    line-height: 1.4;
   }
   .ap-fix-btns {
     display: flex;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import InfoTip from "../InfoTip.svelte";
   import { onMount } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import type * as app from "$models/app";
@@ -54,13 +55,13 @@
     <p class="status error" role="alert">Could not compute suggestions: {error}</p>
   {:else if results.length === 0}
     <p class="status">
-      No outliers found. Either all frames are good quality, or not enough frames have been analyzed
-      (run ✦ Analyze on a group first).
+      No outliers found.
+      <InfoTip text="Only analyzed frames are compared: run ✦ Analyze on a group first." />
     </p>
   {:else}
     <p class="desc">
-      {results.length} frame{results.length !== 1 ? "s" : ""} with FWHM more than {SIGMA_THRESHOLD}σ
-      above their group median. Untick any you want to keep.
+      {results.length} frame{results.length !== 1 ? "s" : ""} with a FWHM over {SIGMA_THRESHOLD}σ
+      above their group's median.
     </p>
     <div class="list">
       {#each results as r (r.frame.nasPath)}
