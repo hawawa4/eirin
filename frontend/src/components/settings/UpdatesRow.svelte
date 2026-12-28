@@ -84,9 +84,8 @@
 
   let statusText = $derived.by(() => {
     if (!progress) return "Starting…";
-    if (progress.phase === "installing") {
-      return info?.kind === "deb" ? "Waiting for the package installer…" : "Installing…";
-    }
+    if (progress.phase === "installing") return "Installing…";
+    if (progress.phase === "installing-apt") return "Installing with apt, which can take minutes…";
     if (progress.phase === "downloading") {
       return progress.total > 0
         ? `Downloading… ${mb(progress.done)} / ${mb(progress.total)} MB`

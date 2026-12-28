@@ -107,7 +107,7 @@ export interface UpdateInfo {
 
 /** Payload of the "update:progress" event (internal/updater.Progress). */
 export interface UpdateProgress {
-  phase: "downloading" | "installing" | "done";
+  phase: "downloading" | "installing" | "installing-apt" | "done";
   done: number;
   total: number;
 }

@@ -99,24 +99,3 @@ func (c Client) installZip(ctx context.Context, asset Asset, want, target string
 	}
 	return replaceFile(staged, target)
 }
-
-// installDeb downloads the package and lets apt install it via pkexec.
-func (c Client) installDeb(ctx context.Context, asset Asset, want string, report func(Progress)) error {
-	if why := DebPrerequisites(); why != "" {
-		return errors.New(why)
-	}
-	dir, err := os.MkdirTemp("", "eirin-update-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	// apt's sandbox user needs to read the package; otherwise it only warns.
-	_ = os.Chmod(dir, 0o755)
-	debPath := filepath.Join(dir, asset.Name)
-
-	if err := c.download(ctx, asset, debPath, want, report); err != nil {
-		return err
-	}
-	report(Progress{Phase: "installing"})
-	return runDebInstall(ctx, debPath)
-}

@@ -10,8 +10,9 @@ import (
 	"time"
 )
 
-// Progress reports an install in flight. Phase is "downloading", "installing"
-// or "done"; Done/Total are bytes while downloading.
+// Progress reports an install in flight. Phase is "downloading", "installing",
+// "installing-apt" (a package install that may take minutes) or "done";
+// Done/Total are bytes while downloading.
 type Progress struct {
 	Phase string `json:"phase"`
 	Done  int64  `json:"done"`

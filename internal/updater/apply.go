@@ -2,12 +2,10 @@ package updater
 
 import (
 	"archive/zip"
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
@@ -84,45 +82,6 @@ func tempBeside(target string) (string, error) {
 	name := f.Name()
 	_ = f.Close()
 	return name, nil
-}
-
-// debInstallCmd runs apt through pkexec: a GUI app has no terminal for sudo,
-// while polkit shows the desktop's own password dialog. pkexec clears the
-// environment, so apt is told not to ask questions.
-func debInstallCmd(ctx context.Context, debPath string) *exec.Cmd {
-	return exec.CommandContext(ctx, "pkexec", "env", "DEBIAN_FRONTEND=noninteractive",
-		"apt-get", "install", "-y", debPath)
-}
-
-// DebPrerequisites reports why a .deb update can't be run from here, or "".
-func DebPrerequisites() string {
-	for _, tool := range []string{"pkexec", "apt-get"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			return tool + " isn't installed"
-		}
-	}
-	return ""
-}
-
-// ErrAuthCancelled is returned when the user dismissed the password dialog.
-var ErrAuthCancelled = errors.New("the password prompt was cancelled")
-
-// runDebInstall is a variable so tests can avoid invoking pkexec.
-var runDebInstall = func(ctx context.Context, debPath string) error {
-	out, err := debInstallCmd(ctx, debPath).CombinedOutput()
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		switch exitErr.ExitCode() {
-		case 126: // pkexec: dialog dismissed
-			return ErrAuthCancelled
-		case 127: // pkexec: not authorized
-			return errors.New("not authorised to install packages")
-		}
-	}
-	if err != nil {
-		return fmt.Errorf("apt-get failed: %w: %s", err, tail(string(out), 400))
-	}
-	return nil
 }
 
 // tail returns at most n trailing bytes of s, trimmed.

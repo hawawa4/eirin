@@ -106,30 +106,6 @@ func TestInstallBinaryFromZipWithStacker(t *testing.T) {
 	}
 }
 
-func TestInstallDeb(t *testing.T) {
-	if DebPrerequisites() != "" {
-		t.Skip("pkexec/apt-get not available")
-	}
-	inst := Install{Kind: KindDeb, Path: "/usr/bin/eirin"}
-	c, rel := releaseServer(t, map[string][]byte{inst.assetName(): []byte("deb bytes")})
-
-	var installed string
-	orig := runDebInstall
-	runDebInstall = func(_ context.Context, debPath string) error {
-		b, err := os.ReadFile(debPath)
-		installed = string(b)
-		return err
-	}
-	t.Cleanup(func() { runDebInstall = orig })
-
-	if err := c.Install(context.Background(), rel, inst, func(Progress) {}); err != nil {
-		t.Fatal(err)
-	}
-	if installed != "deb bytes" {
-		t.Errorf("apt saw %q", installed)
-	}
-}
-
 func TestInstallRefusals(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "Eirin.AppImage")
 	inst := Install{Kind: KindAppImage, Path: target}

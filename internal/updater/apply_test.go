@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 )
 
@@ -81,14 +80,6 @@ func TestReplaceFile(t *testing.T) {
 func TestTempBesideUnwritableDir(t *testing.T) {
 	if _, err := tempBeside("/nonexistent-dir/eirin"); err == nil {
 		t.Error("expected an error for a missing directory")
-	}
-}
-
-func TestDebInstallCmd(t *testing.T) {
-	cmd := debInstallCmd(t.Context(), "/tmp/x/eirin.deb")
-	want := []string{"pkexec", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "/tmp/x/eirin.deb"}
-	if !slices.Equal(cmd.Args, want) {
-		t.Errorf("args = %v", cmd.Args)
 	}
 }
 
