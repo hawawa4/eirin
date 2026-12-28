@@ -272,3 +272,11 @@ func TestAnalyzeSingleFrameCancelledIsRetryable(t *testing.T) {
 		t.Fatalf("err = %v, want a plain retryable error", err)
 	}
 }
+
+// Between 0° and -1° the sign is only in "-00".
+func TestParsePlateSolveOutputJustBelowTheEquator(t *testing.T) {
+	wcs, ok := ParsePlateSolveOutput("alpha: 21 33 27.000, delta: -00 49 24.000\n") // M 2
+	if want := -(49.0/60.0 + 24.0/3600.0); !ok || math.Abs(wcs.Dec-want) > 1e-6 {
+		t.Errorf("Dec = %f, want %f", wcs.Dec, want)
+	}
+}

@@ -66,6 +66,7 @@ internal/
   siril/       — Siril detection, execution, output parsing
   snapshot/    — library snapshot: desktop Publisher, server Loader
   stacking/    — Siril stacking pipeline (Seestar): options, night sessions, script runner; native-engine jobs (native.go)
+  mcpserver/   — the MCP server for coding agents: settings file, token, access levels, frame filter/summaries, agents' setup
   nativestack/ — runs eirin-stack (the native stacker): job spec, JSON-lines events, doctor
   stackqueue/  — stack queue: objects shot on several recent nights, ready to become projects
   store/       — SQLite DB, frames, projects, prefs
@@ -156,9 +157,18 @@ The Universe tab (after the Sky Atlas; also in the gallery as `#/universe`) show
 
 Settings → Application (desktop only, `components/settings/UpdatesRow.svelte`) checks `releases/latest` on GitHub **only when the user clicks "Check for updates"** — never at startup or in the background. `internal/updater` is pure Go; `internal/app/updates_desktop.go` is the thin Wails layer (`CheckForUpdate`, `InstallUpdate`, `RestartApp`, `OpenReleasePage`; `_server.go` stubs). The running version is `updater.Current`, injected via `-ldflags -X` from the `EIRIN_VERSION` env var in `build/linux/Taskfile.yml` (`release.yml` sets it to the tag; anything else is `"dev"` and is never updated). How it installs depends on `updater.Detect()`: AppImage (`$APPIMAGE`) and bare binary (zip) are replaced atomically in place; a `.deb` (exe under `/usr/`, not `/usr/local/`) is downloaded and installed with `pkexec apt-get install` (polkit password dialog, since a GUI has no tty for sudo). Every download is verified against the release's `SHA256SUMS` (written by the `release` job) and refused without one. Release asset names (`eirin-linux-amd64.{AppImage,deb,zip}`) are what the updater looks for — keep them in sync with `release.yml`.
 
+### MCP server (coding agents)
+
+The desktop app serves MCP (official Go SDK, streamable HTTP, stateless) on `127.0.0.1:7071/mcp` (`EIRIN_MCP_PORT`) so coding agents can work with the running app; off until turned on in Settings → Agents (`AgentsTab.svelte`), which also sets it up in Claude Code (`claude mcp add`, found on PATH, in its usual folders or in the VS Code extension) and shows the config for others. `internal/mcpserver` has everything that doesn't need the app; the tools are in `internal/app/mcp_library_desktop.go` and `mcp_projects_desktop.go`, thin wrappers over the App methods.
+
+- Settings and token are in `mcp.json` (0600) next to the DB, **never in the DB**: the snapshot copies it to the NAS. Every request needs the token; browsers are refused.
+- Access is `read` (default), `write` or `delete`; a tool above the level isn't listed at all. Register reading tools with `mcpTool` and changing ones with `mcpChange` (checks `requireWritable`, logs, and tells the open views through `library:updated` / `projects:updated`, gathered for 0.7 s).
+- Agents name projects by id and frames by library path (`mcpSelect` refuses any path without a record under the root), or a filter plus `expectedCount`. Keep it so: never pass an agent's path to an App method unchecked, nor return header fields such as the site's coordinates.
+- Deleting is two steps and a dry run by default: `delete_rejected_frames` takes rejected frames only; `delete_stacked_subs` (the subs of a nightly project's stacked nights) refuses a night whose stack is unreadable or holds under 95% of its subs, subs added after stacking, and subs another project links. Night stacks of the native engine star-match every sub to one reference, so mosaic nights lose subs: that check is what protects them.
+
 ### Settings view
 
-`components/SettingsView.svelte` is a tab list (Library, Programs, Sharing, Application; `lib/shell/settingsNav.svelte.ts` holds the open one, so other views can point at a tab) over panels that all stay mounted. Each setting is one `SettingRow` (label, at most one short hint, controls on the right, optional details below) inside a `SettingGroup`; external programs use `ProgramRow`. Keep explanations out of it: a hint (shown behind an (i)) only when the label isn't enough, the rest in a tooltip or a `<details>`.
+`components/SettingsView.svelte` is a tab list (Library, Programs, Sharing, Agents, Application; `lib/shell/settingsNav.svelte.ts` holds the open one, so other views can point at a tab) over panels that all stay mounted. Each setting is one `SettingRow` (label, at most one short hint, controls on the right, optional details below) inside a `SettingGroup`; external programs use `ProgramRow`. Keep explanations out of it: a hint (shown behind an (i)) only when the label isn't enough, the rest in a tooltip or a `<details>`.
 
 ### Text in the UI
 

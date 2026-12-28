@@ -13,6 +13,9 @@ import * as graxpert$0 from "../graxpert/models.js";
 import * as importer$0 from "../importer/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as mcpserver$0 from "../mcpserver/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as nativestack$0 from "../nativestack/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -1201,6 +1204,62 @@ export class LightCoverage {
 }
 
 /**
+ * MCPStatus is the MCP server's state for Settings.
+ */
+export class MCPStatus {
+    "enabled": boolean;
+
+    /**
+     * "read", "write" or "delete"
+     */
+    "access": string;
+    "running": boolean;
+    "error": string;
+    "url": string;
+
+    /**
+     * Clients are the agents and how to connect each; empty while off.
+     */
+    "clients": mcpserver$0.Client[];
+
+    /** Creates a new MCPStatus instance. */
+    constructor($$source: Partial<MCPStatus> = {}) {
+        if (!("enabled" in $$source)) {
+            this["enabled"] = false;
+        }
+        if (!("access" in $$source)) {
+            this["access"] = "";
+        }
+        if (!("running" in $$source)) {
+            this["running"] = false;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("url" in $$source)) {
+            this["url"] = "";
+        }
+        if (!("clients" in $$source)) {
+            this["clients"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MCPStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MCPStatus {
+        const $$createField5_0 = $$createType18;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("clients" in $$parsedSource) {
+            $$parsedSource["clients"] = $$createField5_0($$parsedSource["clients"]);
+        }
+        return new MCPStatus($$parsedSource as Partial<MCPStatus>);
+    }
+}
+
+/**
  * NativeStackerInfo describes the detected (or configured) eirin-stack
  * executable.
  */
@@ -1292,7 +1351,7 @@ export class NightSession {
      * Creates a new NightSession instance from a string or object.
      */
     static createFrom($$source: any = {}): NightSession {
-        const $$createField8_0 = $$createType18;
+        const $$createField8_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("stack" in $$parsedSource) {
             $$parsedSource["stack"] = $$createField8_0($$parsedSource["stack"]);
@@ -1376,7 +1435,7 @@ export class PagedLightFrames {
      * Creates a new PagedLightFrames instance from a string or object.
      */
     static createFrom($$source: any = {}): PagedLightFrames {
-        const $$createField0_0 = $$createType19;
+        const $$createField0_0 = $$createType21;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("frames" in $$parsedSource) {
             $$parsedSource["frames"] = $$createField0_0($$parsedSource["frames"]);
@@ -1531,8 +1590,8 @@ export class ProjectCheck {
      * Creates a new ProjectCheck instance from a string or object.
      */
     static createFrom($$source: any = {}): ProjectCheck {
-        const $$createField4_0 = $$createType21;
-        const $$createField6_0 = $$createType22;
+        const $$createField4_0 = $$createType23;
+        const $$createField6_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("suspects" in $$parsedSource) {
             $$parsedSource["suspects"] = $$createField4_0($$parsedSource["suspects"]);
@@ -1854,8 +1913,8 @@ export class StackPlan {
      * Creates a new StackPlan instance from a string or object.
      */
     static createFrom($$source: any = {}): StackPlan {
-        const $$createField1_0 = $$createType24;
-        const $$createField4_0 = $$createType26;
+        const $$createField1_0 = $$createType26;
+        const $$createField4_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("stacks" in $$parsedSource) {
             $$parsedSource["stacks"] = $$createField1_0($$parsedSource["stacks"]);
@@ -1895,9 +1954,9 @@ export class StackQueue {
      * Creates a new StackQueue instance from a string or object.
      */
     static createFrom($$source: any = {}): StackQueue {
-        const $$createField0_0 = $$createType27;
-        const $$createField1_0 = $$createType29;
-        const $$createField2_0 = $$createType31;
+        const $$createField0_0 = $$createType29;
+        const $$createField1_0 = $$createType31;
+        const $$createField2_0 = $$createType33;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("settings" in $$parsedSource) {
             $$parsedSource["settings"] = $$createField0_0($$parsedSource["settings"]);
@@ -1980,7 +2039,7 @@ export class StackQueueCreated {
      * Creates a new StackQueueCreated instance from a string or object.
      */
     static createFrom($$source: any = {}): StackQueueCreated {
-        const $$createField1_0 = $$createType33;
+        const $$createField1_0 = $$createType35;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("project" in $$parsedSource) {
             $$parsedSource["project"] = $$createField1_0($$parsedSource["project"]);
@@ -2142,8 +2201,8 @@ export class StackQueueEntry {
     static createFrom($$source: any = {}): StackQueueEntry {
         const $$createField1_0 = $$createType0;
         const $$createField3_0 = $$createType0;
-        const $$createField6_0 = $$createType35;
-        const $$createField10_0 = $$createType33;
+        const $$createField6_0 = $$createType37;
+        const $$createField10_0 = $$createType35;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("keys" in $$parsedSource) {
             $$parsedSource["keys"] = $$createField1_0($$parsedSource["keys"]);
@@ -2411,7 +2470,7 @@ export class StackingStatus {
     static createFrom($$source: any = {}): StackingStatus {
         const $$createField9_0 = $$createType0;
         const $$createField10_0 = $$createType0;
-        const $$createField12_0 = $$createType37;
+        const $$createField12_0 = $$createType39;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("log" in $$parsedSource) {
             $$parsedSource["log"] = $$createField9_0($$parsedSource["log"]);
@@ -2633,7 +2692,7 @@ export class UniverseTarget {
      */
     static createFrom($$source: any = {}): UniverseTarget {
         const $$createField9_0 = $$createType0;
-        const $$createField10_0 = $$createType39;
+        const $$createField10_0 = $$createType41;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("names" in $$parsedSource) {
             $$parsedSource["names"] = $$createField9_0($$parsedSource["names"]);
@@ -2726,26 +2785,28 @@ const $$createType13 = CoverageScope.createFrom;
 const $$createType14 = $Create.Array($$createType13);
 const $$createType15 = ProcessedFootprint.createFrom;
 const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = NightStack.createFrom;
-const $$createType18 = $Create.Nullable($$createType17);
-const $$createType19 = $Create.Array($$createType8);
-const $$createType20 = FrameSuspect.createFrom;
-const $$createType21 = $Create.Array($$createType20);
-const $$createType22 = ProjectCheckProgress.createFrom;
-const $$createType23 = StackInput.createFrom;
-const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = stacking$0.MosaicSpread.createFrom;
-const $$createType26 = $Create.Nullable($$createType25);
-const $$createType27 = stackqueue$0.Settings.createFrom;
-const $$createType28 = StackQueueEntry.createFrom;
-const $$createType29 = $Create.Array($$createType28);
-const $$createType30 = StackQueueDone.createFrom;
+const $$createType17 = mcpserver$0.Client.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = NightStack.createFrom;
+const $$createType20 = $Create.Nullable($$createType19);
+const $$createType21 = $Create.Array($$createType8);
+const $$createType22 = FrameSuspect.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = ProjectCheckProgress.createFrom;
+const $$createType25 = StackInput.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = stacking$0.MosaicSpread.createFrom;
+const $$createType28 = $Create.Nullable($$createType27);
+const $$createType29 = stackqueue$0.Settings.createFrom;
+const $$createType30 = StackQueueEntry.createFrom;
 const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = Project.createFrom;
-const $$createType33 = $Create.Nullable($$createType32);
-const $$createType34 = stackqueue$0.Night.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = StackingResult.createFrom;
+const $$createType32 = StackQueueDone.createFrom;
+const $$createType33 = $Create.Array($$createType32);
+const $$createType34 = Project.createFrom;
+const $$createType35 = $Create.Nullable($$createType34);
+const $$createType36 = stackqueue$0.Night.createFrom;
 const $$createType37 = $Create.Array($$createType36);
-const $$createType38 = UniversePicture.createFrom;
+const $$createType38 = StackingResult.createFrom;
 const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = UniversePicture.createFrom;
+const $$createType41 = $Create.Array($$createType40);

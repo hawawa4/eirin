@@ -115,6 +115,15 @@
     untrack(() => void loadProjects());
   });
 
+  // An agent created, changed or deleted projects, or the queue.
+  $effect(() => {
+    return Events.On("projects:updated", () => {
+      void loadProjects();
+      void loadQueue();
+      void reloadFrames();
+    });
+  });
+
   /** Selects a project by id, (re)loading the list first if it isn't known yet. */
   export function selectProjectById(id: number): void {
     const p = projects.find((x) => x.id === id);
