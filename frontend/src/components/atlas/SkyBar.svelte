@@ -23,7 +23,7 @@
   let { cam, extraHeight = $bindable(0), info, actions, help }: Props = $props();
 
   /** A bar up to this high (px) leaves the panels where they are. */
-  const ONE_ROW = 36;
+  const ONE_ROW = 30;
   let height = $state(0);
   $effect(() => {
     // 0 while the tab is hidden: keep the last real height.
