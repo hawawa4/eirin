@@ -39,6 +39,8 @@ type App struct {
 	snapshots snapshotSide
 	// updates is the in-app updater state (empty in server builds).
 	updates updateSide
+	// mcp is the server coding agents connect to (empty in server builds).
+	mcp mcpSide
 }
 
 func NewApp() *App {

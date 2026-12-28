@@ -17,6 +17,7 @@ Website: <https://eirin.hawawa.org>
 - [What it does](#what-it-does)
 - [Install](#install)
 - [Getting started](#getting-started)
+- [Coding agents](#coding-agents)
 - [Headless server](#headless-server)
 - [Building from source](#building-from-source)
 - [Project layout](#project-layout)
@@ -42,6 +43,7 @@ Other details:
 
 - FITS preview with four stretch levels, debayering of one-shot-colour frames, zoom and pan, and the main header fields at a glance.
 - A red theme for use at the scope.
+- Coding agents such as Claude Code can work with Eirin over MCP: see [Coding agents](#coding-agents).
 - Settings → Application can check GitHub for a new release and install it. It only checks when you click the button.
 
 Screenshots and short clips of each view are on the [website](https://eirin.hawawa.org).
@@ -108,6 +110,12 @@ sudo umount ~/mnt/seestar
 If `seestar.local` doesn't resolve, use the Seestar's IP address instead.
 
 </details>
+
+## Coding agents
+
+Eirin has an [MCP](https://modelcontextprotocol.io) server, so an agent such as Claude Code can answer questions about your library and do things in it: find targets worth a project, create projects from the stack queue, stack them, reject frames, mark pictures public, or clear out old subs.
+
+Turn it on in **Settings → Agents** and choose what agents may do: look only (the default), make changes, or also delete. **Set up** adds it to Claude Code; for Codex, Gemini CLI, Cursor and others, copy the configuration shown there. It works while Eirin is open, only on the same computer, and only with the token in that configuration.
 
 ## Headless server
 
@@ -258,6 +266,7 @@ just landing-docker  # build the nginx image locally
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `EIRIN_DB_PATH` | Platform config dir (see below) | Where the SQLite database lives |
+| `EIRIN_MCP_PORT` | `7071` | Desktop only: port of the MCP server, on `127.0.0.1` |
 | `EIRIN_PORT` | `7070` | Desktop only: port for the REST API (`/api/status`, `/api/frames`, `/api/image`). Set it if 7070 is taken. The server build has no REST API |
 | `EIRIN_ROOT` | `/library` in the image | Server build only: where the library is mounted. Required |
 | `WAILS_SERVER_HOST`, `WAILS_SERVER_PORT` | `0.0.0.0`, `8080` in the image | Server build only: the web UI listener |

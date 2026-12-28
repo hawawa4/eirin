@@ -29,6 +29,7 @@ export {
     ImportProgress,
     LibraryFrame,
     LightCoverage,
+    MCPStatus,
     NativeStackerInfo,
     NativeStackerReport,
     NightSession,

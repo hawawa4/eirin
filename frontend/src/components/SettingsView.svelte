@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AppInfo, SirilInfo } from "../lib/types";
   import { SETTINGS_TABS, settingsNav } from "../lib/shell/settingsNav.svelte";
+  import AgentsTab from "./settings/AgentsTab.svelte";
   import AppTab from "./settings/AppTab.svelte";
   import LibraryTab from "./settings/LibraryTab.svelte";
   import ProgramsTab from "./settings/ProgramsTab.svelte";
@@ -82,6 +83,8 @@
           <ProgramsTab {onsirilchange} />
         {:else if t.id === "sharing"}
           <SharingTab {appInfo} />
+        {:else if t.id === "agents"}
+          <AgentsTab />
         {:else}
           <AppTab dbPath={appInfo.dbPath} {indexRunning} />
         {/if}

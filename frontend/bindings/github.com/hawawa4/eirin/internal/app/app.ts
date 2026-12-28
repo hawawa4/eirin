@@ -380,12 +380,21 @@ export function GetLightObjects(rootPath: string): $CancellablePromise<string[]>
 }
 
 /**
+ * GetMCPStatus returns the MCP server's state.
+ */
+export function GetMCPStatus(): $CancellablePromise<$models.MCPStatus> {
+    return $Call.ByID(529691380).then(($result: any) => {
+        return $$createType25($result);
+    });
+}
+
+/**
  * GetNightSessions lists a nightly project's sessions, newest night first,
  * with their subs and stack (if any).
  */
 export function GetNightSessions(projectFolder: string): $CancellablePromise<$models.NightSession[]> {
     return $Call.ByID(3772035853, projectFolder).then(($result: any) => {
-        return $$createType26($result);
+        return $$createType27($result);
     });
 }
 
@@ -407,7 +416,7 @@ export function GetPictures(rootPath: string): $CancellablePromise<$models.Libra
  */
 export function GetProjectCheck(projectFolder: string): $CancellablePromise<$models.ProjectCheck> {
     return $Call.ByID(3857931537, projectFolder).then(($result: any) => {
-        return $$createType27($result);
+        return $$createType28($result);
     });
 }
 
@@ -441,7 +450,7 @@ export function GetProjectLibraryFrames(projectFolder: string): $CancellableProm
  */
 export function GetProjectOutputFiles(projectFolder: string): $CancellablePromise<$models.ProjectOutputFile[]> {
     return $Call.ByID(3884401349, projectFolder).then(($result: any) => {
-        return $$createType29($result);
+        return $$createType30($result);
     });
 }
 
@@ -458,7 +467,7 @@ export function GetProjectsFolder(): $CancellablePromise<string> {
  */
 export function GetSnapshotStatus(): $CancellablePromise<$models.SnapshotStatus> {
     return $Call.ByID(1964565836).then(($result: any) => {
-        return $$createType30($result);
+        return $$createType31($result);
     });
 }
 
@@ -468,7 +477,7 @@ export function GetSnapshotStatus(): $CancellablePromise<$models.SnapshotStatus>
  */
 export function GetStackPlan(projectFolder: string): $CancellablePromise<$models.StackPlan> {
     return $Call.ByID(3417844565, projectFolder).then(($result: any) => {
-        return $$createType31($result);
+        return $$createType32($result);
     });
 }
 
@@ -478,7 +487,7 @@ export function GetStackPlan(projectFolder: string): $CancellablePromise<$models
  */
 export function GetStackQueue(): $CancellablePromise<$models.StackQueue> {
     return $Call.ByID(1876988441).then(($result: any) => {
-        return $$createType32($result);
+        return $$createType33($result);
     });
 }
 
@@ -490,7 +499,7 @@ export function GetStackQueue(): $CancellablePromise<$models.StackQueue> {
  */
 export function GetStackingOptions(projectFolder: string): $CancellablePromise<$models.StackingOptions> {
     return $Call.ByID(3858065676, projectFolder).then(($result: any) => {
-        return $$createType33($result);
+        return $$createType34($result);
     });
 }
 
@@ -500,7 +509,7 @@ export function GetStackingOptions(projectFolder: string): $CancellablePromise<$
  */
 export function GetStackingStatus(): $CancellablePromise<$models.StackingStatus> {
     return $Call.ByID(1324966444).then(($result: any) => {
-        return $$createType34($result);
+        return $$createType35($result);
     });
 }
 
@@ -512,7 +521,7 @@ export function GetStackingStatus(): $CancellablePromise<$models.StackingStatus>
  */
 export function GetUniverse(rootPath: string): $CancellablePromise<$models.UniverseTarget[]> {
     return $Call.ByID(1975427969, rootPath).then(($result: any) => {
-        return $$createType36($result);
+        return $$createType37($result);
     });
 }
 
@@ -542,7 +551,7 @@ export function HardDeleteFile(path: string): $CancellablePromise<void> {
  */
 export function ImportOutputFiles(filePaths: string[], destFolder: string): $CancellablePromise<$models.ImportOutputsResult> {
     return $Call.ByID(3674431189, filePaths, destFolder).then(($result: any) => {
-        return $$createType37($result);
+        return $$createType38($result);
     });
 }
 
@@ -576,7 +585,7 @@ export function LinkImages(procPath: string, imgPath: string): $CancellablePromi
 
 export function ListDirectory(path: string): $CancellablePromise<$models.FileEntry[]> {
     return $Call.ByID(1182641653, path).then(($result: any) => {
-        return $$createType39($result);
+        return $$createType40($result);
     });
 }
 
@@ -587,7 +596,7 @@ export function ListDirectory(path: string): $CancellablePromise<$models.FileEnt
  */
 export function ListDirectoryEnriched(path: string): $CancellablePromise<$models.EnrichedFileEntry[]> {
     return $Call.ByID(2240621337, path).then(($result: any) => {
-        return $$createType41($result);
+        return $$createType42($result);
     });
 }
 
@@ -596,7 +605,7 @@ export function ListDirectoryEnriched(path: string): $CancellablePromise<$models
  */
 export function ListProjects(): $CancellablePromise<$models.Project[]> {
     return $Call.ByID(217387348).then(($result: any) => {
-        return $$createType42($result);
+        return $$createType43($result);
     });
 }
 
@@ -605,7 +614,7 @@ export function ListProjects(): $CancellablePromise<$models.Project[]> {
  */
 export function LoadPrefs(): $CancellablePromise<store$0.Prefs> {
     return $Call.ByID(361579588).then(($result: any) => {
-        return $$createType43($result);
+        return $$createType44($result);
     });
 }
 
@@ -636,7 +645,7 @@ export function MeasureFrames(projectFolder: string, sessionKeys: string[]): $Ca
  */
 export function NativeStackerDoctor(): $CancellablePromise<$models.NativeStackerReport> {
     return $Call.ByID(3375710911).then(($result: any) => {
-        return $$createType44($result);
+        return $$createType45($result);
     });
 }
 
@@ -677,7 +686,7 @@ export function OpenWithSiril(filePath: string): $CancellablePromise<void> {
  */
 export function ProjectStackQueueEntry(projectID: number): $CancellablePromise<$models.StackQueueRef | null> {
     return $Call.ByID(3870170972, projectID).then(($result: any) => {
-        return $$createType46($result);
+        return $$createType47($result);
     });
 }
 
@@ -691,7 +700,7 @@ export function PublishSnapshot(): $CancellablePromise<void> {
 
 export function ReadFITSHeader(path: string): $CancellablePromise<fits$0.FITSHeader | null> {
     return $Call.ByID(1775527807, path).then(($result: any) => {
-        return $$createType48($result);
+        return $$createType49($result);
     });
 }
 
@@ -718,6 +727,15 @@ export function RemoveFramesFromProject(projectFolder: string, nasPaths: string[
  */
 export function RenameFrame(oldPath: string, newName: string): $CancellablePromise<string> {
     return $Call.ByID(547386841, oldPath, newName);
+}
+
+/**
+ * ResetMCPToken replaces the token: agents set up before must be set up again.
+ */
+export function ResetMCPToken(): $CancellablePromise<$models.MCPStatus> {
+    return $Call.ByID(1757256384).then(($result: any) => {
+        return $$createType25($result);
+    });
 }
 
 /**
@@ -752,7 +770,7 @@ export function RunAutoAnalysisNow(): $CancellablePromise<void> {
  */
 export function ScanImportCandidates(sourceFolder: string, extensions: string[]): $CancellablePromise<$models.ImportCandidate[]> {
     return $Call.ByID(2590149388, sourceFolder, extensions).then(($result: any) => {
-        return $$createType50($result);
+        return $$createType51($result);
     });
 }
 
@@ -833,6 +851,16 @@ export function SetGraXpertPath(path: string): $CancellablePromise<void> {
 }
 
 /**
+ * SetMCP turns the MCP server on or off and sets what agents may do ("read",
+ * "write" or "delete").
+ */
+export function SetMCP(enabled: boolean, access: string): $CancellablePromise<$models.MCPStatus> {
+    return $Call.ByID(1166322206, enabled, access).then(($result: any) => {
+        return $$createType25($result);
+    });
+}
+
+/**
  * SetNativeStackerPath persists the eirin-stack executable. Pass "" to look
  * next to Eirin, then on PATH.
  */
@@ -877,8 +905,15 @@ export function SetSirilPath(path: string): $CancellablePromise<void> {
  */
 export function SetStackQueueSettings(s: $models.StackQueueSettings): $CancellablePromise<$models.StackQueueSettings> {
     return $Call.ByID(370784152, s).then(($result: any) => {
-        return $$createType51($result);
+        return $$createType52($result);
     });
+}
+
+/**
+ * SetUpClaudeCode adds Eirin to the user's Claude Code.
+ */
+export function SetUpClaudeCode(): $CancellablePromise<void> {
+    return $Call.ByID(2616179436);
 }
 
 /**
@@ -937,7 +972,7 @@ export function StartProjectStack(projectFolder: string, opts: $models.StackingO
  */
 export function SuggestRejects(rootPath: string, threshold: number): $CancellablePromise<$models.SuggestResult[]> {
     return $Call.ByID(3483751288, rootPath, threshold).then(($result: any) => {
-        return $$createType53($result);
+        return $$createType54($result);
     });
 }
 
@@ -1005,32 +1040,33 @@ const $$createType21 = $Create.Array($$createType20);
 const $$createType22 = $models.LightCoverage.createFrom;
 const $$createType23 = $models.PagedLightFrames.createFrom;
 const $$createType24 = $Create.Array($Create.Any);
-const $$createType25 = $models.NightSession.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = $models.ProjectCheck.createFrom;
-const $$createType28 = $models.ProjectOutputFile.createFrom;
-const $$createType29 = $Create.Array($$createType28);
-const $$createType30 = $models.SnapshotStatus.createFrom;
-const $$createType31 = $models.StackPlan.createFrom;
-const $$createType32 = $models.StackQueue.createFrom;
-const $$createType33 = stacking$0.Options.createFrom;
-const $$createType34 = $models.StackingStatus.createFrom;
-const $$createType35 = $models.UniverseTarget.createFrom;
-const $$createType36 = $Create.Array($$createType35);
-const $$createType37 = $models.ImportOutputsResult.createFrom;
-const $$createType38 = $models.FileEntry.createFrom;
-const $$createType39 = $Create.Array($$createType38);
-const $$createType40 = $models.EnrichedFileEntry.createFrom;
-const $$createType41 = $Create.Array($$createType40);
-const $$createType42 = $Create.Array($$createType5);
-const $$createType43 = store$0.Prefs.createFrom;
-const $$createType44 = nativestack$0.Report.createFrom;
-const $$createType45 = $models.StackQueueRef.createFrom;
-const $$createType46 = $Create.Nullable($$createType45);
-const $$createType47 = fits$0.FITSHeader.createFrom;
-const $$createType48 = $Create.Nullable($$createType47);
-const $$createType49 = importer$0.Candidate.createFrom;
-const $$createType50 = $Create.Array($$createType49);
-const $$createType51 = stackqueue$0.Settings.createFrom;
-const $$createType52 = $models.SuggestResult.createFrom;
-const $$createType53 = $Create.Array($$createType52);
+const $$createType25 = $models.MCPStatus.createFrom;
+const $$createType26 = $models.NightSession.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = $models.ProjectCheck.createFrom;
+const $$createType29 = $models.ProjectOutputFile.createFrom;
+const $$createType30 = $Create.Array($$createType29);
+const $$createType31 = $models.SnapshotStatus.createFrom;
+const $$createType32 = $models.StackPlan.createFrom;
+const $$createType33 = $models.StackQueue.createFrom;
+const $$createType34 = stacking$0.Options.createFrom;
+const $$createType35 = $models.StackingStatus.createFrom;
+const $$createType36 = $models.UniverseTarget.createFrom;
+const $$createType37 = $Create.Array($$createType36);
+const $$createType38 = $models.ImportOutputsResult.createFrom;
+const $$createType39 = $models.FileEntry.createFrom;
+const $$createType40 = $Create.Array($$createType39);
+const $$createType41 = $models.EnrichedFileEntry.createFrom;
+const $$createType42 = $Create.Array($$createType41);
+const $$createType43 = $Create.Array($$createType5);
+const $$createType44 = store$0.Prefs.createFrom;
+const $$createType45 = nativestack$0.Report.createFrom;
+const $$createType46 = $models.StackQueueRef.createFrom;
+const $$createType47 = $Create.Nullable($$createType46);
+const $$createType48 = fits$0.FITSHeader.createFrom;
+const $$createType49 = $Create.Nullable($$createType48);
+const $$createType50 = importer$0.Candidate.createFrom;
+const $$createType51 = $Create.Array($$createType50);
+const $$createType52 = stackqueue$0.Settings.createFrom;
+const $$createType53 = $models.SuggestResult.createFrom;
+const $$createType54 = $Create.Array($$createType53);
