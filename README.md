@@ -42,7 +42,7 @@ Other details:
 
 - FITS preview with four stretch levels, debayering of one-shot-colour frames, zoom and pan, and the main header fields at a glance.
 - A red theme for use at the scope.
-- Settings → Updates can check GitHub for a new release and install it. It only checks when you click the button.
+- Settings → Application can check GitHub for a new release and install it. It only checks when you click the button.
 
 Screenshots and short clips of each view are on the [website](https://eirin.hawawa.org).
 
@@ -70,7 +70,7 @@ Needed for plate-solving, FWHM analysis and opening projects. Eirin finds it on 
 
 ### eirin-stack
 
-Eirin's own stacker, included in the release packages. It stacks on the GPU, then can remove the background and colour-calibrate the result (SPCC), without Siril. To use it, pick "Eirin (GPU)" in a project's Stack form. Settings → Native stacker shows whether Eirin found it.
+Eirin's own stacker, included in the release packages. It stacks on the GPU, then can remove the background and colour-calibrate the result (SPCC), without Siril. It's the default in a project's Stack form; you can pick Siril there instead. Settings → Programs shows whether Eirin found it.
 
 From source: if Rust is installed, `just build` builds it and puts it next to `eirin`. More in [stacker/README.md](stacker/README.md).
 
@@ -115,7 +115,7 @@ A public photo gallery for your finished images, for running on another machine 
 
 It never shares the desktop's database. The desktop app publishes a snapshot, and the server loads it:
 
-1. In the desktop app, choose what to show: in the Library, select your processed images and click **★ Public** (or press `p`, or right-click → Show in public gallery). Nothing is public until you mark it, and the **Public** chip next to the type chips filters to what is. Then turn on **Settings → Server viewer**. It writes a copy of the library database to `<library>/.eirin/library.db` shortly after changes and when the app closes.
+1. In the desktop app, choose what to show: in the Library, select your processed images and click **★ Public** (or press `p`, or right-click → Show in public gallery). Nothing is public until you mark it, and the **Public** chip next to the type chips filters to what is. Then turn on **Settings → Sharing → Publish for the server**. It writes a copy of the library database to `<library>/.eirin/library.db` shortly after changes and when the app closes.
 2. Run the server with the library mounted. Images are published to `ghcr.io/hawawa4/eirin-server` on tagged releases:
 
    ```yaml

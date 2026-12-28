@@ -147,8 +147,11 @@ func TestStackLightsCommandSequence(t *testing.T) {
 	if strings.Contains(stack, "-feather") {
 		t.Errorf("feathering is off by default: %q", stack)
 	}
-	if apply := r.find("seqapplyreg"); !strings.Contains(apply, "-filter-round=97%") || !strings.Contains(apply, "-filter-wfwhm=97%") || !strings.Contains(apply, "-filter-bkg=97%") || strings.Contains(apply, "-filter-nbstars") {
+	if apply := r.find("seqapplyreg"); !strings.Contains(apply, "-filter-round=98%") || !strings.Contains(apply, "-filter-wfwhm=99%") || !strings.Contains(apply, "-filter-bkg=99%") || !strings.Contains(apply, "-filter-nbstars=99%") {
 		t.Errorf("filters: %q", apply)
+	}
+	if args := FilterArgs(Options{FilterFrames: true, FilterRoundness: 98, FilterWFWHM: 100, FilterBackground: 100, FilterStarCount: 100}); len(args) != 1 {
+		t.Errorf("a filter at 100%% is left out: %q", args)
 	}
 	if len(steps) == 0 || !strings.HasPrefix(steps[0], "Linking 3 lights") {
 		t.Errorf("steps = %v", steps)

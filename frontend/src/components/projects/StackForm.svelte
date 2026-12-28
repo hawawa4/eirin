@@ -9,6 +9,7 @@
     StartProjectStack,
   } from "$app";
   import Modal from "../Modal.svelte";
+  import FrameFilters from "./FrameFilters.svelte";
   import { joinPath } from "../../lib/projects/frames";
   import {
     markStarted,
@@ -140,7 +141,7 @@
   {onclose}
   busy={starting}
   dismissOnBackdrop={false}
-  width="min(620px, 94vw)"
+  width="min(720px, 94vw)"
 >
   {#if loadError}
     <p class="error" role="alert">{loadError}</p>
@@ -208,12 +209,12 @@
         <div class="engine">
           <span>Stack with</span>
           <div class="seg" role="radiogroup" aria-label="Stacking engine">
-            <label class:on={!native}>
-              <input type="radio" name="engine" value="siril" bind:group={opts.engine} />Siril
-            </label>
             <label class:on={native}>
               <input type="radio" name="engine" value="native" bind:group={opts.engine} />Eirin
               (GPU)
+            </label>
+            <label class:on={!native}>
+              <input type="radio" name="engine" value="siril" bind:group={opts.engine} />Siril
             </label>
           </div>
         </div>
@@ -236,47 +237,15 @@
         <label class="check">
           <input type="checkbox" bind:checked={opts.filterFrames} />
           <span>Frame filters</span>
-          <span class="hint">keep the best N% of frames by each criterion (100 = keep all)</span>
+          <span class="hint">keep the best N% by each measure (100 = all)</span>
         </label>
         {#if opts.filterFrames}
-          <div class="grid4">
-            <label class="num"
-              >Roundness<input
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                bind:value={opts.filterRoundness}
-              /><span>%</span></label
-            >
-            <label class="num"
-              >wFWHM<input
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                bind:value={opts.filterWfwhm}
-              /><span>%</span></label
-            >
-            <label class="num"
-              >Background<input
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                bind:value={opts.filterBackground}
-              /><span>%</span></label
-            >
-            <label class="num"
-              >Star count<input
-                type="number"
-                min="1"
-                max="100"
-                step="1"
-                bind:value={opts.filterStarCount}
-              /><span>%</span></label
-            >
-          </div>
+          <FrameFilters
+            bind:opts
+            projectFolder={project.folder}
+            sessionKeys={sessions.map((s) => s.key)}
+            {native}
+          />
         {/if}
       </fieldset>
 
@@ -535,10 +504,16 @@
 </Modal>
 
 <style>
+  /* Scrolls inside the dialog when the window is short; the buttons stay put. */
   .form {
     display: flex;
     flex-direction: column;
     gap: 10px;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .form > * {
+    flex-shrink: 0;
   }
   .engine {
     display: flex;
@@ -604,11 +579,6 @@
   .hint {
     font-size: var(--fs-xs);
     color: var(--text-secondary);
-  }
-  .grid4 {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
   }
   .num {
     display: flex;

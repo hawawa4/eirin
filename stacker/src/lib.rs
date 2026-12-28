@@ -22,6 +22,7 @@ pub mod gaia_xp;
 pub mod gpu;
 pub mod image_io;
 pub mod job;
+pub mod measure;
 pub mod models;
 pub mod mosaic;
 pub mod noise;

@@ -139,6 +139,7 @@ func (s *Store) PruneToFinals() error {
 		{`DELETE FROM deleted_subs`, nil},
 		{`DELETE FROM stack_queue`, nil},
 		{`DELETE FROM project_kept_frames`, nil},
+		{`DELETE FROM sub_metrics`, nil},
 		{`DELETE FROM preferences WHERE key <> ?`, []any{KeyRootFolder}},
 		// User distances stay for catalog objects and the names of the
 		// remaining (public) pictures; any other name is private.

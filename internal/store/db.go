@@ -244,4 +244,16 @@ var migrations = []migration{
 			distance_ly REAL NOT NULL
 		)
 	`},
+	// migration 23: subs as Eirin's stacker measures them, for the stacking
+	// form's frame-filter graphs
+	{23, `
+		CREATE TABLE IF NOT EXISTS sub_metrics (
+			nas_path   TEXT PRIMARY KEY NOT NULL,
+			fwhm       REAL    NOT NULL,
+			roundness  REAL    NOT NULL,
+			background REAL    NOT NULL,
+			stars      INTEGER NOT NULL,
+			reg_stars  INTEGER NOT NULL
+		)
+	`},
 }

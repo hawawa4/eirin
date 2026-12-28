@@ -34,17 +34,22 @@ func (a *App) projectByFolder(folder string) (store.ProjectRow, error) {
 }
 
 // GetStackingOptions returns the stacking form values last used in the
-// project, or the defaults. A nightly project's destination defaults to
+// project, or the defaults (Eirin's own stacker, or Siril when eirin-stack
+// isn't there). A nightly project's destination defaults to
 // <library root>/individual_stacks.
 func (a *App) GetStackingOptions(projectFolder string) (StackingOptions, error) {
 	p, err := a.projectByFolder(projectFolder)
 	if err != nil {
 		return StackingOptions{}, err
 	}
-	opts := stacking.DefaultOptions()
+	defaults := stacking.DefaultOptions()
+	if !a.CheckNativeStacker().Available {
+		defaults.Engine = stacking.EngineSiril
+	}
+	opts := defaults
 	if p.StackOptions != "" {
 		if err := json.Unmarshal([]byte(p.StackOptions), &opts); err != nil {
-			opts = stacking.DefaultOptions()
+			opts = defaults
 		}
 	}
 	opts = opts.Normalize()

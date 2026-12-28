@@ -12,7 +12,7 @@ eirin-stack started in December 2026 as a copy of [darkroom](https://github.com/
 
 Added here:
 
-- the `job` and `doctor --json` commands Eirin uses (`src/job.rs`, `src/doctor.rs`), and FITS header writing (`src/fitscards.rs`);
+- the `job`, `measure` and `doctor --json` commands Eirin uses (`src/job.rs`, `src/measure.rs`, `src/doctor.rs`), and FITS header writing (`src/fitscards.rs`);
 - frame weighting as in Siril: by noise (1/σ², with σ measured like CFITSIO's FnNoise1 on the raw CFA, `src/noise.rs`), weighted FWHM or star count, per colour channel;
 - RGB equalization as in Siril's `-rgb_equal`: every colour is normalized to the reference frame's green background, so the sky is neutral;
 - a report of which subs were left out and why, adjustable feathering, and `min`/`max`/`mosaic`/`auto` framing.
@@ -38,6 +38,7 @@ Eirin uses the path set in Settings, else the `eirin-stack` next to its own exec
 
 ```
 eirin-stack job --spec job.json   # run a job; JSON events on stdout, one per line
+eirin-stack measure --spec m.json # measure subs without stacking (see src/measure.rs)
 eirin-stack doctor [--json]       # what it found: GPU, models, caches
 eirin-stack fetch                 # download the background model and the SPCC database now
 ```
@@ -57,7 +58,7 @@ Eirin's side is `internal/nativestack` and `internal/stacking/native.go`; the Ei
   "stack": {
     "framing": "auto",              // min | max | mosaic | auto (mosaic if the pointings spread over more than ¼ of the field)
     "mosaic_crop": "rotate",        // rotate | rect | none
-    "keep": { "fwhm": 97, "round": 97, "bkg": 97, "stars": 100 },  // keep the best N% by each
+    "keep": { "fwhm": 99, "round": 98, "bkg": 99, "stars": 99 },  // keep the best N% by each
     "weighting": "noise",           // noise | wfwhm | nbstars | none
     "feather": null,                // px; null = none (64 for mosaics)
     "drizzle": 1, "pixfrac": 0.8, "cpu": false

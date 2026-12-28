@@ -18,6 +18,11 @@ enum Cmd {
         #[arg(long)]
         spec: PathBuf,
     },
+    /// Measure subs as the frame filters do (FWHM, roundness, background, stars), without stacking
+    Measure {
+        #[arg(long)]
+        spec: PathBuf,
+    },
     /// Show what this machine can run (GPU, ONNX backend, models, caches)
     Doctor {
         #[arg(long)]
@@ -31,6 +36,7 @@ fn run() -> i32 {
     let cli = Cli::parse();
     match cli.cmd {
         Cmd::Job { spec } => eirin_stack::job::run_job_file(&spec),
+        Cmd::Measure { spec } => eirin_stack::measure::run_measure_file(&spec),
         Cmd::Doctor { json } => eirin_stack::doctor::run_doctor(json),
         Cmd::Fetch => {
             let log = |m: &str| eprintln!("{m}");
