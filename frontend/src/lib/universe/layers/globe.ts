@@ -92,7 +92,7 @@ export class GlobeLayer implements Layer {
   private readonly conLines: THREE.LineSegments;
   private readonly bandMesh: THREE.Mesh;
 
-  /** lines: constellation polylines as flat [l, b, …] arrays (sky.json). */
+  /** lines: constellation polylines as flat [l, b, …] arrays (constellations.json). */
   constructor(
     shared: SharedUniforms,
     lines: readonly (readonly number[])[],

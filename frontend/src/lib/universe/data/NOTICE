@@ -1,8 +1,10 @@
 The files in this folder are derived from d3-celestial
 (https://github.com/ofrohn/d3-celestial) at commit 7e720a3de062059d4c5400a379146a601d9010e0:
 
-  sky.json      from data/stars.6.json and data/constellations.lines.json
-  milkyway.png  from data/mw.json (outline levels rasterised and blurred)
+  sky.json             from data/stars.6.json
+  constellations.json  from data/constellations.lines.json and
+                       data/constellations.json
+  milkyway.png         from data/mw.json (outline levels rasterised and blurred)
 
 They were converted from J2000 equatorial to galactic coordinates by
 scripts/universe-sky. d3-celestial is distributed under this licence:

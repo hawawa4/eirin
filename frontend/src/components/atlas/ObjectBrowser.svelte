@@ -124,7 +124,7 @@
 <style>
   .obj-browser {
     position: absolute;
-    top: 44px; /* below the HUD */
+    top: calc(44px + var(--controls-row, 0px)); /* below the HUD */
     left: 10px;
     width: 230px;
     background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
@@ -134,7 +134,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    max-height: calc(100% - 140px);
+    max-height: calc(100% - 140px - var(--controls-row, 0px));
     backdrop-filter: blur(3px);
     box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
   }

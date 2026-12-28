@@ -15,21 +15,30 @@ export interface LabelOptions {
   bg?: boolean;
   /** Draw even if it overlaps (still reserves its space). */
   force?: boolean;
+  /** Lowest priority: also keeps clear of the areas given to avoid(). */
+  quiet?: boolean;
 }
 
 export class LabelPlacer {
   private placed: { x: number; y: number; w: number; h: number }[] = [];
+  private avoided: { x: number; y: number; w: number; h: number }[] = [];
   private background = "rgba(6,8,18,0.82)";
 
   /** Starts a redraw; `background` is the backdrop colour for `bg: true` labels. */
   reset(background: string): void {
     this.placed.length = 0;
+    this.avoided.length = 0;
     this.background = background;
   }
 
-  private overlaps(x: number, y: number, w: number, h: number): boolean {
+  /** Keeps `quiet` labels out of an area (a picture); other labels may cover it. */
+  avoid(x: number, y: number, w: number, h: number): void {
+    this.avoided.push({ x, y, w, h });
+  }
+
+  private overlaps(areas: typeof this.placed, x: number, y: number, w: number, h: number): boolean {
     const pad = 2;
-    for (const r of this.placed) {
+    for (const r of areas) {
       if (x - pad < r.x + r.w && x + w + pad > r.x && y - pad < r.y + r.h && y + h + pad > r.y) {
         return true;
       }
@@ -53,7 +62,8 @@ export class LabelPlacer {
     const boxW = tw;
     const boxH = 17;
 
-    if (!opts.force && this.overlaps(boxX, boxY, boxW, boxH)) return false;
+    if (!opts.force && this.overlaps(this.placed, boxX, boxY, boxW, boxH)) return false;
+    if (opts.quiet && this.overlaps(this.avoided, boxX, boxY, boxW, boxH)) return false;
     this.placed.push({ x: boxX, y: boxY, w: boxW, h: boxH });
 
     if (opts.bg) {

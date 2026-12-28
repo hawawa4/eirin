@@ -1,16 +1,18 @@
-// Command universe-sky generates the static sky data of the Universe view,
-// in galactic coordinates, into frontend/src/lib/universe/data/:
+// Command universe-sky generates the static sky data of the Universe view and
+// the Sky Atlas, in galactic coordinates, into frontend/src/lib/universe/data/:
 //
-//   - sky.json: the stars down to magnitude 6 and the constellation stick
-//     figures;
+//   - sky.json: the stars down to magnitude 6;
+//   - constellations.json: the stick figures, and the names with where to
+//     write them;
 //   - milkyway.png: a 2048×1024 greyscale equirectangular map of the Milky
 //     Way band (l = 0 at the left edge, north galactic pole at the top);
 //   - NOTICE: the licence of the source data.
 //
 // The source is d3-celestial (https://github.com/ofrohn/d3-celestial,
 // BSD-3-Clause) at a pinned commit: data/stars.6.json,
-// data/constellations.lines.json and data/mw.json. It is downloaded unless
-// -src names a folder that already holds those files (and LICENSE).
+// data/constellations.lines.json, data/constellations.json and data/mw.json.
+// It is downloaded unless -src names a folder that already holds those files
+// (and LICENSE).
 //
 // This is a dev-only tool, run by hand from the repo root
 // (go run ./scripts/universe-sky); its output is committed and the app never
@@ -47,6 +49,7 @@ const commit = "7e720a3de062059d4c5400a379146a601d9010e0"
 const (
 	starsFile  = "data/stars.6.json"
 	linesFile  = "data/constellations.lines.json"
+	namesFile  = "data/constellations.json"
 	mwFile     = "data/mw.json"
 	licenseSrc = "LICENSE"
 )
@@ -73,7 +76,7 @@ func main() {
 			log.Fatal(err)
 		}
 		defer os.RemoveAll(tmp)
-		for _, f := range []string{starsFile, linesFile, mwFile, licenseSrc} {
+		for _, f := range []string{starsFile, linesFile, namesFile, mwFile, licenseSrc} {
 			if err := download(f, tmp); err != nil {
 				log.Fatal(err)
 			}
@@ -100,9 +103,16 @@ func main() {
 	if err != nil {
 		log.Fatalf("%s: %v", linesFile, err)
 	}
-	skyJSON := encodeSky(stars, lines)
+	names, err := parseNames(read(namesFile))
+	if err != nil {
+		log.Fatalf("%s: %v", namesFile, err)
+	}
+	skyJSON := encodeStars(stars)
 	write(filepath.Join(*out, "sky.json"), skyJSON)
-	fmt.Printf("sky.json: %d stars, %d polylines, %d bytes\n", len(stars), len(lines), len(skyJSON))
+	fmt.Printf("sky.json: %d stars, %d bytes\n", len(stars), len(skyJSON))
+	figures := encodeConstellations(lines, names)
+	write(filepath.Join(*out, "constellations.json"), figures)
+	fmt.Printf("constellations.json: %d polylines, %d names, %d bytes\n", len(lines), len(names), len(figures))
 
 	levels, err := parseMilkyWay(read(mwFile))
 	if err != nil {
@@ -227,6 +237,35 @@ func parseLines(data []byte) ([][]float64, error) {
 	return lines, nil
 }
 
+// name is a constellation's Latin name, where to write it, and its rank (1 =
+// the best known … 3).
+type name struct {
+	text string
+	l, b float64
+	rank int
+}
+
+func parseNames(data []byte) ([]name, error) {
+	var fc featureCollection[struct {
+		Name string `json:"name"`
+		Rank string `json:"rank"`
+	}, [2]float64]
+	if err := json.Unmarshal(data, &fc); err != nil {
+		return nil, err
+	}
+	names := make([]name, 0, len(fc.Features))
+	for _, f := range fc.Features {
+		rank, err := strconv.Atoi(f.Properties.Rank)
+		if err != nil || f.Properties.Name == "" || f.Geometry.Type != "Point" {
+			return nil, fmt.Errorf("unexpected constellation %+v", f)
+		}
+		l, b := galactic(f.Geometry.Coordinates)
+		names = append(names, name{f.Properties.Name, l, b, rank})
+	}
+	sort.SliceStable(names, func(i, j int) bool { return names[i].rank < names[j].rank })
+	return names, nil
+}
+
 // num formats v with at most 2 decimals.
 func num(v float64) string {
 	v = math.Round(v*100) / 100
@@ -244,7 +283,7 @@ func lon(l float64) string {
 	return num(l)
 }
 
-func encodeSky(stars []star, lines [][]float64) []byte {
+func encodeStars(stars []star) []byte {
 	var b bytes.Buffer
 	b.WriteString(`{"stars":[`)
 	for i, s := range stars {
@@ -253,7 +292,13 @@ func encodeSky(stars []star, lines [][]float64) []byte {
 		}
 		b.WriteString(lon(s.l) + "," + num(s.b) + "," + num(s.mag) + "," + num(s.bv))
 	}
-	b.WriteString("],\n\"lines\":[")
+	b.WriteString("]}\n")
+	return b.Bytes()
+}
+
+func encodeConstellations(lines [][]float64, names []name) []byte {
+	var b bytes.Buffer
+	b.WriteString(`{"lines":[`)
 	for i, line := range lines {
 		if i > 0 {
 			b.WriteString(",\n")
@@ -266,6 +311,13 @@ func encodeSky(stars []star, lines [][]float64) []byte {
 			b.WriteString(lon(line[j]) + "," + num(line[j+1]))
 		}
 		b.WriteByte(']')
+	}
+	b.WriteString("],\n\"names\":[")
+	for i, n := range names {
+		if i > 0 {
+			b.WriteString(",\n")
+		}
+		fmt.Fprintf(&b, "[%q,%s,%s,%d]", n.text, lon(n.l), num(n.b), n.rank)
 	}
 	b.WriteString("]}\n")
 	return b.Bytes()
@@ -456,8 +508,10 @@ func notice(license []byte) []byte {
 	fmt.Fprintf(&b, `The files in this folder are derived from d3-celestial
 (https://github.com/ofrohn/d3-celestial) at commit %s:
 
-  sky.json      from data/stars.6.json and data/constellations.lines.json
-  milkyway.png  from data/mw.json (outline levels rasterised and blurred)
+  sky.json             from data/stars.6.json
+  constellations.json  from data/constellations.lines.json and
+                       data/constellations.json
+  milkyway.png         from data/mw.json (outline levels rasterised and blurred)
 
 They were converted from J2000 equatorial to galactic coordinates by
 scripts/universe-sky. d3-celestial is distributed under this licence:

@@ -71,8 +71,8 @@ export function frameExtentDeg(entry: app.AtlasIndexEntry, sz: FrameSize | undef
   return UNKNOWN_EXTENT_DEG;
 }
 
-/** Longest side, in canvas pixels, of a projected footprint. */
-export function polygonSpan(pts: [number, number][]): number {
+/** [minX, minY, maxX, maxY] of a projected footprint. */
+export function polygonBounds(pts: [number, number][]): [number, number, number, number] {
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -83,6 +83,12 @@ export function polygonSpan(pts: [number, number][]): number {
     if (y < minY) minY = y;
     if (y > maxY) maxY = y;
   }
+  return [minX, minY, maxX, maxY];
+}
+
+/** Longest side, in canvas pixels, of a projected footprint. */
+export function polygonSpan(pts: [number, number][]): number {
+  const [minX, minY, maxX, maxY] = polygonBounds(pts);
   return Math.max(maxX - minX, maxY - minY);
 }
 
@@ -105,15 +111,6 @@ export function pointInPolygon(px: number, py: number, pts: [number, number][]):
 }
 
 export function polygonOnScreen(pts: [number, number][], vp: Viewport, margin = 80): boolean {
-  let minX = Infinity;
-  let maxX = -Infinity;
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (const [x, y] of pts) {
-    if (x < minX) minX = x;
-    if (x > maxX) maxX = x;
-    if (y < minY) minY = y;
-    if (y > maxY) maxY = y;
-  }
+  const [minX, minY, maxX, maxY] = polygonBounds(pts);
   return maxX >= -margin && minX <= vp.w + margin && maxY >= -margin && minY <= vp.h + margin;
 }

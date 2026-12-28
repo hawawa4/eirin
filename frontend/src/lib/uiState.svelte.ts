@@ -36,6 +36,9 @@ export interface UiState {
    * instead of their PNG/JPEG/TIFF export: Slideshow, Sky Atlas and gallery.
    */
   highQuality: boolean;
+  /** Sky Atlas: the constellation figures and the Milky Way are drawn. */
+  atlasConstellations: boolean;
+  atlasMilkyWay: boolean;
   /** Universe view; null until it has been opened. */
   universe: UniverseUi | null;
 }
@@ -48,6 +51,8 @@ export const ui: UiState = $state({
   uiScale: DEFAULT_UI_SCALE,
   libraryFilterRow: false,
   highQuality: false,
+  atlasConstellations: true,
+  atlasMilkyWay: true,
   universe: null,
 });
 
@@ -72,6 +77,8 @@ function merge(raw: unknown) {
   if (UI_SCALES.includes(s.uiScale as UiScale)) ui.uiScale = s.uiScale as UiScale;
   if (typeof s.libraryFilterRow === "boolean") ui.libraryFilterRow = s.libraryFilterRow;
   if (typeof s.highQuality === "boolean") ui.highQuality = s.highQuality;
+  if (typeof s.atlasConstellations === "boolean") ui.atlasConstellations = s.atlasConstellations;
+  if (typeof s.atlasMilkyWay === "boolean") ui.atlasMilkyWay = s.atlasMilkyWay;
   const u = s.universe as Partial<UniverseUi> | null | undefined;
   if (
     u &&

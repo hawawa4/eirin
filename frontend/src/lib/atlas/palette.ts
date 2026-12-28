@@ -18,6 +18,9 @@ export interface AtlasPalette {
   decLabel: RGB;
   /** Dark tone for label backdrops, marker edges and the compass disc. */
   ink: RGB;
+  /** Constellation figures and names, and the Milky Way: quiet, behind everything. */
+  constellation: RGB;
+  milkyWay: RGB;
   star: RGB;
   starLabel: RGB;
   dso: RGB;
@@ -42,6 +45,8 @@ const BLUE: AtlasPalette = {
   raLabel: [170, 195, 240],
   decLabel: [130, 225, 200],
   ink: [6, 8, 18],
+  constellation: [125, 150, 205],
+  milkyWay: [150, 172, 225],
   star: [230, 238, 255],
   starLabel: [205, 218, 255],
   dso: [255, 195, 90],
@@ -72,6 +77,8 @@ const RED: AtlasPalette = {
   raLabel: [235, 150, 135],
   decLabel: [240, 178, 120],
   ink: [14, 5, 4],
+  constellation: [190, 95, 80],
+  milkyWay: [225, 120, 100],
   star: [255, 218, 208],
   starLabel: [245, 190, 180],
   dso: [255, 165, 90],
@@ -102,6 +109,8 @@ const GREY: AtlasPalette = {
   raLabel: [192, 192, 206],
   decLabel: [176, 198, 190],
   ink: [8, 8, 10],
+  constellation: [142, 142, 158],
+  milkyWay: [178, 178, 192],
   star: [236, 236, 242],
   starLabel: [212, 212, 222],
   dso: [230, 196, 132],

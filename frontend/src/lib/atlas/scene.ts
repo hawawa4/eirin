@@ -9,6 +9,8 @@ import {
   polygonSpan,
   type FrameSize,
 } from "./footprint";
+import type { Figures } from "./constellations";
+import type { SkyCube } from "./milkyWay";
 import type { AtlasPalette } from "./palette";
 import { project, type Viewport } from "./projection";
 
@@ -29,6 +31,9 @@ export interface AtlasScene {
   hoveredPath: string | null;
   catalog: app.CatalogObject[];
   showLabels: boolean;
+  /** Constellation figures and Milky Way to draw; null when off or not loaded yet. */
+  figures: Figures | null;
+  milkyWay: SkyCube | null;
   palette: AtlasPalette;
   /** Pulsing target ring after flying to a catalog object. */
   focus: { ra: number; dec: number } | null;
