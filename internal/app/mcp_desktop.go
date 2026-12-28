@@ -25,7 +25,7 @@ const mcpInstructions = `Eirin is an astrophotography library manager. The libra
 - list_stack_queue shows what was shot on several recent nights and is ready for a project; list_targets shows the whole library per object, good for finding targets with a lot of exposure and no picture.
 - The library can have tens of thousands of frames: start with summarize_frames or list_targets, and only then search_frames.
 - Tools that act on frames take either paths, or a filter with expectedCount (get the count from search_frames or summarize_frames first); they refuse if the count differs.
-- To clear old subs off the disk (stack them, then delete them): find_old_subs, create_old_subs_projects, stack_projects, check_stacked_subs, delete_stacked_subs. The prompt clear_old_subs has the whole procedure.
+- To clear old subs off the disk (stack them, then delete them): find_old_subs, create_old_subs_projects, stack_projects, check_stacked_subs, delete_stacked_subs. Read clear_old_subs_guide first: it has the whole procedure.
 - Rejecting a frame only hides it and can be undone. Deleting can't be undone: say what will go and let the user confirm first.`
 
 // mcpSide is the MCP server's state.

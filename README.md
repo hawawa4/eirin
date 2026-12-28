@@ -102,6 +102,8 @@ Eirin has an [MCP](https://modelcontextprotocol.io) server, so an agent such as 
 
 Turn it on in **Settings → Agents** and choose what agents may do: look only (the default), make changes, or also delete. **Set up** adds it to Claude Code; for Codex, Gemini CLI, Cursor and others, copy the configuration shown there. It works while Eirin is open, only on the same computer, and only with the token in that configuration.
 
+To free disk space, ask your agent to "clear old subs". It follows Eirin's own procedure: it stacks the old subs of each target, shows you the stacks, and deletes the subs only once you confirm.
+
 ## Headless server
 
 A public photo gallery for your finished images, for running on another machine such as the one next to your NAS: a grid of pictures with a full-size viewer, the Sky Atlas, the Universe view and a Slideshow. It's not the app with parts removed: the server build has no Library, no Settings and no way to change anything. Visitors only ever see the final images you marked as public, under opaque ids: no folder or file names, and no raw or calibration frames. There's no login or TLS, so put it behind your own reverse proxy if you expose it.
