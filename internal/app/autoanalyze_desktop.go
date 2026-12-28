@@ -127,7 +127,7 @@ func (a *App) autoAnalysisPass(parent context.Context) {
 		cancel()
 	}()
 
-	if !a.waitUntilFree(ctx) || !a.backfillPointing(ctx, root) {
+	if !a.waitUntilFree(ctx) || !a.backfillPointing(ctx, root) || !a.repairDecSigns(ctx, root) {
 		a.finishAutoPass("")
 		return
 	}

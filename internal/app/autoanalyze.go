@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hawawa4/eirin/internal/coverage"
 	"github.com/hawawa4/eirin/internal/fits"
 	"github.com/hawawa4/eirin/internal/indexer"
 	"github.com/hawawa4/eirin/internal/store"
@@ -186,6 +187,65 @@ func (a *App) backfillPointing(ctx context.Context, root string) bool {
 	}
 	return true
 }
+
+// repairDecSigns gives plate-solved frames just south of the equator back the
+// minus sign that versions before 2.10.0 dropped, once per library: where the
+// telescope says it pointed tells which ones. It reports whether it ran to the
+// end.
+func (a *App) repairDecSigns(ctx context.Context, root string) bool {
+	if v, _ := a.store().Get(store.KeyDecSignsChecked); v == root {
+		return true
+	}
+	frames, err := a.store().GetFramesNearEquator(root)
+	if err != nil {
+		slog.Warn("declination signs: list", "err", err)
+		return false
+	}
+	repaired, unread := 0, 0
+	for i, f := range frames {
+		if ctx.Err() != nil {
+			return false
+		}
+		if i%200 == 0 {
+			a.emitAutoAnalysis(func(s *AutoAnalysisStatus) {
+				s.Phase, s.Total, s.Done, s.Current = AutoPhaseLocating, len(frames), i, ""
+			})
+		}
+		hdr, err := fits.ReadFITSHeader(f.NasPath)
+		if err != nil {
+			unread++
+			continue
+		}
+		var said store.Frame
+		headerPosition(&said, hdr)
+		if said.RA == nil {
+			continue
+		}
+		as := coverage.Separation(*f.RA, *f.Dec, *said.RA, *said.Dec)
+		if flipped := coverage.Separation(*f.RA, -*f.Dec, *said.RA, *said.Dec); flipped >= as || flipped > maxPointingError {
+			continue
+		}
+		if err := a.store().NegateDec(f.NasPath, *f.Dec); err != nil {
+			slog.Warn("declination signs: store", "path", f.NasPath, "err", err)
+			return false
+		}
+		repaired++
+	}
+	slog.Info("declination signs: done", "frames", len(frames), "repaired", repaired, "unreadable", unread)
+	if len(frames) == 0 || unread < len(frames) { // else the NAS is away: try again
+		if err := a.store().Set(store.KeyDecSignsChecked, root); err != nil {
+			slog.Warn("declination signs: remember", "err", err)
+		}
+	}
+	if repaired > 0 {
+		a.emitEvent("library:updated", nil)
+	}
+	return true
+}
+
+// maxPointingError is how far (degrees) a telescope may point from where it
+// says: more, and its header says nothing about the declination's sign.
+const maxPointingError = 0.5
 
 // finishAutoPass marks the pass over at now.
 func (a *App) finishAutoPass(errMsg string) {

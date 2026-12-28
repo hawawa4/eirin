@@ -15,8 +15,9 @@ import (
 // each command would, in the folder the script cd'd into.
 type fakeRunner struct {
 	cmds          []string
-	failSolve     bool   // seqplatesolve runs but solves nothing
-	failCommand   string // a command prefix whose script fails
+	failSolve     bool                   // seqplatesolve runs but solves nothing
+	failCommand   string                 // a command prefix whose script fails
+	stars         func(image int) string // what findstar lists; link copies the files then
 	cancelOnStack context.CancelFunc
 }
 
@@ -38,7 +39,7 @@ func touch(t interface{ Helper() }, p string) {
 }
 
 func (f *fakeRunner) Run(ctx context.Context, cmds []string, line func(string)) (bool, []string, error) {
-	cwd := ""
+	cwd, image := "", 0
 	for _, c := range cmds {
 		f.cmds = append(f.cmds, c)
 		if f.failCommand != "" && strings.HasPrefix(c, f.failCommand) {
@@ -52,7 +53,18 @@ func (f *fakeRunner) Run(ctx context.Context, cmds []string, line func(string)) 
 			out := strings.TrimPrefix(unq(c), "-out=")
 			// Like Siril: one link per FITS file of cwd, and no .seq.
 			for i := 1; i <= CountFITS(cwd); i++ {
-				touch(nil, filepath.Join(out, fmt.Sprintf("%s_%05d.fit", fields[1], i)))
+				p := filepath.Join(out, fmt.Sprintf("%s_%05d.fit", fields[1], i))
+				touch(nil, p)
+				if f.stars != nil {
+					b, _ := os.ReadFile(filepath.Join(cwd, fmt.Sprintf("stack_%03d.fit", i)))
+					_ = os.WriteFile(p, b, 0o644)
+				}
+			}
+		case "load":
+			fmt.Sscanf(fields[1][strings.LastIndex(fields[1], "_")+1:], "%d", &image)
+		case "findstar":
+			if f.stars != nil {
+				_ = os.WriteFile(strings.TrimPrefix(unq(c), "-out="), []byte(f.stars(image)), 0o644)
 			}
 		case "calibrate":
 			// The calibrated frames and their sequence.
@@ -79,7 +91,13 @@ func (f *fakeRunner) Run(ctx context.Context, cmds []string, line func(string)) 
 			m := outRe.FindStringSubmatch(c)
 			touch(nil, filepath.Join(cwd, m[1]+".fit"))
 		case "save":
-			touch(nil, unq(c)+".fit")
+			name := strings.Trim(strings.TrimPrefix(c, "save "), `"`)
+			if !filepath.IsAbs(name) {
+				name = filepath.Join(cwd, name)
+			}
+			if _, err := os.Stat(name + ".fit"); err != nil {
+				touch(nil, name+".fit")
+			}
 		}
 	}
 	line(successMarker)
@@ -246,7 +264,9 @@ func TestMergeStacksWeightsBySubCount(t *testing.T) {
 	touch(nil, b)
 	work := t.TempDir()
 	r := &fakeRunner{}
-	out, err := MergeStacks(context.Background(), r, nil, Hooks{}, []string{b, a}, work, DefaultOptions())
+	o := DefaultOptions()
+	o.Weighting = WeightNbStars // anything but noise
+	out, err := MergeStacks(context.Background(), r, nil, Hooks{}, []string{b, a}, work, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,8 +282,12 @@ func TestMergeStacksWeightsBySubCount(t *testing.T) {
 	if link := r.find("cd "); !strings.Contains(link, "merge-in") {
 		t.Errorf("link should run on the copies: %q", link)
 	}
+	// Each is solved alone, and seqplatesolve only reads the solutions.
+	if n := strings.Count(strings.Join(r.cmds, "\n"), "\nplatesolve -force"); n != 2 || strings.Contains(r.find("seqplatesolve"), "-force") {
+		t.Errorf("solving: %q", r.cmds)
+	}
 	merge := r.find("stack ")
-	for _, want := range []string{"rej none", "-weight=nbstack", "-overlap_norm", "-maximize", "-out=merged"} {
+	for _, want := range []string{"rej none", "-norm=addscale", "-weight=nbstack", "-overlap_norm", "-maximize", "-out=merged"} {
 		if !strings.Contains(merge, want) {
 			t.Errorf("merge %q lacks %s", merge, want)
 		}

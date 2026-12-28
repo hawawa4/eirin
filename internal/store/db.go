@@ -261,4 +261,9 @@ var migrations = []migration{
 			reg_stars  INTEGER NOT NULL
 		)
 	`},
+	// migration 24: how many subs there were when the stack was made
+	{24, `ALTER TABLE session_stacks ADD COLUMN subs INTEGER NOT NULL DEFAULT 0`},
+	// migrations 25, 26: how many of them couldn't be aligned, and why any were left out
+	{25, `ALTER TABLE session_stacks ADD COLUMN unregistered INTEGER NOT NULL DEFAULT 0`},
+	{26, `ALTER TABLE session_stacks ADD COLUMN summary TEXT NOT NULL DEFAULT ''`},
 }

@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/hawawa4/eirin/internal/procgroup"
 )
 
 // Runner runs one Siril script (a list of commands) and reports whether it
@@ -51,6 +53,7 @@ func (r SirilRunner) Run(ctx context.Context, commands []string, line func(strin
 	tmp.Close()
 
 	cmd := exec.CommandContext(ctx, r.Exe, "-s", tmp.Name())
+	procgroup.Set(cmd)
 	cmd.WaitDelay = 5 * time.Second
 	out, err := cmd.StdoutPipe()
 	if err != nil {

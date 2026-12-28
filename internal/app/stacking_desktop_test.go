@@ -3,6 +3,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/hawawa4/eirin/internal/importer"
 	"github.com/hawawa4/eirin/internal/projectfs"
+	"github.com/hawawa4/eirin/internal/stacking"
 	"github.com/hawawa4/eirin/internal/store"
 )
 
@@ -59,7 +61,15 @@ func TestStartStackValidation(t *testing.T) {
 	}
 }
 
-func TestDeleteSessionSubs(t *testing.T) {
+func deleteNight(a *App, proj, key string) (int, error) {
+	entries, err := projectfs.ListSessionFrames(proj, key)
+	if err != nil {
+		return 0, err
+	}
+	return a.deleteStackedSubs(entries, filepath.Join(projectfs.SessionDir(proj, key), projectfs.DirLights), "/nas/stack.fit")
+}
+
+func TestDeleteStackedSubs(t *testing.T) {
 	a := newTestApp(t)
 	root, proj, outside := t.TempDir(), t.TempDir(), t.TempDir()
 	must(t, a.store().Set(store.KeyRootFolder, root))
@@ -94,7 +104,7 @@ func TestDeleteSessionSubs(t *testing.T) {
 		}
 	}
 
-	n, err := a.deleteSessionSubs(proj, key, "/nas/stack.fit")
+	n, err := deleteNight(a, proj, key)
 	if n != 3 {
 		t.Errorf("deleted = %d, want 3", n)
 	}
@@ -130,7 +140,7 @@ func TestDeleteSessionSubs(t *testing.T) {
 
 // With the library out of reach every sub looks gone already; none may lose
 // its record (or be remembered as deleted) for that.
-func TestDeleteSessionSubsKeepsRecordsOfUnreachableFiles(t *testing.T) {
+func TestDeleteStackedSubsKeepsRecordsOfUnreachableFiles(t *testing.T) {
 	a := newTestApp(t)
 	root, proj := t.TempDir(), t.TempDir()
 	must(t, a.store().Set(store.KeyRootFolder, root))
@@ -143,7 +153,7 @@ func TestDeleteSessionSubsKeepsRecordsOfUnreachableFiles(t *testing.T) {
 	}
 	must(t, os.Rename(root, root+"-unmounted"))
 
-	n, err := a.deleteSessionSubs(proj, key, "/nas/stack.fit")
+	n, err := deleteNight(a, proj, key)
 	if n != 0 || err == nil {
 		t.Errorf("deleted = %d, err = %v, want nothing deleted and a note", n, err)
 	}
@@ -152,5 +162,61 @@ func TestDeleteSessionSubsKeepsRecordsOfUnreachableFiles(t *testing.T) {
 	}
 	if hashes, _ := a.store().GetDeletedSubHashes(); len(hashes) != 0 {
 		t.Errorf("tombstones = %v", hashes)
+	}
+}
+
+// The form's option keeps the subs unless the stack holds what it should.
+func TestDeleteNightSubsKeepsWhatIsNotStacked(t *testing.T) {
+	a := newTestApp(t)
+	root := t.TempDir()
+	must(t, a.store().Set(store.KeyRootFolder, root))
+	projects := t.TempDir()
+	proj, other := filepath.Join(projects, "n"), filepath.Join(projects, "o")
+	id, err := a.store().CreateProject("n", "", proj, store.ProjectKindNightly)
+	must(t, err)
+	_, err = a.store().CreateProject("o", "", other, store.ProjectKindStandard)
+	must(t, err)
+	key := "2026-06-05_M_100_S50_IRCUT"
+	add := func(name string) string {
+		p := filepath.Join(root, name)
+		writeTestFile(t, p, name)
+		must(t, a.store().UpsertFrame(p, store.Frame{FrameType: store.FrameTypeLight}))
+		if _, err := projectfs.AddFrame(proj, projectfs.SessionLightsSubdir(key), p, projectfs.ModeSymlink); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	first := add("a.fit")
+	for i := range 19 {
+		add(fmt.Sprintf("b%d.fit", i))
+	}
+	entries, err := projectfs.ListSessionFrames(proj, key)
+	must(t, err)
+	late := add("late.fit") // while the stack was running
+	lights := filepath.Join(projectfs.SessionDir(proj, key), projectfs.DirLights)
+	opts := stacking.DefaultOptions()
+	try := func(stacked, unregistered int) (int, error) {
+		return a.deleteNightSubs(id.ID, entries, lights, "/nas/stack.fit", stacked, unregistered, opts)
+	}
+	keeps := func(stacked, unregistered int, why string) {
+		t.Helper()
+		if n, err := try(stacked, unregistered); n != 0 || err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("deleted %d, %v; want a refusal with %q", n, err, why)
+		}
+	}
+	keeps(18, 0, "only 18 of its 20 subs")
+	keeps(0, 0, "only 0 of its 20 subs")
+	opts.FilterRoundness = 80 // leaves few on purpose, but not because they don't align
+	keeps(16, 2, "2 of its 20 subs couldn't be aligned")
+	if _, err := projectfs.AddFrame(other, projectfs.DirLights, first, projectfs.ModeSymlink); err != nil {
+		t.Fatal(err)
+	}
+	keeps(20, 0, `project "o"`)
+	must(t, os.RemoveAll(other))
+	if n, err := try(16, 1); n != 20 || err != nil {
+		t.Errorf("deleted %d, %v", n, err)
+	}
+	if exists(first) || !exists(late) {
+		t.Error("deleted the wrong subs")
 	}
 }

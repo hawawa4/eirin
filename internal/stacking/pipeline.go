@@ -210,11 +210,29 @@ func (p *pipeline) requireSeq(step, seq string) error {
 // register computes the registration of seq: plate solving (works across
 // mosaics and different nights), falling back to star alignment when the
 // solve fails altogether.
-func (p *pipeline) register(seq string) error {
+//
+// Stacks of different sizes are first solved one by one (alone: their number,
+// 0 for frames of one size): seqplatesolve looks for stars in an area of the
+// first image's size, and crashes or hangs on a smaller one (Siril 1.4.4). It
+// takes what is solved already as it is.
+func (p *pipeline) register(seq string, alone int) error {
+	for i := range alone {
+		name := fmt.Sprintf("%s%05d", seq, i+1)
+		err := p.run("Plate solving", []string{
+			"cd " + quote(p.proc), "load " + name, "platesolve -force -order=4 -radius=25", "save " + name,
+		}, nil)
+		if err = p.notFatal(err); err != nil {
+			return err
+		}
+	}
+	force := " -force"
+	if alone > 0 {
+		force = ""
+	}
 	solved := false
 	err := p.run("Plate solving", []string{
 		"cd " + quote(p.proc),
-		"seqplatesolve " + seq + " -nocache -force -disto=ps_distortion -order=4 -radius=25",
+		"seqplatesolve " + seq + " -nocache" + force + " -disto=ps_distortion -order=4 -radius=25",
 	}, func(msg string) {
 		if strings.Contains(msg, "Astrometric registration computed") {
 			solved = true
@@ -286,11 +304,17 @@ func StackCommand(seq, out string, o Options) string {
 }
 
 // MergeCommand is the stack command for registered stacks: an average
-// without rejection (too few images for it), normalised on the overlaps, and
-// weighted by each stack's sub count (STACKCNT), so a night of 100 subs
-// counts ten times as much as a night of 10.
-func MergeCommand(seq, out string, o Options) string {
-	args := []string{"stack", seq, "rej", "none", "-norm=addscale", "-output_norm", "-overlap_norm", "-rgb_equal", "-maximize", "-filter-included", "-32b", "-weight=nbstack"}
+// without rejection (too few images for it), normalised on the overlaps and
+// weighted by each stack's STACKCNT. That is its sub count, so a night of 100
+// subs counts ten times as much as a night of 10, unless matchStacks already
+// brought the stacks to the same brightness (matched) and put weights by noise
+// there: then only the sky level is normalised.
+func MergeCommand(seq, out string, o Options, matched bool) string {
+	norm := "-norm=addscale"
+	if matched {
+		norm = "-norm=add"
+	}
+	args := []string{"stack", seq, "rej", "none", norm, "-output_norm", "-overlap_norm", "-rgb_equal", "-maximize", "-filter-included", "-32b", "-weight=nbstack"}
 	if o.Feather {
 		args = append(args, fmt.Sprintf("-feather=%d", o.FeatherAmount))
 	}
@@ -358,7 +382,7 @@ func StackLights(ctx context.Context, r Runner, gx BackgroundExtractor, h Hooks,
 		}
 	}
 
-	if err := p.register(seq); err != nil {
+	if err := p.register(seq, 0); err != nil {
 		return "", err
 	}
 	if err := p.applyReg(seq, true); err != nil {
@@ -388,8 +412,9 @@ func StackLights(ctx context.Context, r Runner, gx BackgroundExtractor, h Hooks,
 // mergeStackName is the merge pipeline's result, in its work folder.
 const mergeStackName = "merged"
 
-// MergeStacks registers and stacks existing stacks into one, each weighted by
-// its sub count (STACKCNT; see MergeCommand). The inputs are copied into
+// MergeStacks registers and stacks existing stacks into one, weighted by noise
+// (o.Weighting; see matchStacks) or by sub count. The result's STACKCNT is the
+// number of subs in all of them. The inputs are copied into
 // workDir/merge-in first, because plate solving writes WCS into the images
 // it solves and the inputs usually are library files. It returns the path of
 // the merged stack, inside the work folder. With a single input it returns
@@ -412,6 +437,7 @@ func MergeStacks(ctx context.Context, r Runner, gx BackgroundExtractor, h Hooks,
 	sorted := append([]string{}, inputs...)
 	sort.Strings(sorted)
 	copies := make([]string, 0, len(sorted))
+	subs := 0 // in all stacks; one that doesn't say counts as one
 	for i, src := range sorted {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -425,6 +451,8 @@ func MergeStacks(ctx context.Context, r Runner, gx BackgroundExtractor, h Hooks,
 			return "", fmt.Errorf("copying %s: %w", filepath.Base(src), err)
 		}
 		copies = append(copies, dst)
+		info, _ := ReadStackInfo(dst)
+		subs += max(1, info.StackCount)
 	}
 	if len(copies) == 1 {
 		return copies[0], nil
@@ -445,18 +473,32 @@ func MergeStacks(ctx context.Context, r Runner, gx BackgroundExtractor, h Hooks,
 		}
 		seq = next
 	}
-	if err := p.register(seq); err != nil {
+	if err := p.register(seq, len(copies)); err != nil {
 		return "", err
+	}
+	matched := false
+	if o.Weighting == WeightNoise {
+		var err error
+		if matched, err = p.matchStacks(seq, len(copies)); err != nil {
+			return "", err
+		}
+		if !matched {
+			h.warn("The stacks couldn't be compared by their stars, so they are weighted by their number of subs instead of by noise.")
+		}
 	}
 	// No frame filters: every stack is wanted, and few stacks make
 	// percentile filters meaningless.
 	if err := p.applyReg(seq, false); err != nil {
 		return "", err
 	}
-	if err := p.run("Merging stacks (weighted by sub count)", []string{
-		"cd " + quote(proc),
-		MergeCommand("r_"+seq, mergeStackName, o),
-	}, nil); err != nil {
+	label := "Merging stacks (weighted by sub count)"
+	cmds := []string{"cd " + quote(proc), MergeCommand("r_"+seq, mergeStackName, o, matched)}
+	if matched {
+		label = "Merging stacks (weighted by noise)"
+		// Siril added up the weights: put the number of subs back.
+		cmds = append(cmds, "load "+mergeStackName, fmt.Sprintf("update_key %s %d", keyStackCount, subs), "save "+mergeStackName)
+	}
+	if err := p.run(label, cmds, nil); err != nil {
 		return "", err
 	}
 	out := FindFITS(proc, mergeStackName)
@@ -473,6 +515,8 @@ type Keyword struct {
 
 // Marker keywords eirin writes on the stacks it makes.
 const (
+	// keyStackCount is the number of subs in a stack, and its weight in a merge.
+	keyStackCount = "STACKCNT"
 	// KeyStackKind is "night" on a per-night stack, "stack" on a project stack.
 	KeyStackKind = "EIRINSTK"
 	// KeyNight is the session night of a per-night stack (YYYY-MM-DD).

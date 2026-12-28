@@ -7,11 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/hawawa4/eirin/internal/mcpserver"
 	"github.com/hawawa4/eirin/internal/projectfs"
@@ -47,11 +46,22 @@ type mcpProjectDetails struct {
 	Outputs  []ProjectOutputFile `json:"outputs"`
 	// Stacks are the finished stacks a standard project merges in.
 	Stacks []StackInput `json:"stacks,omitempty"`
-	Nights []mcpNight   `json:"nights,omitempty"`
+	// LightStack is the latest stack of a standard project's lights.
+	LightStack *mcpLightStack `json:"lightStack,omitempty"`
+	Nights     []mcpNight     `json:"nights,omitempty"`
 	// Mosaic is how far a standard project's lights spread on the sky.
 	Mosaic  *stacking.MosaicSpread `json:"mosaic,omitempty"`
 	Options StackingOptions        `json:"stackingOptions"`
 	Check   mcpProjectCheck        `json:"frameCheck"`
+}
+
+// mcpLightStack says how many of a standard project's lights are in a stack.
+type mcpLightStack struct {
+	File        string `json:"file"`
+	StackCount  int    `json:"stackCount"` // without stacks merged in
+	Subs        int    `json:"subs"`       // there were when it was stacked
+	SubsDeleted bool   `json:"subsDeleted"`
+	Started     string `json:"started"`
 }
 
 // mcpNight is a night of a nightly project, with how far its subs spread on
@@ -141,6 +151,14 @@ func (a *App) mcpProjectDetails(id int64) (any, error) {
 			return nil, err
 		}
 		d.Stacks, d.Mosaic = plan.Stacks, plan.Mosaic
+		rows, err := a.store().ListSessionStacks(p.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) > 0 {
+			r := rows[len(rows)-1]
+			d.LightStack = &mcpLightStack{File: filepath.Base(r.StackPath), StackCount: r.StackCount, Subs: r.Subs, SubsDeleted: r.SubsDeleted, Started: r.CreatedAt}
+		}
 	}
 	check, err := a.GetProjectCheck(p.Folder)
 	if err != nil {
@@ -193,12 +211,12 @@ type mcpStackOptions struct {
 	FilterBackground     *float64 `json:"filterBackground,omitempty" jsonschema:"percentage to keep, by background"`
 	FilterStarCount      *float64 `json:"filterStarCount,omitempty" jsonschema:"percentage to keep, by star count"`
 	Weighting            *string  `json:"weighting,omitempty" jsonschema:"noise, nbstars, wfwhm, or empty for none"`
-	Framing              *string  `json:"framing,omitempty" jsonschema:"standard projects, native engine: empty (automatic), min (common area) or mosaic"`
+	Framing              *string  `json:"framing,omitempty" jsonschema:"standard projects, native engine: empty (automatic), min (common area), mosaic (all of it, cropped to a clean rectangle) or full (all of it, uncropped: best before deleting the subs)"`
 	BackgroundExtraction *bool    `json:"backgroundExtraction,omitempty" jsonschema:"standard projects"`
 	BGESmoothing         *float64 `json:"bgeSmoothing,omitempty" jsonschema:"0 to 1, native engine"`
 	SPCC                 *bool    `json:"spcc,omitempty" jsonschema:"standard projects: also save a colour-calibrated copy"`
 	Destination          *string  `json:"destination,omitempty" jsonschema:"nightly projects: library folder for the stacks"`
-	DeleteSubs           *bool    `json:"deleteSubs,omitempty" jsonschema:"nightly projects: delete each night's subs right after stacking, unchecked. Needs delete access; prefer delete_stacked_subs after looking at the stacks"`
+	DeleteSubs           *bool    `json:"deleteSubs,omitempty" jsonschema:"nightly projects: delete each night's subs right after stacking, before anyone looked at the stack. Needs delete access; prefer delete_stacked_subs after looking at the stacks"`
 }
 
 type mcpStart struct {
@@ -274,186 +292,28 @@ func (a *App) mcpStartStack(in mcpStart) (any, error) {
 }
 
 type mcpStatus struct {
+	Wait     int `json:"waitSeconds,omitempty" jsonschema:"answer only when the stack (or all of stack_projects) is over, or after this long: 50 at most"`
 	LogLines int `json:"logLines,omitempty" jsonschema:"latest log lines to include: 0 by default, 300 at most"`
 }
 
-func (a *App) mcpStackStatus(in mcpStatus) (any, error) {
+// mcpStackingStatus is the stacking status, with the run of stack_projects.
+type mcpStackingStatus struct {
+	StackingStatus
+	Batch *mcpBatchStatus `json:"projects,omitempty"`
+}
+
+func (a *App) mcpStackStatus(ctx context.Context, in mcpStatus) (any, error) {
+	until := time.Now().Add(time.Duration(min(in.Wait, 50)) * time.Second)
+	for (a.stacks.isRunning() || a.mcp.batch.isRunning()) && time.Now().Before(until) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
 	s := a.GetStackingStatus()
 	s.Log = s.Log[len(s.Log)-min(max(in.LogLines, 0), len(s.Log)):]
-	return s, nil
-}
-
-// mcpMinStacked is the share of a night's subs its stack must hold, by
-// default, for delete_stacked_subs to delete them: what the default frame
-// filters leave, at the least, when every sub could be aligned.
-const mcpMinStacked = 95
-
-type mcpDeleteSubs struct {
-	ProjectID  int64    `json:"projectId"`
-	Nights     []string `json:"nights" jsonschema:"keys of the nights (get_project)"`
-	MinStacked *float64 `json:"minStackedPercent,omitempty" jsonschema:"refuse nights whose stack holds a smaller share of their subs: 95 by default, which is what the default frame filters leave when every sub was aligned"`
-	DryRun     *bool    `json:"dryRun,omitempty" jsonschema:"true (default) only says what would be deleted; false deletes it"`
-}
-
-// mcpNightSubs is what delete_stacked_subs says about a night.
-type mcpNightSubs struct {
-	Night      string  `json:"night"`
-	Subs       int     `json:"subs"`
-	SizeGB     float64 `json:"sizeGB"`
-	Stack      string  `json:"stack,omitempty"`
-	StackCount int     `json:"stackCount"`
-	Percent    float64 `json:"stackedPercent"`
-	// Refused is why the night's subs can't go ("" if they can).
-	Refused string `json:"refused,omitempty"`
-	Deleted int    `json:"deleted"`
-	Error   string `json:"error,omitempty"`
-}
-
-// mcpDeleteStackedSubs deletes the subs of nights already stacked, the way
-// the stacking form's own option does, but after the stack could be looked at.
-func (a *App) mcpDeleteStackedSubs(in mcpDeleteSubs) (any, error) {
-	p, err := a.mcpProject(in.ProjectID)
-	if err != nil {
-		return nil, err
-	}
-	if p.Kind != store.ProjectKindNightly {
-		return nil, errors.New("this isn't a nightly project")
-	}
-	if len(in.Nights) == 0 {
-		return nil, errors.New("name the nights")
-	}
-	if a.stacks.isRunning() {
-		return nil, errStackingRunning
-	}
-	least := float64(mcpMinStacked)
-	if in.MinStacked != nil {
-		least = *in.MinStacked
-	}
-	rows, err := a.store().ListSessionStacks(p.ID)
-	if err != nil {
-		return nil, err
-	}
-	latest := map[string]store.SessionStackRow{}
-	for _, r := range rows {
-		latest[r.SessionKey] = r // oldest first
-	}
-	known, err := projectfs.ListSessions(p.Folder)
-	if err != nil {
-		return nil, err
-	}
-	others, err := a.framesOfOtherProjects(p.ID)
-	if err != nil {
-		return nil, err
-	}
-	dry := in.DryRun == nil || *in.DryRun
-	out := []mcpNightSubs{}
-	done := map[string]bool{}
-	for _, key := range in.Nights {
-		if done[key] {
-			continue
-		}
-		done[key] = true
-		if !slices.Contains(known, key) {
-			out = append(out, mcpNightSubs{Night: key, Refused: "no such night in the project"})
-			continue
-		}
-		n := a.nightSubs(p.Folder, key, latest[key], least, others)
-		if n.Refused == "" && !dry {
-			n.Deleted, err = a.deleteSessionSubs(p.Folder, key, n.Stack)
-			if err != nil {
-				n.Error = err.Error()
-			}
-			if n.Deleted > 0 {
-				_ = a.store().MarkSessionStackSubsDeleted(latest[key].ID)
-			}
-		}
-		out = append(out, n)
-	}
-	return map[string]any{"dryRun": dry, "nights": out}, nil
-}
-
-// framesOfOtherProjects maps the library frames linked by projects other than
-// id to the project's name.
-func (a *App) framesOfOtherProjects(id int64) (map[string]string, error) {
-	projects, err := a.ListProjects()
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for _, p := range projects {
-		if p.ID == id {
-			continue
-		}
-		entries, err := projectfs.ListFrames(p.Folder)
-		if errors.Is(err, os.ErrNotExist) {
-			continue // its folder is gone, and its links with it
-		}
-		if err != nil {
-			return nil, fmt.Errorf("couldn't check the project %q: %w", p.Name, err)
-		}
-		for _, e := range entries {
-			out[e.SourcePath] = p.Name
-		}
-	}
-	return out, nil
-}
-
-// nightSubs checks whether a night's subs may be deleted: its stack must be
-// readable in the library and hold at least least percent of them, and no
-// other project (others: frame → project) may use them.
-func (a *App) nightSubs(folder, key string, row store.SessionStackRow, least float64, others map[string]string) mcpNightSubs {
-	n := mcpNightSubs{Night: key, Stack: row.StackPath}
-	refuse := func(format string, args ...any) mcpNightSubs {
-		n.Refused = fmt.Sprintf(format, args...)
-		return n
-	}
-	entries, err := projectfs.ListSessionFrames(folder, key)
-	if err != nil {
-		return refuse("%v", err)
-	}
-	frames, err := a.store().GetFrames(entryPaths(entries))
-	if err != nil {
-		return refuse("%v", err)
-	}
-	for _, f := range frames {
-		n.SizeGB += float64(f.FileSize) / 1e9
-	}
-	n.SizeGB = math.Round(n.SizeGB*100) / 100
-	n.Subs = len(entries)
-	switch {
-	case n.Subs == 0:
-		return refuse("it has no subs left")
-	case row.StackPath == "":
-		return refuse("it hasn't been stacked")
-	case row.SubsDeleted:
-		return refuse("its stacked subs were deleted already: the ones here came later")
-	}
-	for _, e := range entries {
-		if name, ok := others[e.SourcePath]; ok {
-			return refuse("the project %q uses some of them too", name)
-		}
-	}
-	info, err := stacking.ReadStackInfo(row.StackPath)
-	if err != nil {
-		return refuse("its stack can't be read: %v", err)
-	}
-	// The count in the file itself, not only the one on record.
-	n.StackCount = info.StackCount
-	n.Percent = float64(int(1000*float64(n.StackCount)/float64(n.Subs))) / 10
-	if n.StackCount <= 0 || n.Percent < least {
-		return refuse("only %d of its %d subs are in the stack", n.StackCount, n.Subs)
-	}
-	// Subs added after stacking aren't in it, whatever the count says.
-	stack, err := os.Stat(row.StackPath)
-	if err != nil {
-		return refuse("%v", err)
-	}
-	for _, e := range entries {
-		if link, err := os.Lstat(e.Path); err == nil && link.ModTime().After(stack.ModTime()) {
-			return refuse("%s was added after it was stacked: stack it again", e.Name)
-		}
-	}
-	return n
+	return mcpStackingStatus{s, a.mcp.batch.snapshot()}, nil
 }
 
 type mcpSaveOutputs struct {
@@ -532,11 +392,11 @@ func (a *App) addProjectTools(r *mcpserver.Registry) {
 			return map[string]any{"projects": list}, err
 		})
 	mcpTool(r, "get_project", "Project details",
-		"A project's frames, nights and their stacks, output files, stacking options, and the frames that look bad.",
+		"A project's frames, nights and their stacks, latest stack of its lights, output files, stacking options, and the frames that look bad.",
 		func(_ context.Context, in mcpProjectRef) (any, error) { return a.mcpProjectDetails(in.ProjectID) })
 	mcpTool(r, "get_stacking_status", "Stacking status",
 		"The running or last stack: phase (idle, running, done, failed, cancelled), step, warnings and results.",
-		func(_ context.Context, in mcpStatus) (any, error) { return a.mcpStackStatus(in) })
+		func(ctx context.Context, in mcpStatus) (any, error) { return a.mcpStackStatus(ctx, in) })
 
 	mcpChange(a, r, write, projects, "create_project", "Create a project", "Create an empty project; then add_frames_to_project.",
 		func(_ context.Context, in mcpCreateProject) (any, error) {
@@ -603,9 +463,9 @@ func (a *App) addProjectTools(r *mcpserver.Registry) {
 	mcpChange(a, r, write, projects, "start_stack", "Stack a project",
 		"Stack a project in the background, one at a time: a standard project into one picture in its folder, a nightly project into one stack per night in the library. Follow it with get_stacking_status.",
 		func(_ context.Context, in mcpStart) (any, error) { return a.mcpStartStack(in) })
-	mcpChange(a, r, write, nil, "cancel_stack", "Cancel the stack", "Stop the running stack.",
+	mcpChange(a, r, write, nil, "cancel_stack", "Cancel the stack", "Stop the running stack, and stack_projects with it.",
 		func(context.Context, mcpNothing) (any, error) {
-			if !a.stacks.isRunning() {
+			if !a.mcp.batch.stop() && !a.stacks.isRunning() {
 				return nil, errors.New("nothing is being stacked")
 			}
 			a.CancelStacking()
@@ -615,9 +475,6 @@ func (a *App) addProjectTools(r *mcpserver.Registry) {
 		"Copy a project's finished files to the library. Files named PROCESSED, FINAL or HERO become public.",
 		func(_ context.Context, in mcpSaveOutputs) (any, error) { return a.mcpSaveOutputs(in) })
 
-	mcpChange(a, r, del, projects, "delete_stacked_subs", "Delete the subs of stacked nights",
-		"Delete from the library, for good, the subs of a nightly project's nights that are already stacked, and never import them again. Refuses nights whose stack is missing or lacks too many of their subs, and subs another project uses. By default a dry run: look at the stacks (view_picture), show the user what would go, and only then repeat it with dryRun false.",
-		func(_ context.Context, in mcpDeleteSubs) (any, error) { return a.mcpDeleteStackedSubs(in) })
 	mcpChange(a, r, del, projects, "delete_project", "Delete a project",
 		"Delete a project from Eirin, and its folder if asked. The library's frames stay.",
 		func(_ context.Context, in mcpDeleteProject) (any, error) { return a.mcpDeleteProject(in) })

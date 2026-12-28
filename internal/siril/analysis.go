@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hawawa4/eirin/internal/procgroup"
 	"github.com/hawawa4/eirin/internal/store"
 )
 
@@ -55,6 +56,8 @@ func AnalyzeSingleFrame(ctx context.Context, exe, nasPath string, hintRA, hintDe
 	defer cancel()
 
 	cmd := exec.CommandContext(runCtx, exe, "-s", tmp.Name())
+	procgroup.Set(cmd)
+	cmd.WaitDelay = 5 * time.Second
 	output, _ := runCombined(cmd, isLowPriority(ctx)) // Siril exits non-zero even on success
 
 	// A timeout or cancellation says nothing about the file: retryable.
