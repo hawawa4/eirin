@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -19,26 +20,13 @@ import (
 	"github.com/hawawa4/eirin/internal/projectfs"
 	"github.com/hawawa4/eirin/internal/stacking"
 	"github.com/hawawa4/eirin/internal/store"
+	"golang.org/x/sync/errgroup"
 )
 
 // Clearing old subs: find them per target, make one project of each target,
 // stack them all, check the stacks, and only then delete the subs. Each step
 // is a tool that can be repeated: what was done already shows in the next
-// answers, so another agent can carry on.
-
-const clearOldSubsPrompt = `Help me clear old subs (light frames) from my Eirin library: replace each target's old subs with one good stack, and delete the subs only after I confirm.
-
-1. Ask me up to which night subs count as old, if I haven't said so. Call get_overview: the library must be reachable and nothing running. Suggest a backup (Settings, Application, Back up now).
-2. find_old_subs. Show me a table (target, subs, GB, nights, finished pictures) and agree on which targets to do and in what order. Start with a pilot of 2 to 4 different ones.
-   - unreadableSubs are damaged: they aren't stacked. Offer to reject them.
-   - laterSubs means the target is still being shot: ask before stacking only its old part.
-   - mosaic subs point at different places. That works, but a large grid of panels is better left alone, or stacked panel by panel (create_old_subs_projects takes a panel), whichever I choose.
-3. create_old_subs_projects with the keys and their frame counts. If a count differs from what we agreed on, stop and find out why.
-4. stack_projects with those project ids and a library folder for the stacks. Follow it with get_stacking_status (waitSeconds 50).
-5. check_stacked_subs. It changes nothing and says, per project, whether its subs may go. Look at every stack with view_picture: round stars, no doubled stars or trails, the target in the picture.
-6. Report and stop: per target the subs, how many are in the stack, what was left out and why, GB, warnings, and the pictures worth a look. Never lower minStackedPercent on your own: a refused target keeps its subs unless I decide otherwise after seeing its stack.
-7. Only for the targets I confirm: delete_stacked_subs with dryRun false and the expectedCount I saw. This can't be undone. It needs the "delete" access level (Settings, Agents), which I give and take back.
-8. Afterwards report what was deleted and the GB freed, and offer to delete the projects (delete_project): the stacks are in the library.`
+// answers, so another agent can carry on. The procedure is clearOldSubsGuide.
 
 // ---- Finding them ----
 
@@ -189,8 +177,10 @@ type mcpOldSubsProject struct {
 	Panel     string `json:"panel,omitempty"`
 	ProjectID int64  `json:"projectId,omitempty"`
 	Name      string `json:"name,omitempty"`
-	Subs      int    `json:"subs,omitempty"`
-	Error     string `json:"error,omitempty"`
+	// Mount is EQ or alt-az when the target was shot in both.
+	Mount string `json:"mount,omitempty"`
+	Subs  int    `json:"subs,omitempty"`
+	Error string `json:"error,omitempty"`
 }
 
 func (a *App) mcpCreateOldSubsProjects(in mcpOldSubsProjects) (any, error) {
@@ -211,58 +201,131 @@ func (a *App) mcpCreateOldSubsProjects(in mcpOldSubsProjects) (any, error) {
 		if t.Panel != nil {
 			res.Panel = t.Panel.Name
 		}
-		p, err := a.takeOldSubs(groups, t, in.To, uses)
+		made, err := a.takeOldSubs(groups, t, in.To, uses)
 		if err != nil {
 			res.Error = err.Error()
-		} else {
-			res.ProjectID, res.Name, res.Subs = p.ID, p.Name, t.Count
+			out = append(out, res)
 		}
-		out = append(out, res)
+		for _, m := range made {
+			res.ProjectID, res.Name, res.Mount, res.Subs = m.project.ID, m.project.Name, m.mount, m.subs
+			out = append(out, res)
+		}
 	}
 	return map[string]any{"projects": out}, nil
 }
 
-// takeOldSubs makes the project of a target of groups, or of one of its
-// panels, and adds its subs to uses.
-func (a *App) takeOldSubs(groups []mcpserver.OldSubs, t mcpOldSubsTaken, to string, uses map[string][]Project) (Project, error) {
+// madeProject is a project made of a target's subs, or of those shot with the
+// mount in one mode.
+type madeProject struct {
+	project Project
+	mount   string
+	subs    int
+}
+
+// takeOldSubs makes the projects of a target of groups, or of one of its
+// panels, and adds its subs to uses: one project, or one per mount mode. It
+// makes all of them or none.
+func (a *App) takeOldSubs(groups []mcpserver.OldSubs, t mcpOldSubsTaken, to string, uses map[string][]Project) ([]madeProject, error) {
 	i := slices.IndexFunc(groups, func(g mcpserver.OldSubs) bool { return g.Key == t.Key })
 	if i < 0 {
-		return Project{}, errors.New("no such target: see find_old_subs")
+		return nil, errors.New("no such target: see find_old_subs")
 	}
 	g, panel := groups[i], ""
 	if t.Panel != nil {
 		if panel = strings.TrimSpace(t.Panel.Name); panel == "" {
-			return Project{}, errors.New("the panel needs a name")
+			return nil, errors.New("the panel needs a name")
 		}
 		var err error
 		near := mcpserver.FrameFilter{RA: &t.Panel.RA, Dec: &t.Panel.Dec, Radius: t.Panel.Radius, From: t.Panel.Night, To: t.Panel.Night}
 		if g.Subs, err = near.Apply(g.Subs, "", time.Local); err != nil {
-			return Project{}, err
+			return nil, err
 		}
 	}
-	p, err := a.oldSubsProject(g, panel, to, t.Count, uses)
-	if err != nil {
-		return Project{}, err
-	}
-	for _, f := range g.Subs {
-		uses[f.NasPath] = append(uses[f.NasPath], p)
-	}
-	return p, nil
-}
-
-// oldSubsProject makes the project of a target: its subs, all of them or no
-// project, and the options for a stack that can replace them.
-func (a *App) oldSubsProject(g mcpserver.OldSubs, panel, to string, count int, uses map[string][]Project) (Project, error) {
-	if len(g.Subs) != count {
-		return Project{}, fmt.Errorf("it has %d subs, not %d", len(g.Subs), count)
+	if len(g.Subs) != t.Count {
+		return nil, fmt.Errorf("it has %d subs, not %d", len(g.Subs), t.Count)
 	}
 	for _, f := range g.Subs {
 		if ps := uses[f.NasPath]; len(ps) > 0 {
-			return Project{}, fmt.Errorf("the project %q (%d) uses some of its subs already", ps[0].Name, ps[0].ID)
+			return nil, fmt.Errorf("the project %q (%d) uses some of its subs already", ps[0].Name, ps[0].ID)
 		}
 	}
-	telescope, _, _ := strings.Cut(g.Telescope, "_") // without the serial number
-	base := strings.Join(strings.Fields(strings.Join([]string{"Old subs", strings.TrimSuffix(filepath.Base(g.Folder), "_sub"), telescope, g.Filter, panel}, " ")), " ")
+	modes, err := byMountMode(g.Subs)
+	if err != nil {
+		return nil, err
+	}
+	var made []madeProject
+	for _, m := range modes {
+		p, err := a.oldSubsProject(g, strings.TrimSpace(panel+" "+m.name), to, m.subs)
+		if err != nil {
+			for _, m := range made { // links only
+				err = errors.Join(err, a.DeleteProject(m.project.ID, true))
+			}
+			return nil, err
+		}
+		made = append(made, madeProject{p, m.name, len(m.subs)})
+	}
+	for i, m := range modes {
+		for _, f := range m.subs {
+			uses[f.NasPath] = append(uses[f.NasPath], made[i].project)
+		}
+	}
+	return made, nil
+}
+
+// mountSubs are the subs shot with the mount in one mode.
+type mountSubs struct {
+	name string // "" when all subs are of one mode
+	subs []store.Frame
+}
+
+// byMountMode splits subs by the mount's mode, which Seestars write in the
+// header: in EQ mode the frame is turned, and in alt-az mode the sky turns in
+// it, so one stack of both has empty corners or little area. Subs that don't
+// say are a group of their own.
+func byMountMode(subs []store.Frame) ([]mountSubs, error) {
+	modes := make([]string, len(subs))
+	var g errgroup.Group
+	g.SetLimit(16) // small reads, slow one by one from a NAS
+	for i, f := range subs {
+		g.Go(func() error {
+			h, err := fits.ReadFITSHeader(f.NasPath)
+			if err != nil {
+				return fmt.Errorf("%s can't be read: %w", filepath.Base(f.NasPath), err)
+			}
+			switch mode, ok := h.Extra["EQMODE"]; {
+			case !ok:
+				modes[i] = "unknown mount mode"
+			case fmt.Sprint(mode) == "0":
+				modes[i] = "alt-az"
+			default:
+				modes[i] = "EQ"
+			}
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	var out []mountSubs
+	for i, f := range subs {
+		j := slices.IndexFunc(out, func(m mountSubs) bool { return m.name == modes[i] })
+		if j < 0 {
+			j = len(out)
+			out = append(out, mountSubs{name: modes[i]})
+		}
+		out[j].subs = append(out[j].subs, f)
+	}
+	if len(out) == 1 {
+		out[0].name = ""
+	}
+	return out, nil
+}
+
+// oldSubsProject makes a project of subs of a target, all of them or no
+// project, with the options for a stack that can replace them. part says which
+// subs they are, when they aren't all of the target's.
+func (a *App) oldSubsProject(g mcpserver.OldSubs, part, to string, subs []store.Frame) (Project, error) {
+	base := strings.Join(strings.Fields(strings.Join([]string{"Old subs", strings.TrimSuffix(filepath.Base(g.Folder), "_sub"), scopeModel(g.Telescope), g.Filter, part}, " ")), " ")
 	name, folder := base, a.store().Load().ProjectsFolder
 	for n := 2; ; n++ {
 		if _, err := os.Lstat(filepath.Join(folder, sanitizeFolderName(name))); errors.Is(err, os.ErrNotExist) {
@@ -276,9 +339,9 @@ func (a *App) oldSubsProject(g mcpserver.OldSubs, panel, to string, count int, u
 	if err != nil {
 		return Project{}, err
 	}
-	res, err := a.AddFramesToProjectDetailed(p.Folder, framePaths(g.Subs), projectfs.ModeSymlink)
-	if err == nil && res.Added != count {
-		err = fmt.Errorf("only %d of its %d subs could be linked", res.Added, count)
+	res, err := a.AddFramesToProjectDetailed(p.Folder, framePaths(subs), projectfs.ModeSymlink)
+	if err == nil && res.Added != len(subs) {
+		err = fmt.Errorf("only %d of its %d subs could be linked", res.Added, len(subs))
 	}
 	if err != nil {
 		if e := a.DeleteProject(p.ID, true); e != nil { // links only
@@ -286,15 +349,26 @@ func (a *App) oldSubsProject(g mcpserver.OldSubs, panel, to string, count int, u
 		}
 		return Project{}, err
 	}
-	a.rememberStackOptions(p.ID, oldSubsOptions())
+	spread, err := a.spreadOf(subs)
+	a.rememberStackOptions(p.ID, oldSubsOptions(err == nil && spread.Mosaic))
 	return p, nil
 }
 
-// oldSubsOptions are the options for a stack that replaces its subs: nothing
-// cropped or applied to it, because that can still be done later.
-func oldSubsOptions() StackingOptions {
+// scopeModel is a telescope's name without its serial number.
+func scopeModel(telescope string) string {
+	model, _, _ := strings.Cut(telescope, "_")
+	return strings.TrimSpace(model)
+}
+
+// oldSubsOptions are the options for a stack that replaces its subs: a frame
+// full of data (of a mosaic everything, as its common area is small), and
+// nothing applied to it, because that can still be done later.
+func oldSubsOptions(mosaic bool) StackingOptions {
 	o := stacking.DefaultOptions()
-	o.Engine, o.Framing = stacking.EngineNative, stacking.FramingFull
+	o.Engine, o.Framing = stacking.EngineNative, stacking.FramingMin
+	if mosaic {
+		o.Framing = stacking.FramingFull
+	}
 	o.BackgroundExtraction, o.SPCC = false, false
 	return o.Normalize()
 }
@@ -310,7 +384,7 @@ type mcpBatch struct {
 
 type mcpBatchStatus struct {
 	Running bool           `json:"running"`
-	SaveTo  string         `json:"saveTo"`
+	SaveTo  string         `json:"saveTo,omitempty"` // "": each target's own folder
 	Items   []mcpBatchItem `json:"projects"`
 }
 
@@ -363,7 +437,7 @@ func (b *mcpBatch) set(i int, state, stack string, err error) {
 
 type mcpStackProjects struct {
 	ProjectIDs []int64 `json:"projectIds" jsonschema:"standard projects; those whose stack is in the library already are skipped"`
-	SaveTo     string  `json:"saveTo" jsonschema:"library folder to copy the stacks to: absolute, or relative to the library root"`
+	SaveTo     string  `json:"saveTo,omitempty" jsonschema:"library folder for all the stacks: absolute, or relative to the library root. By default each goes to its target's own folder, such as M 48 S50"`
 }
 
 func (a *App) mcpStackProjects(in mcpStackProjects) (any, error) {
@@ -375,14 +449,13 @@ func (a *App) mcpStackProjects(in mcpStackProjects) (any, error) {
 		return nil, err
 	}
 	dest := in.SaveTo
-	if dest == "" {
-		return nil, errors.New("saveTo: name a folder of the library for the stacks")
-	}
-	if !filepath.IsAbs(dest) {
-		dest = filepath.Join(root, dest)
-	}
-	if err := a.validateOutputDest(dest); err != nil {
-		return nil, err
+	if dest != "" {
+		if !filepath.IsAbs(dest) {
+			dest = filepath.Join(root, dest)
+		}
+		if err := a.validateOutputDest(dest); err != nil {
+			return nil, err
+		}
 	}
 	var projects []Project
 	status := &mcpBatchStatus{Running: true, SaveTo: dest}
@@ -411,7 +484,7 @@ func (a *App) mcpStackProjects(in mcpStackProjects) (any, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	b.cancel, b.status = cancel, status
 	go a.runBatch(ctx, projects, dest)
-	return map[string]any{"started": true, "projects": len(projects), "saveTo": dest}, nil
+	return map[string]any{"started": true, "projects": len(projects)}, nil
 }
 
 func (a *App) runBatch(ctx context.Context, projects []Project, dest string) {
@@ -443,10 +516,17 @@ func (a *App) runBatch(ctx context.Context, projects []Project, dest string) {
 }
 
 // stackAndSave stacks a project with its own options and copies the stack to
-// the library folder dest, unless that was done already. It returns the copy.
+// the library folder dest ("": its target's own), unless that was done already.
+// It returns the copy.
 func (a *App) stackAndSave(ctx context.Context, p Project, dest string) (string, error) {
 	if saved, err := a.savedStack(p); err != nil || saved != "" {
 		return saved, err
+	}
+	if dest == "" {
+		var err error
+		if dest, err = a.targetFolder(p); err != nil {
+			return "", err
+		}
 	}
 	opts, err := a.GetStackingOptions(p.Folder)
 	if err != nil {
@@ -494,8 +574,44 @@ func (a *App) stackAndSave(ctx context.Context, p Project, dest string) (string,
 	return filepath.Join(dest, filepath.Base(stack)), nil
 }
 
+var reFolderName = regexp.MustCompile(`[\\/:*?"<>|\x00-\x1f]`)
+
+// targetFolder is the library folder for a project's stack: named after its
+// target and telescope, or after the project when its lights are of several.
+func (a *App) targetFolder(p Project) (string, error) {
+	root, err := a.mcpRoot()
+	if err != nil {
+		return "", err
+	}
+	entries, err := projectLights(p.Folder)
+	if err != nil {
+		return "", err
+	}
+	frames, err := a.store().GetFrames(entryPaths(entries))
+	if err != nil {
+		return "", err
+	}
+	names := map[string]bool{}
+	for _, f := range frames {
+		names[strings.TrimSpace(f.Object)+" "+scopeModel(f.Telescope)] = true
+	}
+	name := p.Name
+	if len(names) == 1 {
+		for n := range names {
+			if strings.TrimSpace(n) != "" {
+				name = n
+			}
+		}
+	}
+	name = strings.Trim(reFolderName.ReplaceAllString(name, "_"), ". ")
+	if name == "" {
+		name = filepath.Base(p.Folder)
+	}
+	return filepath.Join(root, name), nil
+}
+
 // savedStack is the library's copy of the latest stack of a project's lights,
-// "" if there is none or lights were added since.
+// "" if there is none or lights were added or removed since.
 func (a *App) savedStack(p Project) (string, error) {
 	rows, err := a.store().ListSessionStacks(p.ID)
 	if err != nil || len(rows) == 0 {
@@ -503,7 +619,7 @@ func (a *App) savedStack(p Project) (string, error) {
 	}
 	row := rows[len(rows)-1]
 	entries, err := projectLights(p.Folder)
-	if err != nil || addedAfter(entries, row.CreatedAt) != "" {
+	if err != nil || addedAfter(entries, row.CreatedAt) != "" || (!row.SubsDeleted && row.Subs != len(entries)) {
 		return "", err
 	}
 	if _, err := os.Stat(row.StackPath); err != nil {
@@ -800,8 +916,11 @@ func (a *App) addOldSubsTools(r *mcpserver.Registry) {
 	r.Prompts = append(r.Prompts, mcpserver.Prompt{
 		Name: "clear_old_subs", Title: "Clear old subs",
 		Description: "Stack the old subs of each target, check the stacks, and delete the subs once you confirm.",
-		Text:        clearOldSubsPrompt,
+		Text:        clearOldSubsGuide,
 	})
+	mcpTool(r, "clear_old_subs_guide", "How to clear old subs",
+		"The procedure for clearing old subs off the disk. Read it before anything else when the user wants to free space, or to replace old subs with stacks.",
+		func(context.Context, struct{}) (any, error) { return map[string]any{"guide": clearOldSubsGuide}, nil })
 	mcpTool(r, "find_old_subs", "Find old subs",
 		"The light frames up to a night, per target (folder, object, telescope and filter), biggest on disk first: what could be stacked once and then deleted to free space. Also says which projects already use them, and whether they point at different places (mosaic). Rejected and damaged subs aren't among the frames.",
 		func(_ context.Context, in mcpOldSubs) (any, error) { return a.mcpFindOldSubs(in) })
@@ -809,10 +928,10 @@ func (a *App) addOldSubsTools(r *mcpserver.Registry) {
 		"Per project (and night), how good a replacement the stack is for its subs, and whether delete_stacked_subs would delete them now or why it refuses. Changes nothing.",
 		func(_ context.Context, in mcpCheckSubs) (any, error) { return a.mcpCheckStackedSubs(in) })
 	mcpChange(a, r, mcpserver.AccessWrite, projects, "create_old_subs_projects", "Create projects of old subs",
-		"Create one standard project per target of find_old_subs, with exactly its old subs, set up to be stacked with nothing cropped or applied. Then stack_projects.",
+		"Create a standard project per target of find_old_subs, with exactly its old subs, or two when it was shot both in EQ and in alt-az mode. They are set up for a stack without empty corners and with nothing applied (of a mosaic, everything is kept). Next, reject what the frame check finds, then stack_projects: see clear_old_subs_guide.",
 		func(_ context.Context, in mcpOldSubsProjects) (any, error) { return a.mcpCreateOldSubsProjects(in) })
 	mcpChange(a, r, mcpserver.AccessWrite, projects, "stack_projects", "Stack several projects",
-		"Stack standard projects one after another in the background, each with its own options as last used, and copy each stack to a library folder. One that fails doesn't stop the others. Follow it with get_stacking_status.",
+		"Stack standard projects one after another in the background, each with its own options as last used, and copy each stack to the library, by default to its target's own folder. One that fails doesn't stop the others. Follow it with get_stacking_status.",
 		func(_ context.Context, in mcpStackProjects) (any, error) { return a.mcpStackProjects(in) })
 	mcpChange(a, r, mcpserver.AccessDelete, projects, "delete_stacked_subs", "Delete stacked subs",
 		"Delete from the library, for good, subs that are already stacked, and never import them again: of a nightly project, those of the nights you name; of a standard project, all its lights, once its latest stack was saved to the library. Refuses for the reasons check_stacked_subs gives. By default a dry run: look at the stack (view_picture), show the user what would go, and only then repeat it with dryRun false and expectedCount.",

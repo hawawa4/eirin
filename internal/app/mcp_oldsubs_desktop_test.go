@@ -174,7 +174,7 @@ func fakeStackerExe(t *testing.T, a *App, count int) {
 	exe := filepath.Join(dir, "eirin-stack")
 	must(t, os.WriteFile(exe, []byte(`#!/bin/sh
 case "$3" in *bad*) echo '{"event":"error","step":"stack","message":"broken sub"}'; exit 1;; esac
-grep -q '"framing": "max"' "$3" || { echo '{"event":"error","step":"setup","message":"wrong framing"}'; exit 1; }
+grep -q '"framing": "min"' "$3" || { echo '{"event":"error","step":"setup","message":"wrong framing"}'; exit 1; }
 out=$(sed -n 's/.*"stack": "\(.*\)".*/\1/p' "$3")
 cp "`+stack+`" "$out"
 echo '{"event":"output","kind":"stack","path":"'"$out"'","stackcnt":`+fmt.Sprint(count)+`}'
@@ -319,12 +319,86 @@ func TestMCPClearOldSubs(t *testing.T) {
 	}
 }
 
+// Subs shot in EQ and in alt-az mode become a project each, and their stacks
+// go to the target's own folder.
+func TestMCPOldSubsMountModes(t *testing.T) {
+	g := newAgent(t, mcpserver.AccessWrite)
+	fakeStackerExe(t, g.app, 3)
+	var subs []string
+	for i := range 6 {
+		p := g.file(fmt.Sprintf("M 48_sub/s%d.fit", i), store.Frame{FrameType: "light", Object: "M 48", Telescope: "S50_e4256f5d", Filter: "IRCUT", DateObs: "2025-01-01T23:00:00"})
+		writeHeaderFITS(t, p, 100, 100, fmt.Sprintf("EQMODE  = %20d", i%2))
+		subs = append(subs, p)
+	}
+	key := g.ok("find_old_subs", map[string]any{"to": "2025-01-31", "minSubs": 2})["targets"].([]any)[0].(map[string]any)["key"]
+	create := map[string]any{"to": "2025-01-31", "targets": []any{map[string]any{"key": key, "expectedCount": 6}}}
+
+	// One that can't be read: no project at all.
+	whole, err := os.ReadFile(subs[5])
+	must(t, err)
+	must(t, os.WriteFile(subs[5], []byte("x"), 0o600))
+	if e := fmt.Sprint(g.ok("create_old_subs_projects", create)); !strings.Contains(e, "s5.fit can't be read") {
+		t.Errorf("unreadable: %s", e)
+	}
+	if ps, _ := g.app.ListProjects(); len(ps) != 0 {
+		t.Errorf("projects left: %v", ps)
+	}
+	must(t, os.WriteFile(subs[5], whole, 0o600))
+
+	var ids []any
+	var got []string
+	for _, p := range g.ok("create_old_subs_projects", create)["projects"].([]any) {
+		m := p.(map[string]any)
+		ids = append(ids, m["projectId"])
+		got = append(got, fmt.Sprint(m["name"], "|", m["mount"], "|", m["subs"]))
+	}
+	slices.Sort(got)
+	if want := []string{"Old subs M 48 S50 IRCUT EQ|EQ|3", "Old subs M 48 S50 IRCUT alt-az|alt-az|3"}; !slices.Equal(got, want) {
+		t.Fatalf("got %q", got)
+	}
+
+	stack := func(ids ...any) (out []string) {
+		t.Helper()
+		g.ok("stack_projects", map[string]any{"projectIds": ids})
+		for _, i := range g.waitForStacks() {
+			m := i.(map[string]any)
+			s, _ := m["stack"].(string)
+			if m["state"] != "saved" || !strings.HasPrefix(s, filepath.Join(g.root, "M 48 S50")+string(filepath.Separator)) || !exists(s) {
+				t.Errorf("stack: %v", m)
+			}
+			out = append(out, s)
+		}
+		return out
+	}
+	first := stack(ids...)
+	for _, s := range stack(ids...) { // the fake's stacks are identical: either copy will do
+		if !slices.Contains(first, s) {
+			t.Errorf("stacked again: %s", s)
+		}
+	}
+	// Without one of its subs the stack is out of date.
+	g.ok("remove_frames_from_project", map[string]any{"projectId": ids[0], "paths": subs[:1]})
+	if again := stack(ids[0]); slices.Contains(first, again[0]) {
+		t.Errorf("not stacked again after a sub left: %v", again)
+	}
+}
+
+func TestOldSubsOptions(t *testing.T) {
+	if f := oldSubsOptions(false).Framing; f != stacking.FramingMin {
+		t.Errorf("framing %q", f)
+	}
+	if f := oldSubsOptions(true).Framing; f != stacking.FramingFull {
+		t.Errorf("mosaic framing %q", f)
+	}
+}
+
 // One panel of a grid, chosen by position.
 func TestMCPOldSubsPanel(t *testing.T) {
 	g := newAgent(t, mcpserver.AccessWrite)
 	for i := range 6 {
 		ra, dec := 80+float64(i/3)*2, -5.0
-		g.file(fmt.Sprintf("grid/s%d.fit", i), store.Frame{FrameType: "light", Object: "Grid", Telescope: "S50_1", DateObs: "2025-01-01T23:00:00", RA: &ra, Dec: &dec})
+		p := g.file(fmt.Sprintf("grid/s%d.fit", i), store.Frame{FrameType: "light", Object: "Grid", Telescope: "S50_1", DateObs: "2025-01-01T23:00:00", RA: &ra, Dec: &dec})
+		writeHeaderFITS(t, p, 100, 100)
 	}
 	key := g.ok("find_old_subs", map[string]any{"to": "2025-01-31", "minSubs": 2})["targets"].([]any)[0].(map[string]any)["key"]
 	take := func(ra float64, count int) map[string]any {
@@ -350,7 +424,10 @@ func TestMCPPrompt(t *testing.T) {
 	}
 	// Every tool it names exists.
 	text := p.Messages[0].Content.(*mcp.TextContent).Text
-	for _, name := range []string{"get_overview", "find_old_subs", "create_old_subs_projects", "stack_projects", "get_stacking_status", "check_stacked_subs", "view_picture", "delete_stacked_subs", "delete_project"} {
+	if g.ok("clear_old_subs_guide", nil)["guide"] != text {
+		t.Error("the guide isn't the prompt")
+	}
+	for _, name := range []string{"get_overview", "find_old_subs", "create_old_subs_projects", "stack_projects", "get_stacking_status", "get_project", "set_rejected", "remove_frames_from_project", "check_stacked_subs", "view_picture", "delete_stacked_subs", "delete_project"} {
 		if !strings.Contains(text, name) || !slices.Contains(g.app.mcpTools().Names(mcpserver.AccessDelete), name) {
 			t.Errorf("%s isn't in the prompt, or isn't a tool", name)
 		}
@@ -389,7 +466,7 @@ func TestMCPClearOldSubsNativeReal(t *testing.T) {
 	c := g.ok("check_stacked_subs", map[string]any{"projectIds": []any{p["projectId"]}})["projects"].([]any)[0].(map[string]any)
 	t.Logf("%v in %s", c, time.Since(start))
 	s := c["stacks"].([]any)[0].(map[string]any)
-	if s["refused"] != nil || s["areaPercent"].(float64) < 100 || s["summary"] == nil {
+	if s["refused"] != nil || s["areaPercent"].(float64) < 50 || s["summary"] == nil {
 		t.Fatalf("check: %v", s)
 	}
 	out := g.ok("delete_stacked_subs", map[string]any{"projectId": p["projectId"], "dryRun": false, "expectedCount": len(copies)})
