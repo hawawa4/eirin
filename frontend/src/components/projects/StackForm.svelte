@@ -316,7 +316,7 @@
                 </label>
               </div>
               <InfoTip
-                text={`Min: only the area every frame covers.\nMosaic: one canvas holding every frame, cropped to a clean rectangle.\nFull: everything any frame covers, uncropped.\nAuto: ${autoFraming ? autoFraming.how : "Mosaic when the frames point far apart"}.`}
+                text={`Min: only the area at least 90% of the frames cover.\nMosaic: one canvas holding every frame, cropped to a clean rectangle.\nFull: everything any frame covers, uncropped.\nAuto: ${autoFraming ? autoFraming.how : "Mosaic when the frames point far apart"}.`}
               />
             </div>
           {:else}

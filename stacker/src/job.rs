@@ -74,8 +74,8 @@ pub struct Calibration {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct StackSpec {
-    /// "min" (the area every kept frame covers: no ragged edges), "max" (everything any frame
-    /// covers), "mosaic" (plate-solve every frame onto one canvas, then crop to the data), or
+    /// "min" (the largest rectangle 90% of the kept frames cover: no ragged edges or empty
+    /// corners), "max" (everything any frame covers), "mosaic" (plate-solve every frame onto one canvas, then crop to the data), or
     /// "auto" (mosaic when the subs' pointings spread over more than a quarter of the field, else min).
     pub framing: String,
     /// Mosaic only: "rotate" (largest rectangle with data, at any angle), "rect" (upright), "none".

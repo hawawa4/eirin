@@ -29,7 +29,7 @@ const (
 // Framing choices of the native engine (Options.Framing).
 const (
 	FramingAuto   = ""       // mosaic if the subs look like one (DetectMosaic), else min
-	FramingMin    = "min"    // the area every kept frame covers: no ragged edges or empty corners
+	FramingMin    = "min"    // the largest rectangle 90% of the frames cover: no ragged edges or empty corners
 	FramingMosaic = "mosaic" // every frame on one large canvas, cropped to the data
 	FramingFull   = "full"   // everything any frame covers, uncropped: nothing is lost if the subs go
 )

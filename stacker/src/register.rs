@@ -75,6 +75,11 @@ impl Homography {
         }
         Some(Self { m: out })
     }
+
+    /// The rotation it applies, in degrees (-180 to 180).
+    pub fn rotation_deg(&self) -> f64 {
+        self.m[3].atan2(self.m[0]).to_degrees()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -547,6 +552,33 @@ pub fn register_frame_with_seed(
     })
 }
 
+/// Fewest matched stars `star_scale` trusts.
+const MIN_SCALE_STARS: usize = 6;
+
+/// How much a frame must be multiplied by for its stars to be as bright as the reference's: the
+/// median flux ratio of the stars they share. Unlike the background's dispersion, a cloud's
+/// gradient doesn't fool it: a frame dimmed by cloud is scaled up. None with too few stars.
+pub fn star_scale(ref_stars: &[Star], src_stars: &[Star], ref_to_src: &Homography) -> Option<f32> {
+    let mut ratios: Vec<f32> = Vec::new();
+    for rs in ref_stars.iter().filter(|s| s.phot > 0.0) {
+        let Some((px, py)) = ref_to_src.apply(rs.x, rs.y) else { continue };
+        let near = src_stars
+            .iter()
+            .map(|s| ((s.x - px).powi(2) + (s.y - py).powi(2), s))
+            .filter(|(d2, s)| *d2 < 4.0 && s.phot > 0.0)
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, s)) = near {
+            ratios.push((rs.phot / s.phot) as f32);
+        }
+    }
+    if ratios.len() < MIN_SCALE_STARS {
+        return None;
+    }
+    ratios.sort_by(f32::total_cmp);
+    let mid = ratios.len() / 2;
+    Some(if ratios.len() % 2 == 1 { ratios[mid] } else { 0.5 * (ratios[mid - 1] + ratios[mid]) })
+}
+
 pub fn compute_wfwhm(metrics: &mut [FrameMetrics]) {
     let max_stars = metrics.iter().map(|m| m.nbstars).max().unwrap_or(1).max(1) as f64;
     for m in metrics.iter_mut() {
@@ -575,6 +607,48 @@ pub struct Canvas {
     pub height: usize,
 }
 
+/// Share of the frames that must cover every pixel of the `Min` framing. Asking for all of them
+/// lets a few stray frames decide: one alt-az night of 321 frames kept 28% of a frame's area, and
+/// 64% at 90%. Where a tenth of the frames is missing, the noise is 5% higher.
+const COMMON_SHARE: f64 = 0.9;
+/// Cells along the longer side of the area searched for the common rectangle.
+const COMMON_CELLS: f64 = 400.0;
+
+/// The largest upright rectangle that at least `COMMON_SHARE` of the frames cover everywhere.
+/// None when there is none worth having.
+fn common_canvas(w: usize, h: usize, regs: &[&Registration]) -> Option<Canvas> {
+    use rayon::prelude::*;
+    let (wf, hf) = ((w - 1) as f64, (h - 1) as f64);
+    let all = compute_canvas(w, h, regs, Framing::Max);
+    let step = (all.width.max(all.height) as f64 / COMMON_CELLS).max(1.0);
+    let (nx, ny) = ((all.width as f64 / step) as usize + 1, (all.height as f64 / step) as usize + 1);
+    let need = (COMMON_SHARE * regs.len() as f64).ceil() as usize;
+    // Half a pixel of tolerance: a frame registered to itself must cover its own edge.
+    let inside = |x: f64, y: f64| (-0.5..=wf + 0.5).contains(&x) && (-0.5..=hf + 0.5).contains(&y);
+    let at = |i: usize, o: i32| o as f64 + i as f64 * step;
+    let covered: Vec<bool> = (0..nx * ny)
+        .into_par_iter()
+        .map(|i| {
+            let (x, y) = (at(i % nx, all.ox), at(i / nx, all.oy));
+            let on = |r: &&Registration| r.ref_to_src.apply(x, y).is_some_and(|(sx, sy)| inside(sx, sy));
+            regs.iter().filter(|r| on(r)).count() >= need
+        })
+        .collect();
+    let (y, x, rows, cols) = crate::mosaic::largest_rectangle(&covered, nx, ny);
+    if rows < 2 || cols < 2 {
+        return None;
+    }
+    // The corners are points that were checked, so the edges between them are covered too.
+    let (x0, y0) = (at(x, all.ox).ceil() as i32, at(y, all.oy).ceil() as i32);
+    let (x1, y1) = (at(x + cols - 1, all.ox).floor() as i32, at(y + rows - 1, all.oy).floor() as i32);
+    (x1 > x0 + 8 && y1 > y0 + 8).then(|| Canvas {
+        ox: x0,
+        oy: y0,
+        width: (x1 - x0 + 1) as usize,
+        height: (y1 - y0 + 1) as usize,
+    })
+}
+
 pub fn compute_canvas(w: usize, h: usize, regs: &[&Registration], framing: Framing) -> Canvas {
     let wf = (w - 1) as f64;
     let hf = (h - 1) as f64;
@@ -600,43 +674,7 @@ pub fn compute_canvas(w: usize, h: usize, regs: &[&Registration], framing: Frami
                 height: h,
             }
         }
-        Framing::Min => {
-            let mut min_x = 0.0_f64;
-            let mut min_y = 0.0_f64;
-            let mut max_x = wf;
-            let mut max_y = hf;
-            for reg in regs {
-                let corners = [(0.0, 0.0), (wf, 0.0), (0.0, hf), (wf, hf)];
-                let mapped: Vec<(f64, f64)> = corners
-                    .iter()
-                    .filter_map(|&(x, y)| reg.src_to_ref.apply(x, y))
-                    .collect();
-                if mapped.len() == 4 {
-                    let left = mapped[0].0.max(mapped[2].0);
-                    let right = mapped[1].0.min(mapped[3].0);
-                    let top = mapped[0].1.max(mapped[1].1);
-                    let bottom = mapped[2].1.min(mapped[3].1);
-                    min_x = min_x.max(left);
-                    max_x = max_x.min(right);
-                    min_y = min_y.max(top);
-                    max_y = max_y.min(bottom);
-                }
-            }
-            let x0 = min_x.ceil().max(0.0) as i32;
-            let y0 = min_y.ceil().max(0.0) as i32;
-            let x1 = max_x.floor().min(wf) as i32;
-            let y1 = max_y.floor().min(hf) as i32;
-            if x1 > x0 + 8 && y1 > y0 + 8 {
-                Canvas {
-                    ox: x0,
-                    oy: y0,
-                    width: (x1 - x0 + 1) as usize,
-                    height: (y1 - y0 + 1) as usize,
-                }
-            } else {
-                Canvas { ox: 0, oy: 0, width: w, height: h }
-            }
-        }
+        Framing::Min => common_canvas(w, h, regs).unwrap_or(Canvas { ox: 0, oy: 0, width: w, height: h }),
         Framing::Max => {
             let mut min_x = f64::INFINITY;
             let mut min_y = f64::INFINITY;
@@ -789,7 +827,7 @@ mod tests {
 
     #[test]
     fn star_grid_preserves_radius_and_source_order() {
-        let star = |x, y| Star { x, y, flux: 1.0, fwhm: 2.0, roundness: 1.0 };
+        let star = |x, y| Star { x, y, flux: 1.0, phot: 1.0, fwhm: 2.0, roundness: 1.0 };
         let src = [star(11.0, 0.0), star(9.0, 0.0), star(10.0, 0.0), star(-1.0, -1.0)];
         let refs = [star(10.0, 0.0), star(-2.0, -2.0), star(19.0, 0.0)];
         let grid = StarGrid::new(&src);
@@ -814,5 +852,49 @@ mod tests {
         let refs: Vec<&Registration> = regs.iter().collect();
         let c = compute_canvas(400, 300, &refs, Framing::Cog);
         assert_eq!((c.ox, c.oy, c.width, c.height), (20, 8, 400, 300));
+    }
+
+    /// A frame turned by `deg` about its centre and moved by (dx, dy).
+    fn placed(w: usize, h: usize, deg: f64, dx: f64, dy: f64) -> Registration {
+        let (s, c) = deg.to_radians().sin_cos();
+        let (cx, cy) = ((w - 1) as f64 / 2.0, (h - 1) as f64 / 2.0);
+        let src_to_ref = Homography {
+            m: [c, -s, cx + dx - c * cx + s * cy, s, c, cy + dy - s * cx - c * cy, 0.0, 0.0, 1.0],
+        };
+        Registration { ref_to_src: src_to_ref.invert().unwrap(), src_to_ref, inliers: 20, rms_px: 0.1 }
+    }
+
+    #[test]
+    fn min_framing_is_full_of_data_and_ignores_a_few_strays() {
+        let (w, h) = (1080usize, 1920usize);
+        let area = |regs: &[Registration]| {
+            let c = compute_canvas(w, h, &regs.iter().collect::<Vec<_>>(), Framing::Min);
+            // 90% of the frames cover every corner, so every point between them too.
+            for x in [c.ox, c.ox + c.width as i32 - 1] {
+                for y in [c.oy, c.oy + c.height as i32 - 1] {
+                    let n = regs.iter().filter(|r| {
+                        let (sx, sy) = r.ref_to_src.apply(x as f64, y as f64).unwrap();
+                        (-0.6..=w as f64 - 0.4).contains(&sx) && (-0.6..=h as f64 - 0.4).contains(&sy)
+                    }).count();
+                    assert!(n * 10 >= regs.len() * 9, "{n} of {} at {x}, {y}", regs.len());
+                }
+            }
+            (c.width * c.height) as f64 / (w * h) as f64
+        };
+        let still: Vec<_> = (0..40).map(|_| placed(w, h, 0.0, 0.0, 0.0)).collect();
+        assert!(area(&still) > 0.98);
+        // Two strays of 42 change nothing; without the tolerance they would halve the frame.
+        let mut strays = still.clone();
+        strays.extend([placed(w, h, 0.0, 500.0, 0.0), placed(w, h, 90.0, 0.0, 0.0)]);
+        assert!(area(&strays) > 0.98);
+        // With few frames, all of them count.
+        assert!(area(&[placed(w, h, 0.0, 0.0, 0.0), placed(w, h, 0.0, 540.0, 0.0)]) < 0.51);
+        // Field rotation: never the reference's whole frame, whose corners would be empty. An
+        // upright rectangle in a frame turned by t is at most (w/2)^2 / (sin t cos t). A corner
+        // may miss 4 of the 40 frames, so t is 16 degrees in the first case (53%) and 35 in the
+        // second (30%).
+        let turning = |from: i32| (from..from + 40).map(|i| placed(w, h, i as f64, 0.0, 0.0)).collect::<Vec<_>>();
+        assert!((0.48..0.54).contains(&area(&turning(-20))));
+        assert!((0.25..0.31).contains(&area(&turning(0))));
     }
 }
