@@ -23,9 +23,6 @@ import * as stacking$0 from "../stacking/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as stackqueue$0 from "../stackqueue/models.js";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as time$0 from "../../../../../time/models.js";
 
 /**
  * AddFramesResult summarises an AddFramesToProjectDetailed call.
@@ -626,7 +623,7 @@ export class EnrichedFileEntry {
     "name": string;
     "path": string;
     "isDir": boolean;
-    "modTime": time$0.Time;
+    "modTime": string;
     "size": number;
     "object": string;
     "filter": string;
@@ -652,7 +649,7 @@ export class EnrichedFileEntry {
             this["isDir"] = false;
         }
         if (!("modTime" in $$source)) {
-            this["modTime"] = null;
+            this["modTime"] = "0001-01-01T00:00:00.000Z";
         }
         if (!("size" in $$source)) {
             this["size"] = 0;
@@ -707,7 +704,7 @@ export class FileEntry {
     "name": string;
     "path": string;
     "isDir": boolean;
-    "modTime": time$0.Time;
+    "modTime": string;
     "size": number;
 
     /** Creates a new FileEntry instance. */
@@ -722,7 +719,7 @@ export class FileEntry {
             this["isDir"] = false;
         }
         if (!("modTime" in $$source)) {
-            this["modTime"] = null;
+            this["modTime"] = "0001-01-01T00:00:00.000Z";
         }
         if (!("size" in $$source)) {
             this["size"] = 0;

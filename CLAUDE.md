@@ -28,7 +28,7 @@ Don't try and find the go binary in path. Only use the `just` commands to intera
 All development goes through `just` (see `Justfile`):
 
 - `just dev` — live-reload dev mode (`wails3 dev`); Go recompiles on save, Vite handles Svelte HMR
-- `just build` — production binary via `wails3 build`, output in `build/bin/`
+- `just build` — production binary via `wails3 build PRODUCTION=true` (upper case: `production=true` silently makes a dev build), output in `bin/`
 - `just build-backend` — `go build ./` only (no frontend/wails packaging)
 - `just build-frontend` — `npm run build` in `frontend/` only
 - `just build-gallery` — `npm run build:gallery` in `frontend/` (the public gallery's frontend, into `frontend/dist-gallery`)
@@ -43,9 +43,9 @@ All development goes through `just` (see `Justfile`):
 
 To run a single Go test: `go test ./internal/store/... -run TestName` (or scope to any package path). `just test` only covers `internal/...`, not the root package.
 
-The Justfile pins `PATH` to include `~/go/bin` and `/usr/local/go/bin` — Go tools and the Wails CLI (`wails3`) must be installed there (`go install .../wails/v3/cmd/wails3@...`, `go install honnef.co/go/tools/cmd/staticcheck@latest`).
+The Justfile pins `PATH` to include `~/go/bin` and `/usr/local/go/bin` — Go tools and the Wails CLI (`wails3`) must be installed there (`just install-wails`: the CLI at the version `go.mod` uses, since it generates the bindings; run it after every Wails update, `go install honnef.co/go/tools/cmd/staticcheck@latest`).
 
-Note: the project runs on **Wails v3** (`wails3` CLI, `github.com/wailsapp/wails/v3`), not v2 — `main.go` uses the v3 `application.New` / `application.Service` API.
+Note: the project runs on the stable **Wails v3** (`wails3` CLI, `github.com/wailsapp/wails/v3`; Go module, CLI and `@wailsio/runtime` on the same version), not v2 — `main.go` uses the v3 `application.New` / `application.Service` API.
 
 ## Architecture
 
@@ -184,4 +184,4 @@ Standalone Python scripts that run inside Siril 1.4+ (sirilpy), not part of the 
 
 ### Linux note
 
-Wails requires `libwebkit2gtk-4.1-dev` (not the older 4.0 variant) on Ubuntu 22.04+/derivatives. Wails v3 defaults to GTK4/webkitgtk-6.0 on Linux since alpha.93; this project targets the GTK3/webkit2gtk-4.1 stack instead, so `build/linux/Taskfile.yml` passes `-tags gtk3` to `go build` (and `wails3 generate bindings`). The `wails3` CLI itself must also be installed with `-tags gtk3` (`go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@...`), or its own cgo-linked internals will probe for GTK4/webkitgtk-6.0 instead.
+Wails requires `libwebkit2gtk-4.1-dev` (not the older 4.0 variant) on Ubuntu 22.04+/derivatives. Wails v3 defaults to GTK4/webkitgtk-6.0 on Linux and calls GTK3 legacy, to be removed in a later 3.x (still there in 3.2); this project targets the GTK3/webkit2gtk-4.1 stack instead, so `build/linux/Taskfile.yml` passes `-tags gtk3` to `go build` (and `wails3 generate bindings`). The `wails3` CLI itself must also be installed with `-tags gtk3` (`go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@...`), or its own cgo-linked internals will probe for GTK4/webkitgtk-6.0 instead.
