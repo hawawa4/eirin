@@ -28,8 +28,8 @@ func (a *App) GetAppVersion() string {
 	return updater.Current
 }
 
-// CheckForUpdate asks GitHub for the latest release. It only runs when the
-// user asks for it from Settings; nothing checks in the background.
+// CheckForUpdate asks GitHub for the latest release. The frontend calls it once
+// on startup and when the user asks for it in Settings.
 func (a *App) CheckForUpdate() (UpdateInfo, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 	defer cancel()

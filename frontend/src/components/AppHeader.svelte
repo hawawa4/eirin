@@ -3,6 +3,7 @@
   import ModeSelector from "./ModeSelector.svelte";
   import StackingIndicator from "./StackingIndicator.svelte";
   import { settingsNav } from "../lib/shell/settingsNav.svelte";
+  import { pendingUpdateLabel } from "../lib/shell/updates.svelte";
   import AnalysisIndicator from "./AnalysisIndicator.svelte";
   import { MODES } from "../lib/shell/modes";
 
@@ -37,6 +38,14 @@
   ];
 
   const settingsHint = MODES.find((m) => m.value === "settings")?.hint ?? "";
+
+  // A waiting update turns the cog into an (i) that opens where it's installed.
+  let updateLabel = $derived(pendingUpdateLabel());
+
+  function openSettings() {
+    if (updateLabel) settingsNav.tab = "app";
+    onmodechange("settings");
+  }
 </script>
 
 <header>
@@ -76,12 +85,17 @@
     <button
       class="settings-btn"
       class:active={appMode === "settings"}
+      class:update={updateLabel}
       aria-current={appMode === "settings" ? "page" : undefined}
-      onclick={() => onmodechange("settings")}
-      title="Settings — {settingsHint}"
-      aria-label="Settings"
+      onclick={openSettings}
+      title={updateLabel || `Settings — ${settingsHint}`}
+      aria-label={updateLabel ? `Settings: ${updateLabel}` : "Settings"}
     >
-      <span aria-hidden="true">⚙</span>
+      {#if updateLabel}
+        <span class="update-icon" aria-hidden="true">i</span>
+      {:else}
+        <span aria-hidden="true">⚙</span>
+      {/if}
     </button>
   </div>
 </header>
@@ -152,6 +166,26 @@
   .settings-btn:hover {
     color: var(--text-primary);
     background: var(--bg-row-hover);
+  }
+  .settings-btn.update {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 18%, var(--bg-base));
+    color: var(--accent);
+  }
+  .settings-btn.update:not(.active):hover {
+    background: color-mix(in srgb, var(--accent) 32%, var(--bg-base));
+  }
+  .update-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    height: 17px;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    font:
+      italic 700 12px/1 Georgia,
+      serif;
   }
   .settings-btn.active {
     background: var(--accent);

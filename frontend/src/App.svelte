@@ -31,6 +31,8 @@
   import { DEFAULT_MODE, MODES, modeForDigit } from "./lib/shell/modes";
   import { isModalOpen } from "./lib/keys";
   import type { LibraryFocusFilter } from "./lib/library/filters";
+  import { settingsNav } from "./lib/shell/settingsNav.svelte";
+  import { checkForUpdateOnStartup } from "./lib/shell/updates.svelte";
   import { exitImmersive, immersive } from "./lib/shell/immersive.svelte";
   import { ensureStackingListener } from "./lib/projects/stacking.svelte";
   import { ensureAutoAnalysisListener } from "./lib/analysis/autoAnalysis.svelte";
@@ -162,7 +164,13 @@
     libraryColumns = mergeColumns(DEFAULT_LIBRARY_COLUMNS, p.libraryColumnConfig);
     if (p.rootFolder) rootFolder = p.rootFolder;
     prefsLoaded = true;
+    if (desktopMode) void checkForUpdateOnStartup(showUpdates);
   });
+
+  function showUpdates() {
+    settingsNav.tab = "app";
+    setMode("settings");
+  }
 
   $effect(() => {
     if (theme === "blue") {

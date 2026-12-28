@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Events } from "@wailsio/runtime";
-  import { CheckForUpdate, GetAppVersion, InstallUpdate, OpenReleasePage, RestartApp } from "$app";
-  import type { UpdateInfo, UpdateProgress } from "../../lib/types";
+  import { GetAppVersion, OpenReleasePage, RestartApp } from "$app";
+  import { checkForUpdate, installUpdate, updates } from "../../lib/shell/updates.svelte";
   import { toast } from "../../lib/toast.svelte";
   import SettingRow from "./SettingRow.svelte";
 
@@ -14,47 +13,11 @@
   let { indexRunning }: Props = $props();
 
   let version = $state("");
-  let info = $state<UpdateInfo | null>(null);
-  let checking = $state(false);
-  let installing = $state(false);
-  let installed = $state(false);
-  let progress = $state<UpdateProgress | null>(null);
-  let error = $state("");
+  let { info, checking, installing, installed, progress, error } = $derived(updates);
 
   onMount(() => {
     void GetAppVersion().then((v) => (version = v));
-    const off = Events.On("update:progress", (event) => {
-      progress = event.data as UpdateProgress;
-    });
-    return off;
   });
-
-  async function check() {
-    checking = true;
-    error = "";
-    try {
-      info = await CheckForUpdate();
-    } catch (e) {
-      info = null;
-      error = String(e);
-    } finally {
-      checking = false;
-    }
-  }
-
-  async function install() {
-    installing = true;
-    error = "";
-    progress = null;
-    try {
-      await InstallUpdate();
-      installed = true;
-    } catch (e) {
-      error = String(e);
-    } finally {
-      installing = false;
-    }
-  }
 
   async function restart() {
     try {
@@ -97,7 +60,7 @@
 
 <SettingRow label="Version">
   <span class="value end">{version || "…"}</span>
-  <button class="btn-ghost small" onclick={check} disabled={checking || installing}>
+  <button class="btn-ghost small" onclick={checkForUpdate} disabled={checking || installing}>
     {checking ? "Checking…" : "Check for updates"}
   </button>
   {#snippet below()}
@@ -129,7 +92,7 @@
             <strong>Version {info.latest}</strong> is available (you have {info.current}).
           </span>
           {#if info.canInstall}
-            <button class="btn-primary small" onclick={install}>
+            <button class="btn-primary small" onclick={installUpdate}>
               {info.kind === "deb" ? "Download and install…" : "Download and install"}
             </button>
           {:else}
