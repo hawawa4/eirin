@@ -3,6 +3,7 @@ package siril
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -203,13 +204,14 @@ func ParsePlateSolveOutput(output string) (store.WCSResult, bool) {
 		}
 		if !decFound {
 			if m := rePlateDelta.FindStringSubmatch(line); m != nil {
-				deg, _ := strconv.ParseFloat(strings.TrimSpace(m[1]), 64)
+				text := strings.TrimSpace(m[1])
+				deg, _ := strconv.ParseFloat(text, 64)
 				min, _ := strconv.ParseFloat(m[2], 64)
 				sec, _ := ParseDecimal(m[3])
 				sign := 1.0
-				if deg < 0 {
+				if strings.HasPrefix(text, "-") { // not deg < 0: "-00" is minus too
 					sign = -1.0
-					deg = -deg
+					deg = math.Abs(deg)
 				}
 				r.Dec = sign * (deg + min/60.0 + sec/3600.0)
 				decFound = true
