@@ -808,6 +808,7 @@ mod tests {
                 rgb_median: [0.01; 3],
                 rgb_mad: [0.001; 3],
                 noise: [0.001; 3],
+                sky: None,
             })
             .collect();
         let indices = [0, 1, 2, 3, 4];

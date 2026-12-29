@@ -589,6 +589,7 @@ pub fn crop_to_data<F: FnMut(&str)>(
         (CropResult { x: ux, y: uy, w: uw, h: uh, angle: 0.0 }, nr, ng, nb)
     };
 
+    crate::wcs::point_at_centre(&mut hdr, crop.w, crop.h);
     let tmp = temp_beside(path);
     write_rgb_f32_fits(&tmp, crop.w, crop.h, &nr, &ng, &nb, Some(&hdr), None, &[])?;
     fs::rename(path, full_path)?;

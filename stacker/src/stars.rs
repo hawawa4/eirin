@@ -33,6 +33,8 @@ pub struct FrameMetrics {
     pub rgb_mad: [f32; 3],
     /// Background noise of each colour (FnNoise1 method, see `noise`), set by pass 1.
     pub noise: [f32; 3],
+    /// The sub's own plate solution, when its header has one. Set by pass 1.
+    pub sky: Option<crate::wcs::SubWcs>,
 }
 
 /// Detect stars directly on a calibrated CFA frame and compute quality metrics.
@@ -255,6 +257,7 @@ pub(crate) fn analyze_lum_with_count(
         rgb_median,
         rgb_mad,
         noise: [0.0; 3],
+        sky: None,
     }
 }
 
