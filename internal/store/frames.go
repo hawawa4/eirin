@@ -197,6 +197,9 @@ func (s *Store) UpsertFrame(path string, f Frame) error {
 // single transaction. Only header-derived columns are written; user metadata
 // and plate-solve results (wcs_solved=1) are preserved on conflict.
 // FITS-embedded WCS is stored but will not overwrite a prior plate-solve result.
+// A stored hash is kept: it is the file's as it was imported, which is how
+// import knows the original on the telescope, even after Siril solved the copy
+// in place.
 func (s *Store) BatchUpsertFrames(entries map[string]Frame) error {
 	if len(entries) == 0 {
 		return nil
@@ -211,8 +214,8 @@ func (s *Store) BatchUpsertFrames(entries map[string]Frame) error {
 		INSERT INTO frames
 			(nas_path, file_size, last_seen, cached_at,
 			 object, filter, exptime, gain, ccd_temp, date_obs, telescope, instrument,
-			 frame_type, ra, dec, pixel_scale, rotation)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 frame_type, ra, dec, pixel_scale, rotation, file_hash)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(nas_path) DO UPDATE SET
 			file_size=excluded.file_size, last_seen=excluded.last_seen,
 			cached_at=excluded.cached_at,
@@ -223,7 +226,8 @@ func (s *Store) BatchUpsertFrames(entries map[string]Frame) error {
 			ra=CASE WHEN frames.wcs_solved THEN frames.ra ELSE excluded.ra END,
 			dec=CASE WHEN frames.wcs_solved THEN frames.dec ELSE excluded.dec END,
 			pixel_scale=CASE WHEN frames.wcs_solved THEN frames.pixel_scale ELSE excluded.pixel_scale END,
-			rotation=CASE WHEN frames.wcs_solved THEN frames.rotation ELSE excluded.rotation END
+			rotation=CASE WHEN frames.wcs_solved THEN frames.rotation ELSE excluded.rotation END,
+			file_hash=CASE WHEN COALESCE(frames.file_hash, '') = '' THEN excluded.file_hash ELSE frames.file_hash END
 	`)
 	if err != nil {
 		return err
@@ -235,7 +239,7 @@ func (s *Store) BatchUpsertFrames(entries map[string]Frame) error {
 		if _, err := stmt.Exec(path, f.FileSize, f.LastSeen, now,
 			f.Object, f.Filter, f.ExpTime, f.Gain, f.CCDTemp, f.DateObs,
 			f.Telescope, f.Instrument, f.FrameType,
-			f.RA, f.Dec, f.PixelScale, f.Rotation); err != nil {
+			f.RA, f.Dec, f.PixelScale, f.Rotation, f.FileHash); err != nil {
 			return err
 		}
 	}
@@ -336,14 +340,7 @@ func (s *Store) framesUnder(rootPath string, extra sq.Sqlizer) ([]Frame, error) 
 		cond = append(cond, extra)
 	}
 	query, args, err := s.qb.
-		Select(
-			"nas_path", "file_size", "last_seen", "cached_at",
-			"object", "filter", "exptime", "gain", "ccd_temp", "date_obs", "telescope", "instrument",
-			"frame_type",
-			"ra", "dec", "pixel_scale", "rotation", "wcs_solved",
-			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed", "analysis_error",
-			"approved", "rejected", "rejection_reason", "tags", "notes", "public",
-		).
+		Select(frameColumns...).
 		From("frames").
 		Where(cond).
 		OrderBy("object", "date_obs").
@@ -762,14 +759,7 @@ func (s *Store) GetAtlasIndexFrames(rootPath string) ([]Frame, error) {
 		prefix += "/"
 	}
 	query, args, err := s.qb.
-		Select(
-			"nas_path", "file_size", "last_seen", "cached_at",
-			"object", "filter", "exptime", "gain", "ccd_temp", "date_obs", "telescope", "instrument",
-			"frame_type",
-			"ra", "dec", "pixel_scale", "rotation", "wcs_solved",
-			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed", "analysis_error",
-			"approved", "rejected", "rejection_reason", "tags", "notes", "public",
-		).
+		Select(frameColumns...).
 		From("frames").
 		Where(sq.And{
 			sq.Like{"nas_path": prefix + "%"},
@@ -904,14 +894,7 @@ func (s *Store) GetLightFramesPaged(rootPath string, objects []string, offset in
 		cond = append(cond, sq.Eq{"object": objects})
 	}
 	query, args, err := s.qb.
-		Select(
-			"nas_path", "file_size", "last_seen", "cached_at",
-			"object", "filter", "exptime", "gain", "ccd_temp", "date_obs", "telescope", "instrument",
-			"frame_type",
-			"ra", "dec", "pixel_scale", "rotation", "wcs_solved",
-			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed", "analysis_error",
-			"approved", "rejected", "rejection_reason", "tags", "notes", "public",
-		).
+		Select(frameColumns...).
 		From("frames").
 		Where(cond).
 		OrderBy("object", "date_obs").
@@ -946,14 +929,7 @@ func (s *Store) GetLightFramesPaged(rootPath string, objects []string, offset in
 
 func (s *Store) getFramesChunk(paths []string, out map[string]Frame) error {
 	query, args, err := s.qb.
-		Select(
-			"nas_path", "file_size", "last_seen", "cached_at",
-			"object", "filter", "exptime", "gain", "ccd_temp", "date_obs", "telescope", "instrument",
-			"frame_type",
-			"ra", "dec", "pixel_scale", "rotation", "wcs_solved",
-			"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed", "analysis_error",
-			"approved", "rejected", "rejection_reason", "tags", "notes", "public",
-		).
+		Select(frameColumns...).
 		From("frames").
 		Where(sq.Eq{"nas_path": paths}).
 		ToSql()
@@ -975,12 +951,24 @@ func (s *Store) getFramesChunk(paths []string, out map[string]Frame) error {
 	return rows.Err()
 }
 
+// frameColumns are the columns scanFrame reads, in its order.
+var frameColumns = []string{
+	"nas_path", "file_size", "last_seen", "cached_at", "file_hash",
+	"object", "filter", "exptime", "gain", "ccd_temp", "date_obs", "telescope", "instrument",
+	"frame_type",
+	"ra", "dec", "pixel_scale", "rotation", "wcs_solved",
+	"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed", "analysis_error",
+	"approved", "rejected", "rejection_reason", "tags", "notes", "public",
+}
+
+// scanFrame reads a row of frameColumns.
 func scanFrame(rows *sql.Rows) (string, Frame, error) {
 	var (
 		path     string
 		fileSize sql.NullInt64
 		lastSeen sql.NullInt64
 		cachedAt int64
+		fileHash sql.NullString
 
 		object, filter, dateObs, telescope, instrument string
 		exptime, gain, ccdTemp                         float64
@@ -1002,7 +990,7 @@ func scanFrame(rows *sql.Rows) (string, Frame, error) {
 	)
 
 	err := rows.Scan(
-		&path, &fileSize, &lastSeen, &cachedAt,
+		&path, &fileSize, &lastSeen, &cachedAt, &fileHash,
 		&object, &filter, &exptime, &gain, &ccdTemp, &dateObs, &telescope, &instrument,
 		&frameType,
 		&ra, &dec, &pixScale, &rotation, &wcsSolved,
@@ -1016,6 +1004,7 @@ func scanFrame(rows *sql.Rows) (string, Frame, error) {
 	f := Frame{
 		NasPath:         path,
 		CachedAt:        cachedAt,
+		FileHash:        fileHash.String,
 		Object:          object,
 		Filter:          filter,
 		ExpTime:         exptime,

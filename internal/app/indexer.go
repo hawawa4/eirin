@@ -201,12 +201,13 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 				toIndexRaster = append(toIndexRaster, p)
 			}
 		}
-		// Paths already indexed but missing a hash (existing DB rows before this feature).
+		// Paths already indexed but missing a hash (rows from before hashes were
+		// stored). A forced scan indexes every file again, which fills it in.
 		toHashOnly := make([]string, 0)
 		// And those without a size: FITS files indexed before it was stored.
 		unsized := map[string]int64{}
 		for _, p := range allPaths {
-			if f, ok := indexed0[p]; ok && f.CachedAt > 0 && f.FileHash == "" {
+			if f, ok := indexed0[p]; ok && !force && f.CachedAt > 0 && f.FileHash == "" {
 				toHashOnly = append(toHashOnly, p)
 			}
 			if f, ok := indexed0[p]; ok && f.FileSize == 0 && sizes[p] > 0 {
@@ -245,6 +246,19 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 			batch = make(map[string]store.Frame, batchSize)
 		}
 
+		// A known file keeps its hash (see BatchUpsertFrames), so only the
+		// others are read for one.
+		hashOf := func(p string) string {
+			if h := indexed0[p].FileHash; h != "" {
+				return h
+			}
+			h, err := importer.HashFilePrefix(p)
+			if err != nil {
+				slog.Warn("index: hash", "path", p, "err", err)
+			}
+			return h
+		}
+
 		for _, p := range toIndexFits {
 			if ctx.Err() != nil {
 				break
@@ -267,9 +281,7 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 					FrameType:  store.ClassifyFrameType(p),
 				}
 				headerPosition(&f, hdr)
-				if hash, hashErr := importer.HashFilePrefix(p); hashErr == nil {
-					f.FileHash = hash
-				}
+				f.FileHash = hashOf(p)
 				batch[p] = f
 				newlyIndexed++
 			}
@@ -314,9 +326,7 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 				Telescope:  dm.Telescope,
 				Instrument: dm.Instrument,
 			}
-			if hash, hashErr := importer.HashFilePrefix(p); hashErr == nil {
-				f.FileHash = hash
-			}
+			f.FileHash = hashOf(p)
 			batch[p] = f
 			newlyIndexed++
 			done++
