@@ -170,6 +170,35 @@ func TestBatchUpsertFrames(t *testing.T) {
 	}
 }
 
+// A scan saves a file's first hash and reads it back; later saves keep it,
+// with or without a hash of their own.
+func TestBatchUpsertFramesKeepsHash(t *testing.T) {
+	s := newTestStore(t)
+	const p = "/nas/obj/Light_001.fits"
+	for _, step := range []struct{ save, want string }{{"", ""}, {"h1", "h1"}, {"", "h1"}, {"h2", "h1"}} {
+		must(t, s.BatchUpsertFrames(map[string]Frame{p: {FrameType: FrameTypeLight, FileHash: step.save}}))
+		frames, err := s.GetFrames([]string{p})
+		must(t, err)
+		if got := frames[p].FileHash; got != step.want {
+			t.Errorf("after saving %q: hash %q, want %q", step.save, got, step.want)
+		}
+	}
+}
+
+// Rows from before hashes were stored have none (NULL) and can still be read.
+func TestGetFramesWithoutHash(t *testing.T) {
+	s := newTestStore(t)
+	const p = "/nas/obj/Light_001.fits"
+	must(t, s.UpsertFrame(p, Frame{FrameType: FrameTypeLight, Object: "M42"}))
+	_, err := s.db.Exec(`UPDATE frames SET file_hash=NULL`)
+	must(t, err)
+	frames, err := s.GetFrames([]string{p})
+	must(t, err)
+	if f := frames[p]; f.FileHash != "" || f.Object != "M42" {
+		t.Errorf("%+v", f)
+	}
+}
+
 func TestBatchUpsertFramesEmpty(t *testing.T) {
 	s := newTestStore(t)
 	if err := s.BatchUpsertFrames(nil); err != nil {
