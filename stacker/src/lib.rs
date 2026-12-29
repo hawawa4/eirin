@@ -32,6 +32,7 @@ pub mod profile;
 pub mod register;
 pub mod stack;
 pub mod stars;
+pub mod wcs;
 
 #[cfg(test)]
 mod tests;

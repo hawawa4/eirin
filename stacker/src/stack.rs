@@ -21,6 +21,7 @@ use crate::stars::{
     analyze_cfa_with_count, analyze_lum_with_count, FrameMetrics, QUALITY_STAR_LIMIT,
     REGISTRATION_STAR_LIMIT,
 };
+use crate::wcs::{self, SubWcs};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Interp {
@@ -886,6 +887,7 @@ pub fn run_stack<F: FnMut(&str)>(cfg: &StackConfig, mut log: F) -> Result<StackS
                 analyze_cfa_with_count(data_buf, w, h, bayer, REGISTRATION_STAR_LIMIT, count_limit, lum_buf)
             });
             m.noise = crate::noise::cfa_noise(data_buf, w, h, bayer);
+            m.sky = SubWcs::from_header(&hdr);
             let packed = if want_packed { Some(crate::profile::time(&crate::profile::P1_PACK, || pack_cfa_f16(data_buf))) } else { None };
             if let Some(p) = &cfg.progress {
                 p.pass1_done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -900,6 +902,7 @@ pub fn run_stack<F: FnMut(&str)>(cfg: &StackConfig, mut log: F) -> Result<StackS
             analyze_lum_with_count(lum_buf, w / 2, h / 2, med, mad, REGISTRATION_STAR_LIMIT, count_limit)
         });
         m.noise = noise;
+        m.sky = SubWcs::from_header(&hdr);
         if let Some(p) = &cfg.progress {
             p.pass1_done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
@@ -1476,19 +1479,30 @@ pub fn run_stack<F: FnMut(&str)>(cfg: &StackConfig, mut log: F) -> Result<StackS
     }
     if let Some(mwcs) = mosaic_wcs {
         let df = drizzle as f64;
-        out_hdr.set_str("CTYPE1", "RA---TAN");
-        out_hdr.set_str("CTYPE2", "DEC--TAN");
-        out_hdr.set_f64("EQUINOX", 2000.0);
-        out_hdr.set_f64("CRVAL1", mwcs.crval1);
-        out_hdr.set_f64("CRVAL2", mwcs.crval2);
-        out_hdr.set_f64("CRPIX1", (mwcs.crpix1 - canvas.ox as f64 - 0.5) * df + 0.5);
-        out_hdr.set_f64("CRPIX2", (mwcs.crpix2 - canvas.oy as f64 - 0.5) * df + 0.5);
-        out_hdr.set_f64("CD1_1", mwcs.cd[0][0] / df);
-        out_hdr.set_f64("CD1_2", mwcs.cd[0][1] / df);
-        out_hdr.set_f64("CD2_1", mwcs.cd[1][0] / df);
-        out_hdr.set_f64("CD2_2", mwcs.cd[1][1] / df);
-        out_hdr.set_f64("RA", mwcs.crval1);
-        out_hdr.set_f64("DEC", mwcs.crval2);
+        let on_canvas = crate::color::TanWcs {
+            crpix1: (mwcs.crpix1 - canvas.ox as f64 - 0.5) * df + 0.5,
+            crpix2: (mwcs.crpix2 - canvas.oy as f64 - 0.5) * df + 0.5,
+            cd: mwcs.cd.map(|row| row.map(|v| v / df)),
+            ..mwcs
+        };
+        wcs::set(&mut out_hdr, &on_canvas, out_w, out_h);
+    } else {
+        // The first sub's solution is for its own pixels, not the canvas'. Take the reference
+        // sub's, else that of the best registered sub that has one.
+        wcs::clear(&mut out_hdr);
+        let rms = |i: usize| regs[i].as_ref().map_or(f64::INFINITY, |r| r.rms_px);
+        let solved = kept_indices
+            .iter()
+            .copied()
+            .filter(|&i| metrics[i].sky.is_some())
+            .min_by(|&a, &b| (a != ref_idx_num).cmp(&(b != ref_idx_num)).then(rms(a).total_cmp(&rms(b))));
+        let solution = solved.and_then(|i| {
+            wcs::on_canvas(metrics[i].sky.as_ref()?, regs[i].as_ref()?, w, h, &canvas, drizzle)
+        });
+        if let (Some(i), Some(solution)) = (solved, solution) {
+            wcs::set(&mut out_hdr, &solution, out_w, out_h);
+            log(&format!("position: from the plate solution of sub #{i}, centre RA {:.4}, Dec {:+.4}", solution.crval1, solution.crval2));
+        }
     }
 
     let method_str = if drizzle > 1 {
@@ -1935,6 +1949,7 @@ mod tests {
             rgb_median: [0.01; 3],
             rgb_mad: [0.001; 3],
             noise: [noise; 3],
+            sky: None,
         }
     }
 

@@ -533,7 +533,7 @@ fn fit_affine_3(src: [(f64, f64); 3], dst: [(f64, f64); 3]) -> Option<[[f64; 3];
     Some([mx, my])
 }
 
-fn fit_affine_lsq(pts: &[(f64, f64, f64, f64)]) -> Option<([f64; 3], [f64; 3])> {
+pub(crate) fn fit_affine_lsq(pts: &[(f64, f64, f64, f64)]) -> Option<([f64; 3], [f64; 3])> {
     if pts.len() < 3 {
         return None;
     }
@@ -1173,19 +1173,7 @@ pub fn run_color<F: FnMut(&str)>(
     // TOP-DOWN without flipping it would make Siril show it upside down next to the stack.
     // The WCS is in stored pixel order, as FITS defines it.
     let mut hdr = img.header.clone();
-    hdr.set_str("CTYPE1", "RA---TAN");
-    hdr.set_str("CTYPE2", "DEC--TAN");
-    hdr.set_f64("EQUINOX", 2000.0);
-    hdr.set_f64("CRVAL1", wcs.crval1);
-    hdr.set_f64("CRVAL2", wcs.crval2);
-    hdr.set_f64("CRPIX1", wcs.crpix1);
-    hdr.set_f64("CRPIX2", wcs.crpix2);
-    hdr.set_f64("CD1_1", wcs.cd[0][0]);
-    hdr.set_f64("CD1_2", wcs.cd[0][1]);
-    hdr.set_f64("CD2_1", wcs.cd[1][0]);
-    hdr.set_f64("CD2_2", wcs.cd[1][1]);
-    hdr.set_f64("RA", wcs.crval1);
-    hdr.set_f64("DEC", wcs.crval2);
+    crate::wcs::set(&mut hdr, &wcs, w, h);
     hdr.set_f64(
         "FOCALLEN",
         (p.pixel * 1e-3) / (wcs.pixel_scale_arcsec() / 3600.0).to_radians(),
