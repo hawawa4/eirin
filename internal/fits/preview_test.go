@@ -86,7 +86,7 @@ func decodeRaw(t *testing.T, b []byte) (RawPreviewMeta, []float32) {
 
 func TestEncodeRawPreviewNeutralisesSkyCast(t *testing.T) {
 	path := writeBayerSky(t, 512, 384)
-	b, err := EncodeRawPreview(path, 2048)
+	b, err := EncodeRawPreview(path, 2048, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestRenderPreviewMatchesRawSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := EncodeRawPreview(path, 20)
+	b, err := EncodeRawPreview(path, 20, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,5 +169,121 @@ func TestRenderPreviewMatchesRawSize(t *testing.T) {
 	}
 	if url != p.DataURL {
 		t.Error("GeneratePreview and RenderPreview disagree")
+	}
+}
+
+// writeRGB writes a w×h colour float FITS whose pixel (x, y) from the bottom
+// has the values at(x, y).
+func writeRGB(t *testing.T, w, h int, at func(x, y int) [3]float32) string {
+	t.Helper()
+	data := make([]float32, w*h*3)
+	for y := range h {
+		for x := range w {
+			for c, v := range at(x, y) {
+				data[c*w*h+y*w+x] = v
+			}
+		}
+	}
+	path := filepath.Join(t.TempDir(), "rgb.fit")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	ff, err := fitsio.Create(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := fitsio.NewImage(-32, []int{w, h, 3})
+	if err := img.Write(&data); err != nil {
+		t.Fatal(err)
+	}
+	if err := ff.Write(img); err != nil {
+		t.Fatal(err)
+	}
+	if err := ff.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A finished picture whose sky has almost no blue: balancing it takes a gain
+// of 16, which once set a white point 6.5× over the picture's own and showed
+// it nearly black.
+func TestFinishedPictureIsShownAsStored(t *testing.T) {
+	const w, h = 100, 80
+	at := func(x, y int) [3]float32 {
+		if x >= 90 { // a bright part, blue included
+			return [3]float32{0.7, 0.6, 0.5}
+		}
+		return [3]float32{0.031, 0.028, 0.0015}
+	}
+	path := writeRGB(t, w, h, at)
+
+	img, look, err := RenderFITSLook(path, 0, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !look.Stored {
+		t.Error("the look isn't marked as stored")
+	}
+	for _, x := range []int{10, 95} {
+		r, g, b, _ := img.At(x, 40).RGBA()
+		want := at(x, 0)
+		for c, got := range []uint32{r >> 8, g >> 8, b >> 8} {
+			if w := toU8(float64(want[c])); int(got) != int(w) {
+				t.Errorf("x=%d channel %d: %d, want %d", x, c, got, w)
+			}
+		}
+	}
+
+	raw, err := EncodeRawPreview(path, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, px := decodeRaw(t, raw)
+	if !meta.Stored {
+		t.Error("the raw preview isn't marked as stored")
+	}
+	if got := px[95*3]; math.Abs(float64(got)-0.7) > 1e-4 {
+		t.Errorf("raw sample %f, want the stored 0.7", got)
+	}
+}
+
+func TestFinishedPictureOutsideZeroToOne(t *testing.T) {
+	// Floats in ADU: their white has to be found.
+	path := writeRGB(t, 100, 80, func(x, _ int) [3]float32 {
+		v := float32(1000 + 100*x)
+		return [3]float32{v, v, v}
+	})
+	img, look, err := RenderFITSLook(path, 0, 0, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if look.Stored {
+		t.Error("ADU values were taken as stored in 0–1")
+	}
+	if l, _, _, _ := img.At(5, 40).RGBA(); l>>8 > 200 {
+		t.Errorf("the dark side is %d: everything is white", l>>8)
+	}
+}
+
+func TestStoredRangeOfIntegers(t *testing.T) {
+	header := func(bitpix int, cards ...fitsio.Card) *primaryHeader {
+		hdr := fitsio.NewHeader(cards, fitsio.IMAGE_HDU, bitpix, nil)
+		return &primaryHeader{hdr: hdr, bitpix: bitpix}
+	}
+	for _, tc := range []struct {
+		name string
+		ph   *primaryHeader
+		want float64
+	}{
+		{"8-bit", header(8), 255},
+		{"16-bit unsigned", header(16, fitsio.Card{Name: "BZERO", Value: 32768.0}), 65535},
+		{"16-bit signed", header(16), 32767},
+	} {
+		if nr, ok := storedRange(tc.ph, nil); !ok || nr.lo != 0 || nr.scale != tc.want {
+			t.Errorf("%s: %+v, %v; want white at %g", tc.name, nr, ok, tc.want)
+		}
 	}
 }

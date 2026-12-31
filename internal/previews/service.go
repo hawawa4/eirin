@@ -20,7 +20,7 @@ import (
 
 // pipelineVersion is part of every cache key: bump it when rendering changes
 // so stale images on disk are never served.
-const pipelineVersion = 1
+const pipelineVersion = 2
 
 // jpegQuality for every level: visually lossless for astro images while
 // keeping a 2048 px level around 1 MB.
@@ -41,12 +41,16 @@ type Request struct {
 	Path string
 	// Raster is true for PNG/JPEG/TIFF files, which are shown as they are.
 	Raster bool
-	// Stretch is the FITS stretch level: 0=linear … 3=strong.
+	// Stretch is the FITS stretch level: 0 = a finished picture, shown exactly
+	// as stored; 1=gentle … 3=strong.
 	Stretch int
 	// Size is the wanted longest side in pixels, snapped up to a level
 	// (0 = native).
 	Size int
 }
+
+// finished reports whether r shows a FITS as it is stored.
+func (r Request) finished() bool { return r.Stretch == 0 }
 
 // Image is an encoded preview level.
 type Image struct {
@@ -396,7 +400,7 @@ func (s *Service) render(key string, r Request, j *job) error {
 	if r.Raster {
 		img, err = fits.RenderRaster(r.Path, Native)
 	} else {
-		img, look, err = fits.RenderFITSLook(r.Path, Native, r.Stretch)
+		img, look, err = fits.RenderFITSLook(r.Path, Native, r.Stretch, r.finished())
 	}
 	if err != nil {
 		return err

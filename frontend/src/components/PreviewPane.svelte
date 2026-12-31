@@ -219,6 +219,7 @@
     channels: number;
     stats: ChannelStats[];
     balance: number[];
+    stored: boolean;
   } | null>(null);
   /** Size the annotation labels are positioned against. */
   let imageSize = $derived(rawInfo ?? serverSize);
@@ -328,6 +329,7 @@ void main() {
       stats ?? rawInfo.stats,
       rawInfo.balance,
       on ? (level ?? pp.stretchLevel) : 0,
+      rawInfo.stored,
     );
     gl.viewport(0, 0, glCanvas.width, glCanvas.height);
     gl.useProgram(program);
@@ -598,6 +600,7 @@ void main() {
       channels: p.channels,
       stats: p.stats,
       balance: p.balance,
+      stored: p.stored,
     };
     if (!createGLCanvas(p.width, p.height)) return;
     uploadTexture(p.pixels, p.width, p.height, false);
@@ -685,12 +688,12 @@ void main() {
   $effect(() => {
     const hb = histBins;
     const hc = histCanvas;
-    const se = pp.stretchEnabled;
+    const se = pp.stretchEnabled && !isProcessed;
     const sl = pp.stretchLevel;
     const ri = rawInfo;
     if (!showHistogram || !hb || !hc || !ri) return;
     const ctx2 = hc.getContext("2d");
-    if (ctx2) drawHistogram(ctx2, hb, ri.stats, ri.balance, se, sl);
+    if (ctx2) drawHistogram(ctx2, hb, ri.stats, ri.balance, ri.stored, se, sl);
   });
 
   function drawHistogram(
@@ -698,6 +701,7 @@ void main() {
     hb: HistBins,
     stats: ChannelStats[],
     balance: number[],
+    stored: boolean,
     enabled: boolean,
     level: number,
   ) {
@@ -727,7 +731,7 @@ void main() {
 
     if (stats.length > 0) {
       // Black point in the brightest channel's units (its balance gain is 1).
-      const { shadows } = computeStretch(stats, balance, enabled ? level : 0);
+      const { shadows } = computeStretch(stats, balance, enabled ? level : 0, stored);
       if (shadows > 0 && shadows < 1) {
         const sx = shadows * W;
         ctx2.strokeStyle = "rgba(255,200,50,0.85)";

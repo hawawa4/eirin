@@ -144,6 +144,8 @@ Deep zoom: a picture over `fits.MaxRenderSize` (8192 px) also gets tiles (`previ
 
 The Sky Atlas is the landing view. Once it has loaded and painted (`onready`), App mounts the Library hidden so it loads in the background, then (desktop) Coverage once the Library has loaded (`onloaded`) — see "Background preloading" in `App.svelte`. Views mounted while hidden must cope with a 0×0 size and `active=false` until shown.
 
+A finished picture (stretch 0 on `/eirin/preview`; frame type `processed` on `/eirin/raw`) is shown exactly as stored, 0–1 with no white or black point of its own (`fits.Look.Stored`), so HQ matches Siril and the exports. Subs and stacks get a white point taken after the sky-balance gains, which only suits the stretches: on a finished picture with hardly any blue in its sky it was 6.5× too high and the picture came out nearly black. Bump `pipelineVersion` (`internal/previews`) whenever rendering changes.
+
 `fits.ReadFITSHeader` reads only the header blocks (fitsio's own `Open` reads every HDU's data), and pixels are streamed straight into float32 (`fits/reader.go`). Keep header-only callers off any path that loads pixels.
 
 The server build has one HTTP listener: Wails' own server (the gallery frontend + RPC/WebSocket events, via `WAILS_SERVER_HOST`/`WAILS_SERVER_PORT`). Eirin's side-channel REST API (`internal/server`, `/api/status` `/api/frames` `/api/image`, via `EIRIN_PORT`) is desktop-only — don't conflate the two when changing ports.

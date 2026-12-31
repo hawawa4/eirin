@@ -92,6 +92,19 @@ type Look struct {
 	Scale float64        `json:"scale"`
 	Stats []ChannelStats `json:"stats"`
 	Gains []float64      `json:"gains"`
+	// Stored: the values are the file's own, as for a finished picture. Shown
+	// linearly they stay untouched: no white point of their own (one that suits
+	// the balanced sky can be far above what the picture reaches) and no black
+	// point, so it looks as in Siril and in its exports.
+	Stored bool `json:"stored,omitempty"`
+}
+
+// stretch returns the stretch for level.
+func (l Look) stretch(level int) stretchParams {
+	if l.Stored && level <= 0 {
+		return asStored(len(l.Stats))
+	}
+	return linkedStretch(l.Stats, l.Gains, level)
 }
 
 // Valid reports whether l is a usable look (the zero value isn't).
@@ -100,9 +113,10 @@ func (l Look) Valid() bool {
 		len(l.Stats) > 0 && len(l.Stats) == len(l.Gains)
 }
 
-// FITSLook works out the look of the FITS image at path.
-func FITSLook(path string) (Look, error) {
-	pi, err := loadPreviewImage(path, 0)
+// FITSLook works out the look of the FITS image at path (finished: see
+// RenderFITSLook).
+func FITSLook(path string, finished bool) (Look, error) {
+	pi, err := loadPreviewImage(path, 0, finished)
 	if err != nil {
 		return Look{}, err
 	}
@@ -168,7 +182,7 @@ func OpenRows(path string, stretchLevel int, look Look) (*Rows, error) {
 	}
 	w, h := ph.axes[0], ph.axes[1]
 	bscale, bzero := cardF64(ph.hdr, 1, "BSCALE"), cardF64(ph.hdr, 0, "BZERO")
-	params := linkedStretch(look.Stats, look.Gains, stretchLevel)
+	params := look.stretch(stretchLevel)
 	shown, bytes := 1, 1
 	if ph.planes() >= 3 {
 		shown, bytes = 3, 4

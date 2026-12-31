@@ -28,6 +28,15 @@ type stretchParams struct {
 	disabled bool // no usable range: everything maps to black
 }
 
+// asStored leaves the values of n channels as they are.
+func asStored(n int) stretchParams {
+	g := make([]float64, n)
+	for i := range g {
+		g[i] = 1
+	}
+	return stretchParams{gains: g, midtone: 0.5, linear: true}
+}
+
 // linkedStretch computes the stretch for `level` from per-channel stats of the
 // normalised data and the background-balance gains (ignored at level 0).
 func linkedStretch(stats []ChannelStats, gains []float64, level int) stretchParams {

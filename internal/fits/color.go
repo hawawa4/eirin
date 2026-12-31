@@ -244,9 +244,50 @@ func globalNormalize(channels [][]float32, gains []float64) ([][]float32, normRa
 	if hi <= float64(lo) {
 		return channels, identity
 	}
-	rng := hi - float64(lo)
+	nr := normRange{lo: float64(lo), scale: hi - float64(lo)}
+	nr.apply(channels)
+	return channels, nr
+}
 
-	inv := float32(1 / rng)
+// maxStoredPeak is how far the bright end of a float image may go over 1 and
+// still count as stored in 0–1: star cores of a finished picture can overshoot
+// a little, while values in ADU go far beyond.
+const maxStoredPeak = 2.0
+
+// storedRange is the range a finished picture's values are meant to be shown
+// in: 0 to 1 for floats, 0 to the type's largest value for integers. ok is
+// false for floats that aren't in 0–1, whose white can only be guessed.
+func storedRange(ph *primaryHeader, channels [][]float32) (nr normRange, ok bool) {
+	if ph.bitpix > 0 {
+		top := math.Ldexp(1, ph.bitpix-1) - 1 // signed
+		if ph.bitpix == 8 {
+			top = 255
+		}
+		white := top*cardF64(ph.hdr, 1, "BSCALE") + cardF64(ph.hdr, 0, "BZERO")
+		return normRange{scale: white}, white > 0
+	}
+	peaks := make([]float32, 0, 1<<16)
+	for _, ch := range channels {
+		step := max(1, len(ch)/65536)
+		for i := 0; i < len(ch); i += step {
+			if v := ch[i]; v == v {
+				peaks = append(peaks, v)
+			}
+		}
+	}
+	if len(peaks) == 0 {
+		return normRange{}, false
+	}
+	slices.Sort(peaks)
+	return normRange{scale: 1}, peaks[int(float64(len(peaks))*0.999)] <= maxStoredPeak
+}
+
+// normRange is a linear map of an image's values to [0,1]: v → (v - lo) / scale.
+type normRange struct{ lo, scale float64 }
+
+// apply maps the channels in place, clipping to [0,1]; NaN becomes black.
+func (r normRange) apply(channels [][]float32) {
+	lo, inv := float32(r.lo), float32(1/r.scale)
 	for _, ch := range channels {
 		for j, v := range ch {
 			x := (v - lo) * inv
@@ -258,11 +299,7 @@ func globalNormalize(channels [][]float32, gains []float64) ([][]float32, normRa
 			ch[j] = x
 		}
 	}
-	return channels, normRange{lo: float64(lo), scale: rng}
 }
-
-// normRange is the linear map globalNormalize applied: v → (v - lo) / scale.
-type normRange struct{ lo, scale float64 }
 
 // stats maps statistics of the original values onto the normalised ones.
 // Exact for unclipped values; the median and MAD of sky-dominated frames

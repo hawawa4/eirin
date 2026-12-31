@@ -13,6 +13,7 @@ import (
 	"github.com/hawawa4/eirin/internal/fits"
 	"github.com/hawawa4/eirin/internal/indexer"
 	"github.com/hawawa4/eirin/internal/previews"
+	"github.com/hawawa4/eirin/internal/store"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -218,7 +219,8 @@ func (a *App) serveRawPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	tag := fmt.Sprintf(`"raw-%x-%x-%d"`, info.Size(), info.ModTime().UnixNano(), size)
+	finished := a.isFinishedPicture(path)
+	tag := fmt.Sprintf(`"raw2-%x-%x-%d-%t"`, info.Size(), info.ModTime().UnixNano(), size, finished)
 	w.Header().Set("Cache-Control", "private, no-cache")
 	w.Header().Set("ETag", tag)
 	if match := r.Header.Get("If-None-Match"); match != "" && strings.Contains(match, tag) {
@@ -235,7 +237,7 @@ func (a *App) serveRawPreview(w http.ResponseWriter, r *http.Request) {
 	if r.Context().Err() != nil {
 		return
 	}
-	data, err := fits.EncodeRawPreview(path, size)
+	data, err := fits.EncodeRawPreview(path, size, finished)
 	if err != nil {
 		slog.Warn("raw preview", "path", path, "err", err)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -243,4 +245,15 @@ func (a *App) serveRawPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	http.ServeContent(w, r, "", info.ModTime(), bytes.NewReader(data))
+}
+
+// isFinishedPicture reports whether the FITS file at path is catalogued as
+// processed: such pictures are shown exactly as stored.
+func (a *App) isFinishedPicture(path string) bool {
+	frames, err := a.store().GetFrames([]string{path})
+	if err != nil {
+		slog.Warn("raw preview: frame type", "path", path, "err", err)
+		return false
+	}
+	return frames[path].FrameType == store.FrameTypeProcessed
 }
