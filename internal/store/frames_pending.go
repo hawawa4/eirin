@@ -7,8 +7,8 @@ import (
 )
 
 // Lists of frames that still need work done on them in the background: Siril
-// analysis (see internal/app/autoanalyze*.go) and the header pointing of
-// frames indexed before it was kept.
+// analysis (see internal/app/autoanalyze*.go), and the header pointing and
+// total exposure of frames indexed before they were kept.
 
 // GetFramesToAnalyze returns the non-rejected light, stacked and processed
 // frames under rootPath with neither Siril metrics nor a recorded analysis
@@ -60,5 +60,21 @@ func (s *Store) GetFramesNearEquator(rootPath string) ([]Frame, error) {
 // NegateDec turns a frame's declination, still dec, into -dec.
 func (s *Store) NegateDec(path string, dec float64) error {
 	_, err := s.db.Exec(`UPDATE frames SET dec=-dec WHERE nas_path=? AND dec=?`, path, dec)
+	return err
+}
+
+// GetFramesWithoutLivetime returns the stacked and processed frames under
+// rootPath whose total exposure was never read from their header.
+func (s *Store) GetFramesWithoutLivetime(rootPath string) ([]Frame, error) {
+	return s.framesUnder(rootPath, sq.And{
+		sq.Eq{"frame_type": []string{FrameTypeStacked, FrameTypeProcessed}},
+		sq.Eq{"livetime": nil},
+	})
+}
+
+// SetLivetime stores a stack's total exposure (seconds) and sub count, 0 when
+// its header doesn't say.
+func (s *Store) SetLivetime(path string, livetime float64, stackCount int) error {
+	_, err := s.db.Exec(`UPDATE frames SET livetime=?, stack_count=? WHERE nas_path=?`, livetime, stackCount, path)
 	return err
 }

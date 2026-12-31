@@ -189,6 +189,15 @@ export class AtlasIndexEntry {
     "imgPath": string;
     "hqPath": string;
 
+    /**
+     * Date, Subs, SubExposure and Exposure are when it was taken and for how
+     * long, as in gallery.Details.
+     */
+    "date": string;
+    "subs": number;
+    "subExposure": number;
+    "exposure": number;
+
     /** Creates a new AtlasIndexEntry instance. */
     constructor($$source: Partial<AtlasIndexEntry> = {}) {
         if (!("nasPath" in $$source)) {
@@ -223,6 +232,18 @@ export class AtlasIndexEntry {
         }
         if (!("hqPath" in $$source)) {
             this["hqPath"] = "";
+        }
+        if (!("date" in $$source)) {
+            this["date"] = "";
+        }
+        if (!("subs" in $$source)) {
+            this["subs"] = 0;
+        }
+        if (!("subExposure" in $$source)) {
+            this["subExposure"] = 0;
+        }
+        if (!("exposure" in $$source)) {
+            this["exposure"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -964,6 +985,16 @@ export class LibraryFrame {
     "object": string;
     "filter": string;
     "expTime": number;
+
+    /**
+     * a stack's total exposure, seconds; 0 when unknown
+     */
+    "livetime": number;
+
+    /**
+     * subs in it; 0 when unknown
+     */
+    "stackCount": number;
     "dateObs": string;
     "gain": number;
     "ccdTemp": number;
@@ -1051,6 +1082,12 @@ export class LibraryFrame {
         }
         if (!("expTime" in $$source)) {
             this["expTime"] = 0;
+        }
+        if (!("livetime" in $$source)) {
+            this["livetime"] = 0;
+        }
+        if (!("stackCount" in $$source)) {
+            this["stackCount"] = 0;
         }
         if (!("dateObs" in $$source)) {
             this["dateObs"] = "";

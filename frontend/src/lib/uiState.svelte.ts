@@ -39,6 +39,8 @@ export interface UiState {
   /** Sky Atlas: the constellation figures and the Milky Way are drawn. */
   atlasConstellations: boolean;
   atlasMilkyWay: boolean;
+  /** Sky Atlas: the pictures that aren't shown are outlined (and can be clicked). */
+  atlasOutlines: boolean;
   /** Universe view; null until it has been opened. */
   universe: UniverseUi | null;
 }
@@ -53,6 +55,7 @@ export const ui: UiState = $state({
   highQuality: false,
   atlasConstellations: true,
   atlasMilkyWay: true,
+  atlasOutlines: true,
   universe: null,
 });
 
@@ -79,6 +82,7 @@ function merge(raw: unknown) {
   if (typeof s.highQuality === "boolean") ui.highQuality = s.highQuality;
   if (typeof s.atlasConstellations === "boolean") ui.atlasConstellations = s.atlasConstellations;
   if (typeof s.atlasMilkyWay === "boolean") ui.atlasMilkyWay = s.atlasMilkyWay;
+  if (typeof s.atlasOutlines === "boolean") ui.atlasOutlines = s.atlasOutlines;
   const u = s.universe as Partial<UniverseUi> | null | undefined;
   if (
     u &&

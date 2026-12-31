@@ -167,7 +167,7 @@ func toGalleryImages(pics []linkedimg.Picture) []GalleryImage {
 		img := GalleryImage{
 			Path:       gallery.PublicPath(f.NasPath),
 			Title:      strings.TrimSpace(f.Object),
-			Details:    gallery.Describe(filepath.Base(f.NasPath), f.Telescope, f.Filter, f.DateObs, f.ExpTime),
+			Details:    describePicture(f),
 			RA:         derefFloat(f.RA),
 			Dec:        derefFloat(f.Dec),
 			PixelScale: derefFloat(f.PixelScale),

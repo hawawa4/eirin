@@ -9,6 +9,7 @@ import (
 	"github.com/hawawa4/eirin/internal/coverage"
 	"github.com/hawawa4/eirin/internal/fits"
 	"github.com/hawawa4/eirin/internal/indexer"
+	"github.com/hawawa4/eirin/internal/stacking"
 	"github.com/hawawa4/eirin/internal/store"
 )
 
@@ -186,6 +187,39 @@ func (a *App) backfillPointing(ctx context.Context, root string) bool {
 		a.emitEvent("library:updated", nil)
 	}
 	return true
+}
+
+// backfillLivetime reads the total exposure of the stacks and finished pictures
+// under root that were indexed before the indexer kept it. Files that can't be
+// read are tried again on the next pass.
+func (a *App) backfillLivetime(ctx context.Context, root string) {
+	frames, err := a.store().GetFramesWithoutLivetime(root)
+	if err != nil {
+		slog.Warn("livetime backfill: list", "err", err)
+		return
+	}
+	read := 0
+	for _, f := range frames {
+		if ctx.Err() != nil {
+			break
+		}
+		if indexer.IsRasterFile(f.NasPath) {
+			continue
+		}
+		info, err := stacking.ReadStackInfo(f.NasPath)
+		if err != nil {
+			continue
+		}
+		if err := a.store().SetLivetime(f.NasPath, info.Livetime, info.StackCount); err != nil {
+			slog.Warn("livetime backfill: store", "path", f.NasPath, "err", err)
+			break
+		}
+		read++
+	}
+	if read > 0 {
+		slog.Info("livetime backfill: done", "frames", len(frames), "read", read)
+		a.emitEvent("library:updated", nil)
+	}
 }
 
 // repairDecSigns gives plate-solved frames just south of the equator back the

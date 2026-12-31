@@ -70,3 +70,31 @@ func TestUnplacedFramesAndSetPointing(t *testing.T) {
 		t.Errorf("still unplaced: %+v", got)
 	}
 }
+
+func TestFramesWithoutLivetime(t *testing.T) {
+	s := newTestStore(t)
+	known, old, light := "/root/known.fit", "/root/old.fit", "/root/light.fit"
+	must(t, s.UpsertFrame(known, Frame{FrameType: FrameTypeProcessed, Livetime: 3590, StackCount: 186}))
+	must(t, s.BatchUpsertFrames(map[string]Frame{
+		old:   {FrameType: FrameTypeStacked},
+		light: {FrameType: FrameTypeLight},
+	}))
+	// As migration 27 leaves the rows that were there before it.
+	_, err := s.db.Exec(`UPDATE frames SET livetime=NULL WHERE nas_path IN (?, ?)`, old, light)
+	must(t, err)
+
+	got, err := s.GetFramesWithoutLivetime("/root")
+	must(t, err)
+	if len(got) != 1 || got[0].NasPath != old {
+		t.Fatalf("GetFramesWithoutLivetime = %+v, want only %s", got, old)
+	}
+	must(t, s.SetLivetime(old, 0, 0)) // read, and the header doesn't say
+	if got, _ := s.GetFramesWithoutLivetime("/root"); len(got) != 0 {
+		t.Errorf("still listed after it was read: %+v", got)
+	}
+	frames, err := s.GetFrames([]string{known})
+	must(t, err)
+	if f := frames[known]; f.Livetime != 3590 || f.StackCount != 186 {
+		t.Errorf("livetime not stored: %+v", f)
+	}
+}

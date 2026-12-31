@@ -73,7 +73,7 @@ func NewLoader(root, local string, swap func(*store.Store) *store.Store) *Loader
 // Open returns the store to serve at startup: the local copy from a previous
 // run if it matches root, otherwise an empty viewer database.
 func (l *Loader) Open() (*store.Store, error) {
-	if st, err := store.OpenReadOnly(l.local); err == nil {
+	if st, err := l.openLocal(); err == nil {
 		if root, _ := st.Get(store.KeyRootFolder); root == l.root {
 			l.mu.Lock()
 			l.recordLoaded(st, time.Time{})
@@ -87,6 +87,23 @@ func (l *Loader) Open() (*store.Store, error) {
 		return st.Set(store.KeyRootFolder, l.root)
 	}); err != nil {
 		return nil, fmt.Errorf("create empty viewer database: %w", err)
+	}
+	return store.OpenReadOnly(l.local)
+}
+
+// openLocal opens the local copy, first bringing one made by an older version
+// up to this one's schema: read-only, it couldn't be migrated later.
+func (l *Loader) openLocal() (*store.Store, error) {
+	st, err := store.OpenReadOnly(l.local)
+	if err != nil {
+		return nil, err
+	}
+	if v, err := st.SchemaVersion(); err == nil && v >= store.LatestSchemaVersion() {
+		return st, nil
+	}
+	_ = st.Close()
+	if err := l.prepare(l.local, func(*store.Store) error { return nil }); err != nil {
+		return nil, err
 	}
 	return store.OpenReadOnly(l.local)
 }

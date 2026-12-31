@@ -28,6 +28,12 @@ type AtlasIndexEntry struct {
 	// FITS, else the export): what its size is read from.
 	ImgPath string `json:"imgPath"`
 	HQPath  string `json:"hqPath"`
+	// Date, Subs, SubExposure and Exposure are when it was taken and for how
+	// long, as in gallery.Details.
+	Date        string  `json:"date"`
+	Subs        int     `json:"subs"`
+	SubExposure float64 `json:"subExposure"`
+	Exposure    float64 `json:"exposure"`
 }
 
 // AtlasFrameSize holds the pixel dimensions read from a FITS header.
@@ -82,6 +88,7 @@ func (a *App) GetAtlasIndex(rootPath string) []AtlasIndexEntry {
 			continue // no WCS in DB yet; user needs to re-index
 		}
 		lf := pictureFrame(p)
+		d := describePicture(f)
 		out = append(out, AtlasIndexEntry{
 			NasPath:    f.NasPath,
 			Name:       filepath.Base(f.NasPath),
@@ -94,6 +101,11 @@ func (a *App) GetAtlasIndex(rootPath string) []AtlasIndexEntry {
 			Telescope:  f.Telescope,
 			ImgPath:    lf.ImgPath,
 			HQPath:     lf.HQPath,
+
+			Date:        d.Date,
+			Subs:        d.Subs,
+			SubExposure: d.SubExp,
+			Exposure:    d.Exposure,
 		})
 	}
 	return out

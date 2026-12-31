@@ -28,8 +28,8 @@ const (
 type Frame struct {
 	NasPath  string
 	FileSize int64
-	LastSeen int64 // unix timestamp
-	CachedAt int64 // unix timestamp; 0 = not yet indexed
+	LastSeen int64  // unix timestamp
+	CachedAt int64  // unix timestamp; 0 = not yet indexed
 	FileHash string // SHA-256 of first 1 MiB; empty if not yet computed
 
 	// FITS header
@@ -41,6 +41,11 @@ type Frame struct {
 	DateObs    string
 	Telescope  string
 	Instrument string
+	// Livetime is a stack's total exposure in seconds and StackCount the subs
+	// in it (LIVETIME, STACKCNT); 0 when the header doesn't say. ExpTime is
+	// then one sub's.
+	Livetime   float64
+	StackCount int
 
 	// Classified frame type (auto-detected on index, can be overridden by user)
 	FrameType string
@@ -165,12 +170,12 @@ func (s *Store) UpsertFrame(path string, f Frame) error {
 		Insert("frames").
 		Columns("nas_path", "file_size", "last_seen", "cached_at",
 			"object", "filter", "exptime", "gain", "ccd_temp", "date_obs",
-			"telescope", "instrument", "frame_type",
+			"telescope", "instrument", "livetime", "stack_count", "frame_type",
 			"ra", "dec", "pixel_scale", "rotation",
 			"file_hash").
 		Values(path, f.FileSize, f.LastSeen, time.Now().Unix(),
 			f.Object, f.Filter, f.ExpTime, f.Gain, f.CCDTemp, f.DateObs,
-			f.Telescope, f.Instrument, f.FrameType,
+			f.Telescope, f.Instrument, f.Livetime, f.StackCount, f.FrameType,
 			f.RA, f.Dec, f.PixelScale, f.Rotation,
 			f.FileHash).
 		Suffix(`ON CONFLICT(nas_path) DO UPDATE SET
@@ -179,6 +184,7 @@ func (s *Store) UpsertFrame(path string, f Frame) error {
 			object=excluded.object, filter=excluded.filter, exptime=excluded.exptime,
 			gain=excluded.gain, ccd_temp=excluded.ccd_temp, date_obs=excluded.date_obs,
 			telescope=excluded.telescope, instrument=excluded.instrument,
+			livetime=excluded.livetime, stack_count=excluded.stack_count,
 			frame_type=excluded.frame_type,
 			ra=CASE WHEN frames.wcs_solved THEN frames.ra ELSE excluded.ra END,
 			dec=CASE WHEN frames.wcs_solved THEN frames.dec ELSE excluded.dec END,
@@ -214,14 +220,16 @@ func (s *Store) BatchUpsertFrames(entries map[string]Frame) error {
 		INSERT INTO frames
 			(nas_path, file_size, last_seen, cached_at,
 			 object, filter, exptime, gain, ccd_temp, date_obs, telescope, instrument,
+			 livetime, stack_count,
 			 frame_type, ra, dec, pixel_scale, rotation, file_hash)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(nas_path) DO UPDATE SET
 			file_size=excluded.file_size, last_seen=excluded.last_seen,
 			cached_at=excluded.cached_at,
 			object=excluded.object, filter=excluded.filter, exptime=excluded.exptime,
 			gain=excluded.gain, ccd_temp=excluded.ccd_temp, date_obs=excluded.date_obs,
 			telescope=excluded.telescope, instrument=excluded.instrument,
+			livetime=excluded.livetime, stack_count=excluded.stack_count,
 			frame_type=excluded.frame_type,
 			ra=CASE WHEN frames.wcs_solved THEN frames.ra ELSE excluded.ra END,
 			dec=CASE WHEN frames.wcs_solved THEN frames.dec ELSE excluded.dec END,
@@ -238,7 +246,7 @@ func (s *Store) BatchUpsertFrames(entries map[string]Frame) error {
 	for path, f := range entries {
 		if _, err := stmt.Exec(path, f.FileSize, f.LastSeen, now,
 			f.Object, f.Filter, f.ExpTime, f.Gain, f.CCDTemp, f.DateObs,
-			f.Telescope, f.Instrument, f.FrameType,
+			f.Telescope, f.Instrument, f.Livetime, f.StackCount, f.FrameType,
 			f.RA, f.Dec, f.PixelScale, f.Rotation, f.FileHash); err != nil {
 			return err
 		}
@@ -955,6 +963,7 @@ func (s *Store) getFramesChunk(paths []string, out map[string]Frame) error {
 var frameColumns = []string{
 	"nas_path", "file_size", "last_seen", "cached_at", "file_hash",
 	"object", "filter", "exptime", "gain", "ccd_temp", "date_obs", "telescope", "instrument",
+	"livetime", "stack_count",
 	"frame_type",
 	"ra", "dec", "pixel_scale", "rotation", "wcs_solved",
 	"fwhm", "fwhm_unit", "roundness", "background", "noise", "snr", "star_count", "quality_analyzed", "analysis_error",
@@ -972,6 +981,8 @@ func scanFrame(rows *sql.Rows) (string, Frame, error) {
 
 		object, filter, dateObs, telescope, instrument string
 		exptime, gain, ccdTemp                         float64
+		livetime                                       sql.NullFloat64
+		stackCount                                     int
 		frameType                                      string
 
 		ra, dec, pixScale, rotation             sql.NullFloat64
@@ -992,6 +1003,7 @@ func scanFrame(rows *sql.Rows) (string, Frame, error) {
 	err := rows.Scan(
 		&path, &fileSize, &lastSeen, &cachedAt, &fileHash,
 		&object, &filter, &exptime, &gain, &ccdTemp, &dateObs, &telescope, &instrument,
+		&livetime, &stackCount,
 		&frameType,
 		&ra, &dec, &pixScale, &rotation, &wcsSolved,
 		&fwhm, &fwhmUnit, &roundness, &background, &noise, &snr, &starCount, &qualityAnalyzed, &analysisError,
@@ -1013,6 +1025,8 @@ func scanFrame(rows *sql.Rows) (string, Frame, error) {
 		DateObs:         dateObs,
 		Telescope:       telescope,
 		Instrument:      instrument,
+		Livetime:        livetime.Float64,
+		StackCount:      stackCount,
 		FrameType:       frameType,
 		WCSSolved:       wcsSolved != 0,
 		QualityAnalyzed: qualityAnalyzed != 0,

@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"slices"
 
+	"github.com/hawawa4/eirin/internal/gallery"
 	"github.com/hawawa4/eirin/internal/linkedimg"
 	"github.com/hawawa4/eirin/internal/store"
 )
@@ -44,6 +46,14 @@ func (a *App) finalPictures(root string) ([]linkedimg.Picture, error) {
 		return nil, err
 	}
 	return linkedimg.Build(frames, links), nil
+}
+
+// describePicture works out a picture's capture details from its primary file.
+func describePicture(f *store.Frame) gallery.Details {
+	return gallery.Describe(filepath.Base(f.NasPath), gallery.Header{
+		Telescope: f.Telescope, Filter: f.Filter, DateObs: f.DateObs,
+		ExpTime: f.ExpTime, Livetime: f.Livetime, StackCount: f.StackCount,
+	})
 }
 
 // pictureFrame is the LibraryFrame that stands for a picture: the primary

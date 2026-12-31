@@ -16,7 +16,7 @@ export interface GalleryImage {
   filter: string;
   /** "2006-01-02", or empty. */
   date: string;
-  /** Stacked subs and one sub's seconds, when known. */
+  /** Stacked subs and one sub's seconds (0 when they differ), when known. */
   subs: number;
   subExposure: number;
   /** Total integration in seconds, when known. */

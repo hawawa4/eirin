@@ -13,6 +13,11 @@ func ReadStackInfo(path string) (StackInfo, error) {
 	if err != nil {
 		return StackInfo{}, err
 	}
+	return StackInfoOf(h), nil
+}
+
+// StackInfoOf is ReadStackInfo for a header already read.
+func StackInfoOf(h *fits.FITSHeader) StackInfo {
 	return StackInfo{
 		Object:     h.Object,
 		Telescope:  h.Telescope,
@@ -23,7 +28,7 @@ func ReadStackInfo(path string) (StackInfo, error) {
 		DateObs:    h.DateObs,
 		StackCount: int(extraFloat(h.Extra, "STACKCNT", "NCOMBINE")),
 		Livetime:   extraFloat(h.Extra, "LIVETIME"),
-	}, nil
+	}
 }
 
 func extraFloat(extra map[string]any, keys ...string) float64 {

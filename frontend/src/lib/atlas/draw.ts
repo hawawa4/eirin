@@ -17,28 +17,41 @@ export function drawScene(ctx: CanvasRenderingContext2D, scene: AtlasScene): voi
 }
 
 function drawFrames(ctx: CanvasRenderingContext2D, scene: AtlasScene, labels: LabelPlacer) {
-  const overlaid = new Set(scene.overlay.map((e) => e.nasPath));
-  const visible = new Set(scene.frames.map((e) => e.nasPath));
-  let hovered: app.AtlasIndexEntry | null = null;
+  const shown = new Set(scene.shown.map((e) => e.nasPath));
 
   ctx.save();
-  // Bottom layer: plain frames
-  for (const entry of scene.frames) {
-    if (overlaid.has(entry.nasPath)) continue;
-    if (entry.nasPath === scene.hoveredPath) {
-      hovered = entry;
-      continue;
+  // Bottom layer: the outlines of the frames that aren't shown
+  if (scene.outlines) {
+    for (const entry of scene.frames) {
+      if (shown.has(entry.nasPath) || scene.hovered.has(entry.nasPath)) continue;
+      drawFrame(ctx, scene, labels, entry, "normal");
     }
-    drawFrame(ctx, scene, labels, entry, "normal");
   }
-  // Overlaid frames in z-order (first = bottom, last = top)
-  for (const entry of scene.overlay) {
-    if (!visible.has(entry.nasPath)) continue;
-    drawFrame(ctx, scene, labels, entry, "selected");
+  // Shown pictures in z-order (first = bottom, last = top)
+  for (const entry of scene.shown) drawFrame(ctx, scene, labels, entry, "selected");
+  // Hovered outlines on top, so they are never hidden
+  for (const entry of scene.frames) {
+    if (scene.hovered.has(entry.nasPath) && !shown.has(entry.nasPath)) {
+      drawFrame(ctx, scene, labels, entry, "hovered");
+    }
   }
-  // Hovered (non-overlaid) frame on top so its outline is never hidden
-  if (hovered) drawFrame(ctx, scene, labels, hovered, "hovered");
+  const pointed = scene.pointed && scene.frames.find((e) => e.nasPath === scene.pointed);
+  if (pointed) drawPointed(ctx, scene, pointed);
   ctx.restore();
+}
+
+/** Outlines the frame pointed at in the panel, whether or not it is shown. */
+function drawPointed(ctx: CanvasRenderingContext2D, scene: AtlasScene, entry: app.AtlasIndexEntry) {
+  const shape = frameShape(scene, entry);
+  if (!shape) return;
+  if (shape.kind === "dot") {
+    drawMarker(ctx, scene.palette, shape, "selected");
+    return;
+  }
+  tracePoly(ctx, shape.pts);
+  ctx.strokeStyle = strokeFor(scene.palette, "selected");
+  ctx.lineWidth = 2;
+  ctx.stroke();
 }
 
 type FrameState = "normal" | "selected" | "hovered";
@@ -106,11 +119,8 @@ function drawFrame(
 
   const img = state === "selected" ? scene.preview(entry.nasPath) : undefined;
   if (img) {
+    // No frame around it: pictures next to each other make one mosaic.
     drawPicture(ctx, scene, entry, img, pts);
-    tracePoly(ctx, pts);
-    ctx.strokeStyle = strokeFor(pal, state);
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
     return;
   }
 

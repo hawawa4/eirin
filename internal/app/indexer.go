@@ -281,6 +281,7 @@ func (a *App) BuildIndex(rootPath string, force bool) {
 					FrameType:  store.ClassifyFrameType(p),
 				}
 				headerPosition(&f, hdr)
+				headerLivetime(&f, hdr)
 				f.FileHash = hashOf(p)
 				batch[p] = f
 				newlyIndexed++
@@ -424,6 +425,12 @@ func headerPosition(f *store.Frame, hdr *fits.FITSHeader) {
 		ps, rot := hdr.PixelScale, hdr.Rotation
 		f.PixelScale, f.Rotation = &ps, &rot
 	}
+}
+
+// headerLivetime sets a stack's total exposure and sub count from its header.
+func headerLivetime(f *store.Frame, hdr *fits.FITSHeader) {
+	info := stacking.StackInfoOf(hdr)
+	f.Livetime, f.StackCount = info.Livetime, info.StackCount
 }
 
 // isJNow reports whether the header's RA/DEC are of the equinox of date: a

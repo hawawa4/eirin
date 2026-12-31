@@ -1,6 +1,7 @@
 package app
 
 import (
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -108,6 +109,33 @@ func TestBackfillPointing(t *testing.T) {
 	}
 	if v, _ := a.store().Get(store.KeyPointingBackfilled); v != root {
 		t.Errorf("backfill not remembered: %q", v)
+	}
+}
+
+func TestBackfillLivetime(t *testing.T) {
+	skipInServer(t)
+	root := t.TempDir()
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	st, err := store.NewStoreAt(dbPath)
+	must(t, err)
+	t.Cleanup(func() { _ = st.Close() })
+	a := &App{}
+	a.db.Store(st)
+	pic := filepath.Join(root, "PROCESSED_M_96_186x10sec.fit")
+	writePointingFITS(t, pic, "EXPTIME =                 10.0", "LIVETIME=               3590.0", "STACKCNT=                  186")
+	must(t, a.store().UpsertFrame(pic, store.Frame{FrameType: store.FrameTypeProcessed}))
+	// Indexed before the column was there.
+	raw, err := sql.Open("sqlite", dbPath)
+	must(t, err)
+	_, err = raw.Exec(`UPDATE frames SET livetime=NULL, stack_count=0`)
+	must(t, err)
+	must(t, raw.Close())
+
+	a.backfillLivetime(t.Context(), root)
+	frames, err := a.store().GetFrames([]string{pic})
+	must(t, err)
+	if f := frames[pic]; f.Livetime != 3590 || f.StackCount != 186 {
+		t.Errorf("livetime %v of %d subs, want 3590 of 186", f.Livetime, f.StackCount)
 	}
 }
 
