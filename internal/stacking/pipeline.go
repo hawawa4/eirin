@@ -218,10 +218,13 @@ func (p *pipeline) requireSeq(step, seq string) error {
 func (p *pipeline) register(seq string, alone int) error {
 	for i := range alone {
 		name := fmt.Sprintf("%s%05d", seq, i+1)
-		err := p.run("Plate solving", []string{
-			"cd " + quote(p.proc), "load " + name, "platesolve -force -order=4 -radius=25", "save " + name,
-		}, nil)
-		if err = p.notFatal(err); err != nil {
+		fix, err := opticsFix(FindFITS(p.proc, name))
+		if err != nil {
+			return err
+		}
+		cmds := append([]string{"cd " + quote(p.proc), "load " + name}, fix...)
+		cmds = append(cmds, "platesolve -force -order=4 -radius=25", "save "+name)
+		if err := p.notFatal(p.run("Plate solving", cmds, nil)); err != nil {
 			return err
 		}
 	}
@@ -546,16 +549,21 @@ func SaveStack(ctx context.Context, r Runner, h Hooks, src, dstStem string, keys
 // catalogue, local if installed) and saves the result as dstStem.
 func ApplySPCC(ctx context.Context, r Runner, h Hooks, src, dstStem, sensor, filter string) (string, error) {
 	p := &pipeline{ctx: ctx, r: r, h: h}
-	if err := p.run("Colour calibration (SPCC)", []string{
-		"load " + quote(src),
+	fix, err := opticsFix(src)
+	if err != nil {
+		return "", err
+	}
+	cmds := append([]string{"load " + quote(src)}, fix...)
+	cmds = append(cmds,
 		"platesolve -force",
-		"spcc " + strings.Join([]string{
+		"spcc "+strings.Join([]string{
 			quote("-oscsensor=" + sensor),
 			quote("-oscfilter=" + filter),
 			quote("-whiteref=Average Spiral Galaxy"),
 		}, " "),
-		"save " + quote(dstStem),
-	}, nil); err != nil {
+		"save "+quote(dstStem),
+	)
+	if err := p.run("Colour calibration (SPCC)", cmds, nil); err != nil {
 		return "", err
 	}
 	out := FindFITS(filepath.Dir(dstStem), filepath.Base(dstStem))
