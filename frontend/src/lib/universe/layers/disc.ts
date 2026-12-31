@@ -177,8 +177,10 @@ export class DiscLayer implements Layer {
   }
 
   update(f: FrameState) {
-    // From ~1 kly across, full by ~28 kly across.
-    const o = f.layers.milkyWay ? f.t * logStep(500, 14_000, f.half) : 0;
+    // Around the Sun it would only clutter: from ~1 kly across, full by ~28.
+    // Someone flying about always sees the galaxy they are in, or left.
+    const near = logStep(500, 14_000, f.half);
+    const o = f.layers.milkyWay ? f.t * (near + (1 - near) * f.adrift) : 0;
     this.mat.uniforms.uOpacity.value = o;
     this.object.visible = o > 0.003;
   }

@@ -8,6 +8,10 @@
 //   z  0 … 1   pulls back out of the globe, to D = D_GLOBE
 //   z  1 … 2   the targets unfold (t 0 → 1) while the camera drifts back
 //   z  2 …     true scale: D grows ×10 per unit of z
+//
+// Once the camera has left the Sun (flying about, or orbiting a target) there
+// is no globe to fold back into: the scale simply goes on below z = 2, down to
+// a few dozen light years (freeState).
 
 import { GC, LOCAL_GROUP, SUN, lerp3, type Vec3 } from "./coords";
 
@@ -58,15 +62,35 @@ export function zoomState(z: number): ZoomState {
   return { D: D_TRUE * Math.pow(10, z - 2), fov: FOV_OUT, t: 1 };
 }
 
+/** The view at z once the camera has left the Sun: true scale however close. */
+export function freeState(z: number): ZoomState {
+  return { D: D_TRUE * Math.pow(10, Math.min(z, Z_MAX) - 2), fov: FOV_OUT, t: 1 };
+}
+
+/** Closest camera distance at true scale, light years. */
+const D_MIN = 60;
+
+/**
+ * The lowest z at a point `fromSun` light years away. Farther out it stays a
+ * little higher: graphics cards place points with 24-bit numbers, so a close
+ * view far from the Sun would tremble (and nothing out there is that small).
+ */
+export function zMinFree(fromSun: number): number {
+  return 2 + Math.log10(Math.max(D_MIN, fromSun * 2e-4) / D_TRUE);
+}
+
 /** Half the view's height at the focus point, light years ("how big is what I see"). */
 export function viewHalfHeight(s: ZoomState): number {
   return s.D * Math.tan((s.fov * Math.PI) / 360);
 }
 
-/** The z (true scale) whose view is `halfHeight` light years tall on each side of the focus. */
-export function zForHalfHeight(halfHeight: number): number {
+/**
+ * The z (true scale) whose view is `halfHeight` light years tall on each side
+ * of the focus, at least `lo` (below 2 only once the camera has left the Sun).
+ */
+export function zForHalfHeight(halfHeight: number, lo = 2): number {
   const D = halfHeight / Math.tan((FOV_OUT * Math.PI) / 360);
-  return clamp(2 + Math.log10(D / D_TRUE), 2, Z_MAX);
+  return clamp(2 + Math.log10(D / D_TRUE), lo, Z_MAX);
 }
 
 /** Smallest half-height of a true-scale view. */
@@ -114,14 +138,17 @@ export function band(x: number, in0: number, in1: number, out0: number, out1: nu
   return logStep(in0, in1, x) * (1 - logStep(out0, out1, x));
 }
 
+/** Half-height up to which autoFocus stays exactly on the Sun. */
+export const HOME_HALF = 12_500;
+
 /**
- * The point the camera orbits when no target is focused, from the view's
+ * The point the camera orbits until the user moves it, from the view's
  * half-height: the Sun up close, the Galactic Center once the Milky Way fills
  * the view, then the Local Group.
  */
 export function autoFocus(half: number): Vec3 {
   const width = 2 * half;
-  const toGC = logStep(25_000, 120_000, width);
+  const toGC = logStep(2 * HOME_HALF, 120_000, width);
   const toLG = logStep(1e6, 4e6, width);
   return lerp3(lerp3(SUN, GC, toGC), LOCAL_GROUP, toLG);
 }
