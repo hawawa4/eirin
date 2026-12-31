@@ -4,27 +4,36 @@
   import { formatDec, formatRA } from "../../lib/utils";
   import type { FrameSize } from "../../lib/atlas/footprint";
   import type { OrientationFix } from "../../lib/atlas/orientation";
-  import { telescopeLabel } from "../../lib/slideshow/frameInfo";
+  import { exposureText, formatDay, telescopeLabel } from "../../lib/slideshow/frameInfo";
   import { pictureFile } from "../../lib/pictures";
   import { ui } from "../../lib/uiState.svelte";
+  import EyeButton from "./EyeButton.svelte";
+  import ShownList from "./ShownList.svelte";
+  import SpotPictures from "./SpotPictures.svelte";
 
   interface Props {
-    /** Frame shown in the panel (top of the overlay). */
+    /** The picture the details are of. */
     entry: app.AtlasIndexEntry;
     size: FrameSize | undefined;
-    /** All overlaid frames, z-order (last = top = `entry`). */
-    overlay: app.AtlasIndexEntry[];
+    /** Every picture at the same spot of the sky, `entry` included. */
+    here: app.AtlasIndexEntry[];
+    /** All shown pictures, z-order (last = top). */
+    shown: app.AtlasIndexEntry[];
     previewLoading: boolean;
     fix: OrientationFix;
     onclose: () => void;
-    onbringtofront: (path: string) => void;
-    onremove: (path: string) => void;
-    onclearall: () => void;
+    /** Shows a picture on top of the others, with its details. */
+    onpick: (path: string) => void;
+    /** Shows or hides a picture where it is. */
+    ontoggle: (path: string) => void;
+    onhideall: () => void;
+    /** The picture pointed at, to outline it on the sky. */
+    onpoint: (path: string | null) => void;
     onfixchange: (fix: OrientationFix) => void;
     onopen?: (nasPath: string) => void;
     /** Opens the Universe view on this picture's target. */
     onshowin3d?: (nasPath: string) => void;
-    /** Right-click on the panel or an overlay row: the atlas's frame menu. */
+    /** Right-click on the panel or a picture in it: the atlas's frame menu. */
     onmenu?: (nasPath: string, x: number, y: number) => void;
     /** The public gallery: no file names or frame type. */
     gallery?: boolean;
@@ -33,13 +42,15 @@
   let {
     entry,
     size,
-    overlay,
+    here,
+    shown,
     previewLoading,
     fix,
     onclose,
-    onbringtofront,
-    onremove,
-    onclearall,
+    onpick,
+    ontoggle,
+    onhideall,
+    onpoint,
     onfixchange,
     onopen,
     onshowin3d,
@@ -54,8 +65,12 @@
     onmenu(path, e.clientX, e.clientY);
   }
 
-  // Top of the list = top of the stack.
-  let stack = $derived([...overlay].reverse());
+  let shownPaths = $derived(new Set(shown.map((e) => e.nasPath)));
+  /** The list of everything shown says more than the pictures here. */
+  let moreShown = $derived(
+    shown.length > 1 && shown.some((e) => !here.some((h) => h.nasPath === e.nasPath)),
+  );
+  let exposure = $derived(exposureText(entry));
   let telescope = $derived(telescopeLabel(entry.name, entry.telescope));
   /** Which file of the picture is on screen, and a warning when there's no high quality one. */
   let shownFile = $derived(pictureFile(entry, ui.highQuality));
@@ -74,19 +89,46 @@
   }
 </script>
 
-<aside class="atlas-panel" aria-label="Selected frame" oncontextmenu={(e) => ctx(e, entry.nasPath)}>
+<aside
+  class="atlas-panel"
+  aria-label="Picture details"
+  oncontextmenu={(e) => ctx(e, entry.nasPath)}
+>
   <div class="ap-header">
     <div class="ap-title" title={entry.object || entry.name}>{entry.object || entry.name}</div>
-    <button
-      class="ap-close"
-      onclick={onclose}
-      title="Close this frame"
-      aria-label="Close this frame">✕</button
-    >
+    {#if here.length < 2}
+      <EyeButton
+        shown={shownPaths.has(entry.nasPath)}
+        name={entry.object || entry.name}
+        onclick={() => ontoggle(entry.nasPath)}
+      />
+    {/if}
+    <button class="ap-close" onclick={onclose} title="Close (Esc)" aria-label="Close">✕</button>
   </div>
 
   <div class="ap-body">
+    {#if here.length > 1}
+      <SpotPictures
+        pictures={here}
+        selected={entry.nasPath}
+        isShown={(p) => shownPaths.has(p)}
+        {onpick}
+        {ontoggle}
+        {onpoint}
+        onmenu={ctx}
+        {gallery}
+      />
+    {/if}
+
     <dl class="ap-grid">
+      {#if exposure}
+        <dt>Exposure</dt>
+        <dd>{exposure}</dd>
+      {/if}
+      {#if entry.date}
+        <dt>Date</dt>
+        <dd>{formatDay(entry.date)}</dd>
+      {/if}
       {#if telescope}
         <dt>Telescope</dt>
         <dd>{telescope}</dd>
@@ -95,10 +137,7 @@
         <dt>Quality</dt>
         <dd class="ap-warning">{shownFile.warning}</dd>
       {/if}
-      {#if !gallery}
-        <dt>Type</dt>
-        <dd>{entry.frameType}{previewLoading ? " · loading preview…" : ""}</dd>
-      {:else if previewLoading}
+      {#if previewLoading}
         <dt>Preview</dt>
         <dd>loading…</dd>
       {/if}
@@ -129,33 +168,8 @@
       <button class="ap-link ap-3d" onclick={() => onshowin3d(entry.nasPath)}>Show in 3-D →</button>
     {/if}
 
-    {#if overlay.length > 1}
-      <section class="ap-overlay">
-        <div class="ap-overlay-head">
-          <span>Overlaid frames ({overlay.length})</span>
-          <button class="ap-link" onclick={onclearall}>Clear all</button>
-        </div>
-        <ul>
-          {#each stack as f, i (f.nasPath)}
-            <li class:top={i === 0} oncontextmenu={(e) => ctx(e, f.nasPath)}>
-              <button
-                class="ap-ov-name"
-                onclick={() => onbringtofront(f.nasPath)}
-                title={i === 0 ? `${f.name} (on top)` : `Bring ${f.name} to front`}
-              >
-                {f.object || f.name}
-                {#if !gallery}<span class="ap-ov-file">{f.name}</span>{/if}
-              </button>
-              <button
-                class="ap-ov-remove"
-                onclick={() => onremove(f.nasPath)}
-                title="Remove from overlay"
-                aria-label="Remove {f.name} from overlay">✕</button
-              >
-            </li>
-          {/each}
-        </ul>
-      </section>
+    {#if moreShown}
+      <ShownList {shown} {onpick} onhide={ontoggle} {onhideall} {onpoint} onmenu={ctx} {gallery} />
     {/if}
 
     <details class="ap-fix">
@@ -193,7 +207,7 @@
     position: absolute;
     top: calc(48px + var(--controls-row, 0px));
     right: 10px;
-    width: 270px;
+    width: 290px;
     background: color-mix(in srgb, var(--bg-panel) 96%, transparent);
     border: 1px solid var(--border-accent);
     border-radius: 7px;
@@ -215,6 +229,7 @@
     flex-shrink: 0;
   }
   .ap-title {
+    flex: 1;
     font-size: var(--fs-md);
     font-weight: 600;
     color: var(--text-primary);
@@ -295,19 +310,6 @@
     font-size: var(--fs-sm);
   }
 
-  .ap-overlay {
-    border-top: 1px solid var(--border);
-    padding-top: 8px;
-  }
-  .ap-overlay-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    color: var(--text-secondary);
-    margin-bottom: 4px;
-  }
   .ap-link {
     background: none;
     border: none;
@@ -319,62 +321,6 @@
   .ap-link:hover {
     text-decoration: underline;
   }
-  .ap-overlay ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .ap-overlay li {
-    display: flex;
-    align-items: stretch;
-    border-radius: 4px;
-    border-left: 3px solid transparent;
-  }
-  .ap-overlay li.top {
-    border-left-color: var(--atlas-selected);
-    background: var(--bg-row);
-  }
-  .ap-ov-name {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    background: none;
-    border: none;
-    padding: 3px 6px;
-    cursor: pointer;
-    color: var(--text-primary);
-    font-size: var(--fs-sm);
-    text-align: left;
-  }
-  .ap-ov-file {
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .ap-ov-name:hover {
-    background: var(--bg-row-hover);
-  }
-  .ap-ov-remove {
-    flex-shrink: 0;
-    width: 26px;
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-size: var(--fs-xs);
-  }
-  .ap-ov-remove:hover {
-    color: var(--danger);
-  }
-
   .ap-fix {
     border-top: 1px solid var(--border);
     padding-top: 8px;

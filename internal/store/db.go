@@ -266,4 +266,8 @@ var migrations = []migration{
 	// migrations 25, 26: how many of them couldn't be aligned, and why any were left out
 	{25, `ALTER TABLE session_stacks ADD COLUMN unregistered INTEGER NOT NULL DEFAULT 0`},
 	{26, `ALTER TABLE session_stacks ADD COLUMN summary TEXT NOT NULL DEFAULT ''`},
+	// migrations 27, 28: a stack's total exposure and sub count, from its header
+	// (livetime NULL = indexed before it was kept, so not read yet)
+	{27, `ALTER TABLE frames ADD COLUMN livetime REAL`},
+	{28, `ALTER TABLE frames ADD COLUMN stack_count INTEGER NOT NULL DEFAULT 0`},
 }

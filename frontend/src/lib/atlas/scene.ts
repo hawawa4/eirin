@@ -5,8 +5,8 @@ import {
   footprintCorners,
   frameExtentDeg,
   pointInPolygon,
-  polygonArea,
   polygonSpan,
+  skyToPixel,
   type FrameSize,
 } from "./footprint";
 import type { SkyScene } from "./drawSky";
@@ -24,9 +24,14 @@ const MAX_SIZE_REQUESTS = 400;
 export interface AtlasScene extends SkyScene {
   /** Frames passing the current filter. */
   frames: app.AtlasIndexEntry[];
-  /** Overlaid frames in z-order (last = top, shown in the panel). */
-  overlay: app.AtlasIndexEntry[];
-  hoveredPath: string | null;
+  /** Frames whose picture is shown, in z-order (last = top). */
+  shown: app.AtlasIndexEntry[];
+  /** The other frames are outlined. */
+  outlines: boolean;
+  /** Frames a click would show now. */
+  hovered: ReadonlySet<string>;
+  /** A frame pointed at in the panel: outlined over everything. */
+  pointed: string | null;
   size(path: string): FrameSize | undefined;
   preview(path: string): ImageBitmap | undefined;
   previewLoading(path: string): boolean;
@@ -55,33 +60,64 @@ export function frameShape(scene: AtlasScene, entry: app.AtlasIndexEntry): Frame
   return { kind: "dot", cx: c[0], cy: c[1] };
 }
 
+/** A frame's area on the sky (square arcsec); on screen it changes with the view. */
+function skyArea(scene: AtlasScene, entry: app.AtlasIndexEntry): number {
+  const sz = scene.size(entry.nasPath);
+  return sz ? sz.width * sz.height * entry.pixelScale ** 2 : 0;
+}
+
+/** Dots this close (px) to the one pointed at are the same spot: two versions of one picture. */
+const SAME_DOT_PX = 1;
+
 /**
- * The frame under (x, y): the nearest frame centre within HIT_RADIUS_PX wins
- * (so small frames inside large mosaics stay clickable); otherwise the
- * smallest footprint containing the point.
+ * Every frame under (x, y): the shown ones first, topmost first, then the
+ * others, smallest first. A marker (or a tiny footprint) counts within
+ * HIT_RADIUS_PX of its centre, but only the nearest one. Unless `outlines`,
+ * only shown frames count: the others can't be seen.
  */
-export function hitTest(scene: AtlasScene, x: number, y: number): app.AtlasIndexEntry | null {
-  let bestDot: app.AtlasIndexEntry | null = null;
-  let bestDist = HIT_RADIUS_PX;
-  let bestPoly: app.AtlasIndexEntry | null = null;
-  let bestArea = Infinity;
-  for (const entry of scene.frames) {
+export function framesAt(scene: AtlasScene, x: number, y: number): app.AtlasIndexEntry[] {
+  const z = new Map(scene.shown.map((e, i) => [e.nasPath, i + 1]));
+  const hits: { entry: app.AtlasIndexEntry; area: number }[] = [];
+  const near: { entry: app.AtlasIndexEntry; d: number }[] = [];
+  for (const entry of scene.outlines ? scene.frames : scene.shown) {
     const s = frameShape(scene, entry);
     if (!s) continue;
+    if (s.kind === "poly" && pointInPolygon(x, y, s.pts)) {
+      hits.push({ entry, area: skyArea(scene, entry) });
+      continue;
+    }
     const d = Math.hypot(x - s.cx, y - s.cy);
-    if (d <= bestDist) {
-      bestDist = d;
-      bestDot = entry;
-    }
-    if (!bestDot && s.kind === "poly" && pointInPolygon(x, y, s.pts)) {
-      const area = polygonArea(s.pts);
-      if (area < bestArea) {
-        bestArea = area;
-        bestPoly = entry;
-      }
-    }
+    if (d <= HIT_RADIUS_PX) near.push({ entry, d });
   }
-  return bestDot ?? bestPoly;
+  const nearest = Math.min(...near.map((n) => n.d));
+  for (const n of near) if (n.d <= nearest + SAME_DOT_PX) hits.push({ entry: n.entry, area: 0 });
+  return hits
+    .sort(
+      (a, b) =>
+        (z.get(b.entry.nasPath) ?? 0) - (z.get(a.entry.nasPath) ?? 0) ||
+        a.area - b.area ||
+        b.entry.name.localeCompare(a.entry.name),
+    )
+    .map((h) => h.entry);
+}
+
+/** The frames that cover a point of the sky, in a fixed order (by object, then name). */
+export function framesCovering(
+  scene: Pick<AtlasScene, "frames" | "size" | "rotation">,
+  ra: number,
+  dec: number,
+): app.AtlasIndexEntry[] {
+  return scene.frames
+    .filter((e) => {
+      const sz = scene.size(e.nasPath);
+      const p = sz && skyToPixel(e, scene.rotation(e), ra, dec);
+      return !!p && Math.abs(p[0]) <= sz.width / 2 && Math.abs(p[1]) <= sz.height / 2;
+    })
+    .sort(
+      (a, b) =>
+        a.object.localeCompare(b.object, undefined, { numeric: true }) ||
+        a.name.localeCompare(b.name, undefined, { numeric: true }),
+    );
 }
 
 /**

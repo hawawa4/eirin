@@ -26,6 +26,10 @@ export function toAtlasEntry(img: GalleryImage): app.AtlasIndexEntry {
     pixelScale: img.pixelScale,
     rotation: img.rotation,
     telescope: img.telescope,
+    date: img.date,
+    subs: img.subs,
+    subExposure: img.subExposure,
+    exposure: img.exposure,
   } as app.AtlasIndexEntry;
 }
 

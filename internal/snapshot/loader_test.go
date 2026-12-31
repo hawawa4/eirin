@@ -186,3 +186,38 @@ func TestLoaderDiscardsCopyForAnotherRoot(t *testing.T) {
 		t.Errorf("copy for another root kept %d frames", n)
 	}
 }
+
+func TestLoaderMigratesLocalCopyOfOlderVersion(t *testing.T) {
+	root := t.TempDir()
+	must(t, Publish(desktopStore(t, "/desktop"), root))
+	local := filepath.Join(t.TempDir(), "library.db")
+	swap := func(st *store.Store) *store.Store { return nil }
+	l1 := NewLoader(root, local, swap)
+	st1, err := l1.Open()
+	must(t, err)
+	l1.Check()
+	_ = st1.Close()
+
+	// Back to the schema before frames.livetime and frames.stack_count.
+	db, err := sql.Open("sqlite", local)
+	must(t, err)
+	for _, q := range []string{
+		`ALTER TABLE frames DROP COLUMN livetime`,
+		`ALTER TABLE frames DROP COLUMN stack_count`,
+		`DELETE FROM schema_migrations WHERE version > 26`,
+	} {
+		_, err = db.Exec(q)
+		must(t, err)
+	}
+	must(t, db.Close())
+
+	st2, err := NewLoader(root, local, swap).Open()
+	must(t, err)
+	defer st2.Close()
+	if frames, err := st2.GetAllFramesUnder(root); err != nil || len(frames) != 1 {
+		t.Errorf("frames of the older copy = %v, %v, want 1", frames, err)
+	}
+	if err := st2.Set(store.KeyTheme, "red"); err == nil {
+		t.Error("viewer database is writable")
+	}
+}

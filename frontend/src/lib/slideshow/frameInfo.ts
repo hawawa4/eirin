@@ -34,14 +34,16 @@ export function parseFrameName(fileName: string): NameMeta {
   if (scope) meta.telescope = `${scope[1].toUpperCase()}${scope[2] ? " Pro" : ""}`;
 
   // "30x10s" in one go, else "Stacked_30_" for the count and "10.0s" for the exposure.
-  const combined = stem.match(/(?<![A-Za-z0-9])(\d+)\s?[x×]\s?(\d+(?:\.\d+)?)\s?s(?![A-Za-z])/i);
+  const combined = stem.match(
+    /(?<![A-Za-z0-9])(\d+)\s?[x×]\s?(\d+(?:\.\d+)?)\s?s(?:ecs?)?(?![A-Za-z])/i,
+  );
   if (combined) {
     meta.subs = Number(combined[1]);
     meta.subExposure = Number(combined[2]);
   } else {
     const count = stem.match(/^(?:stacked|stack|sum)[_\s-](\d+)(?![\d.])/i);
     if (count) meta.subs = Number(count[1]);
-    const exp = stem.match(/(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s?s(?![A-Za-z])/);
+    const exp = stem.match(/(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s?s(?:ecs?)?(?![A-Za-z])/);
     if (exp) meta.subExposure = Number(exp[1]);
   }
 
@@ -80,9 +82,53 @@ export function formatDuration(totalSeconds: number): string {
     const m = Math.floor(s / 60);
     return s % 60 === 0 ? `${m} min` : `${m} min ${s % 60} s`;
   }
-  const h = Math.floor(s / 3600);
-  const m = Math.round((s % 3600) / 60);
+  const minutes = Math.round(s / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/** How long a picture was exposed: what its details show. */
+export interface Exposure {
+  /** Stacked subs; 0 when unknown. */
+  subs: number;
+  /** One sub's seconds; 0 when unknown or not all alike. */
+  subExposure: number;
+  /** Total seconds; 0 when unknown. */
+  exposure: number;
+}
+
+/** "30 × 10 s = 5 min", "186 subs = 1 h" when they differ in length, or just the total. */
+export function exposureText(e: Exposure): string | undefined {
+  if (!(e.exposure > 0)) return undefined;
+  const total = formatDuration(e.exposure);
+  if (!(e.subs > 1)) return total;
+  return e.subExposure > 0
+    ? `${e.subs} × ${formatDuration(e.subExposure)} = ${total}`
+    : `${e.subs} subs = ${total}`;
+}
+
+/**
+ * A finished file's exposure, by the rules of gallery.Describe (Go): the
+ * header's total when it has one, since a name like "186x10sec" is wrong for a
+ * stack of 10 s and 20 s subs; else what the name says.
+ */
+function frameExposure(f: app.LibraryFrame, name: NameMeta): Exposure {
+  const subs = name.subs ?? 0;
+  const sub = name.subExposure ?? 0;
+  if (f.livetime > 0) {
+    const n = subs || f.stackCount;
+    const each = sub || f.expTime;
+    const alike = Math.abs(n * each - f.livetime) <= 0.01 * f.livetime;
+    return { subs: n, subExposure: alike ? each : 0, exposure: f.livetime };
+  }
+  return { subs, subExposure: sub, exposure: (subs || 1) * sub || f.expTime };
+}
+
+/** "2024-01-01" as a calendar day, whatever the viewer's time zone. */
+export function formatDay(iso: string): string {
+  const day = dateFromHeader(iso);
+  return day ? formatDate(day) : iso;
 }
 
 function formatDate([y, m, d]: [number, number, number]): string {
@@ -111,14 +157,8 @@ export function describeFrame(f: app.LibraryFrame): FrameInfo {
   const telescope = telescopeLabel(f.fileName, f.telescope);
   if (telescope) rows.push(["Telescope", telescope]);
 
-  if (name.subs && name.subExposure) {
-    const total = formatDuration(name.subs * name.subExposure);
-    rows.push(["Exposure", `${name.subs} × ${formatDuration(name.subExposure)} = ${total}`]);
-  } else if (name.subExposure) {
-    rows.push(["Exposure", formatDuration(name.subExposure)]);
-  } else if (f.expTime > 0) {
-    rows.push(["Exposure", formatDuration(f.expTime)]);
-  }
+  const exposure = exposureText(frameExposure(f, name));
+  if (exposure) rows.push(["Exposure", exposure]);
 
   const date = name.date ?? dateFromHeader(f.dateObs);
   if (date) rows.push(["Date", formatDate(date)]);

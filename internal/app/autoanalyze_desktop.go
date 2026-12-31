@@ -105,11 +105,12 @@ func (a *App) waitUntilFree(ctx context.Context) bool {
 // autoAnalysisPass places unplaced frames from their headers (once), then
 // analyzes every frame that needs it, newest first.
 func (a *App) autoAnalysisPass(parent context.Context) {
-	if !a.autoAnalyzeEnabled() {
-		return
-	}
 	root := a.store().Load().RootFolder
 	if root == "" {
+		return
+	}
+	a.backfillLivetime(parent, root) // quick, and not analysis: done even when that is off
+	if !a.autoAnalyzeEnabled() {
 		return
 	}
 	ctx, cancel := context.WithCancel(parent)

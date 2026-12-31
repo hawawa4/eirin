@@ -5,12 +5,19 @@
   import { GetAtlasIndex, GetAtlasFrameSizes, GetCatalog } from "$app";
   import { toast } from "../lib/toast.svelte";
   import { isModalOpen, isTypingTarget } from "../lib/keys";
-  import { fromTangent } from "../lib/atlas/projection";
+  import { fromTangent, unproject } from "../lib/atlas/projection";
   import { SkyCamera } from "../lib/atlas/camera.svelte";
   import { frameExtentDeg, imageInView, polygonOnScreen } from "../lib/atlas/footprint";
   import { fitView, type FitTarget } from "../lib/atlas/fit";
   import { drawScene } from "../lib/atlas/draw";
-  import { frameShape, framesNeedingSize, hitTest, type AtlasScene } from "../lib/atlas/scene";
+  import {
+    frameShape,
+    framesAt,
+    framesCovering,
+    framesNeedingSize,
+    type AtlasScene,
+  } from "../lib/atlas/scene";
+  import { ShownPictures } from "../lib/atlas/shownPictures.svelte";
   import { SizeQueue } from "../lib/atlas/sizeQueue";
   import { Reel } from "../lib/reel.svelte";
   import { immersive, exitImmersive, toggleImmersive } from "../lib/shell/immersive.svelte";
@@ -35,7 +42,7 @@
   import AtlasTooltip from "./atlas/AtlasTooltip.svelte";
   import AtlasStatus from "./atlas/AtlasStatus.svelte";
   import { ui } from "../lib/uiState.svelte";
-  import { telescopeLabel } from "../lib/slideshow/frameInfo";
+  import { formatDuration, telescopeLabel } from "../lib/slideshow/frameInfo";
   import ActionMenu from "./ActionMenu.svelte";
   import { fileMenuItems, type ActionMenuItem } from "../lib/shell/menu";
   import HelpPopover from "./atlas/HelpPopover.svelte";
@@ -133,25 +140,47 @@
   /** Pan duration between tour stops. */
   const TOUR_PAN_MS = 2200;
 
-  // ── Selection ─────────────────────────────────────────────────────────────
-  // Overlaid frames by path, z-order (last = top = shown in the panel). Paths,
-  // not entries, so a library reload keeps the selection.
-  let overlayPaths = $state.raw<string[]>([]);
+  // ── Shown pictures and the one with its details open ──────────────────────
+  const shown = new ShownPictures();
   let visibleByPath = $derived(new Map(visibleIndex.map((e) => [e.nasPath, e])));
-  let overlay = $derived(
-    overlayPaths
+  let shownEntries = $derived(
+    shown.paths
       .map((p) => visibleByPath.get(p))
       .filter((e): e is app.AtlasIndexEntry => e !== undefined),
   );
-  let panelEntry = $derived(overlay.length > 0 ? overlay[overlay.length - 1] : null);
+  let panelEntry = $derived((shown.selected && visibleByPath.get(shown.selected)) || null);
   let activeObject = $derived(panelEntry ? objectKey(panelEntry) : null);
-  // With everything overlaid the "top" frame is arbitrary, so no panel for it.
-  let everythingShown = $derived(visibleIndex.length > 1 && overlay.length === visibleIndex.length);
-  let panelShown = $derived(panelEntry !== null && !everythingShown && !touring);
+  let everythingShown = $derived(
+    visibleIndex.length > 1 && shownEntries.length === visibleIndex.length,
+  );
+  let panelShown = $derived(panelEntry !== null && !touring);
 
-  let hoveredEntry = $state.raw<app.AtlasIndexEntry | null>(null);
+  /** The clicked spot of the sky; null: the middle of the picture with its details open. */
+  let spot = $state.raw<{ ra: number; dec: number } | null>(null);
+  /** The pictures at that spot, which the panel offers to choose from. */
+  let here = $derived.by(() => {
+    void cacheVersion; // sizes arriving
+    if (!panelEntry) return [];
+    const f = fixes;
+    const sky = {
+      frames: visibleIndex,
+      size: (p: string) => sizeQueue.get(p),
+      rotation: (e: app.AtlasIndexEntry) => effectiveRotation(e, f[e.nasPath]),
+    };
+    if (spot) {
+      const at = framesCovering(sky, spot.ra, spot.dec);
+      if (at.includes(panelEntry)) return at;
+    }
+    const at = framesCovering(sky, panelEntry.ra, panelEntry.dec);
+    return at.includes(panelEntry) ? at : [panelEntry];
+  });
+
+  /** The pictures under the pointer, topmost first. */
+  let hovered = $state.raw<app.AtlasIndexEntry[]>([]);
   let hoverX = $state(0);
   let hoverY = $state(0);
+  /** The picture pointed at in the panel. */
+  let pointed = $state.raw<string | null>(null);
   let focus = $state.raw<{ ra: number; dec: number } | null>(null);
   let fixes = $state.raw<Record<string, OrientationFix>>({});
 
@@ -175,8 +204,10 @@
     return {
       vp,
       frames: visibleIndex,
-      overlay,
-      hoveredPath: hoveredEntry?.nasPath ?? null,
+      shown: shownEntries,
+      outlines: ui.atlasOutlines,
+      hovered: new Set(shown.shownByClick(hovered.map((e) => e.nasPath))),
+      pointed: panelShown ? pointed : null,
       catalog,
       showLabels: skyLayers.showLabels,
       figures: skyLayers.figures,
@@ -213,14 +244,14 @@
 
   // ── Preview resolution ────────────────────────────────────────────────────
   /**
-   * What each overlaid frame should show: the preview level matching its
+   * What each shown picture needs: the preview level matching its
    * longest side on screen (sharper as the user zooms in), on-screen frames
    * nearest the centre first. Off-screen frames keep a small level. Past the
    * largest level a very large picture gets tiles over it.
    */
   function syncPreviews() {
     const deep: DeepTarget[] = [];
-    const ranked = overlay.map((entry) => {
+    const ranked = shownEntries.map((entry) => {
       const shape = frameShape(scene, entry);
       if (shape?.kind !== "poly" || !polygonOnScreen(shape.pts, vp, 0)) {
         return { entry, level: 512, rank: Infinity };
@@ -258,21 +289,21 @@
     deepZoom.sync(deep);
   }
 
-  // Previews follow the overlay at once, and the camera once its zoom settles;
+  // Previews follow what is shown at once, and the camera once its zoom settles;
   // while it only pans, now and then, so tiles keep coming in.
   const SETTLE_MS = 150;
   let syncedPpd = 0;
   let lastSync = 0;
   let previewTimer: ReturnType<typeof setTimeout> | null = null;
-  let syncedOverlay: app.AtlasIndexEntry[] | null = null;
+  let syncedShown: app.AtlasIndexEntry[] | null = null;
   $effect(() => {
     void vp;
     void dpr;
     void cacheVersion; // frame sizes arriving change footprints
-    const o = overlay;
+    const now = shownEntries;
     if (previewTimer) clearTimeout(previewTimer);
-    if (o !== syncedOverlay) {
-      syncedOverlay = o;
+    if (now !== syncedShown) {
+      syncedShown = now;
       untrack(syncPreviews);
       return;
     }
@@ -363,58 +394,109 @@
     untrack(tryPendingFit);
   });
 
-  // ── Selection actions ─────────────────────────────────────────────────────
-  /** Prepares a frame for overlay: retry a failed preview, fetch its size first. */
+  // ── Showing pictures ──────────────────────────────────────────────────────
+  /** Prepares a frame to be shown: retry a failed preview, fetch its size first. */
   function prime(e: app.AtlasIndexEntry) {
     previews.retry(e.nasPath);
     if (!sizeQueue.get(e.nasPath)) sizeQueue.request([e.nasPath, ...framesNeedingSize(scene)]);
   }
 
-  function selectOnly(e: app.AtlasIndexEntry) {
+  /** Shows a picture on top, with its details; what else is shown stays. */
+  function pick(e: app.AtlasIndexEntry) {
     prime(e);
-    overlayPaths = [e.nasPath];
+    shown.pick(e.nasPath);
     focus = null;
   }
 
-  function toggleOverlay(e: app.AtlasIndexEntry) {
-    if (overlayPaths.includes(e.nasPath)) {
-      overlayPaths = overlayPaths.filter((p) => p !== e.nasPath);
+  function showOnly(e: app.AtlasIndexEntry) {
+    prime(e);
+    shown.showOnly(e.nasPath);
+    focus = null;
+  }
+
+  function pickPath(path: string) {
+    const e = visibleByPath.get(path);
+    if (e) pick(e);
+  }
+
+  function togglePath(path: string) {
+    const e = visibleByPath.get(path);
+    if (!e) return;
+    if (shown.has(path)) {
+      shown.hide(path);
     } else {
       prime(e);
-      overlayPaths = [...overlayPaths, e.nasPath];
+      shown.show([path]);
     }
+  }
+
+  /** Closes the details; the pictures stay. */
+  function deselect() {
+    shown.selected = null;
+    pointed = null;
     focus = null;
   }
 
-  function bringToFront(path: string) {
-    overlayPaths = [...overlayPaths.filter((p) => p !== path), path];
+  function hideAll() {
+    shown.hideAll();
+    deselect();
   }
 
-  function removeFromOverlay(path: string) {
-    overlayPaths = overlayPaths.filter((p) => p !== path);
-  }
-
-  function clearSelection() {
-    overlayPaths = [];
+  /**
+   * A click on the sky shows every picture there, the smallest on top, and the
+   * details of the topmost. `hideTop` (Shift/Ctrl) takes the topmost away when
+   * they are all shown already.
+   */
+  function clickAt(x: number, y: number, hideTop: boolean) {
+    const at = framesAt(scene, x, y);
+    if (at.length === 0) {
+      deselect();
+      return;
+    }
+    const paths = at.map((e) => e.nasPath);
+    const fresh = shown.shownByClick(paths);
+    if (hideTop && fresh.length === 0) {
+      shown.hide(paths[0]);
+      return;
+    }
+    for (const e of at) if (fresh.includes(e.nasPath)) prime(e);
+    shown.show([...fresh].reverse());
+    shown.selected = fresh[0] ?? paths[0];
+    const [ra, dec] = unproject(vp, x, y);
+    spot = { ra, dec };
     focus = null;
   }
 
-  /** Overlays every visible frame, which loads all their previews. Again to clear. */
+  /** The next picture at the same spot comes to the front. */
+  function nextHere() {
+    if (here.length < 2 || !panelEntry) return;
+    pick(here[(here.indexOf(panelEntry) + 1) % here.length]);
+  }
+
+  function zoomTo(e: app.AtlasIndexEntry) {
+    fitTargets(targetsOf([e]), { cluster: false, panel: true });
+  }
+
+  /** Shows every picture; again to go back to what was shown before. */
   function showEverything() {
     if (everythingShown) {
-      clearSelection();
+      shown.restore();
       return;
     }
     for (const e of visibleIndex) previews.retry(e.nasPath);
-    overlayPaths = visibleIndex.map((e) => e.nasPath);
+    shown.showAll(visibleIndex.map((e) => e.nasPath));
     focus = null;
     fitAll();
   }
 
+  /** What was shown before the tour, which shows one picture at a time. */
+  let beforeTour: string[] | null = null;
+
   function startTour() {
     if (tourFrames.length === 0) return;
     helpOpen = false;
-    hoveredEntry = null;
+    hovered = [];
+    beforeTour = shown.paths;
     const i = tourFrames.findIndex((f) => f.nasPath === panelEntry?.nasPath);
     reel.index = Math.max(0, i);
     reel.playing = true;
@@ -423,22 +505,28 @@
 
   function stopTour() {
     touring = false;
+    if (beforeTour) shown.paths = beforeTour;
+    beforeTour = null;
+    if (reel.current) {
+      spot = null;
+      pick(reel.current);
+    }
     exitImmersive();
   }
 
   let tourFramed: string | null = null;
 
-  // Each tour stop: overlay it (unless everything already is) …
+  // Each tour stop: show only it (unless everything already is) …
   $effect(() => {
     const e = reel.current;
     if (!touring || !active || !e) return;
     untrack(() => {
       tourFramed = null;
-      hoveredEntry = null;
+      hovered = [];
       focus = null;
       previews.retry(e.nasPath);
       if (!everythingShown) {
-        overlayPaths = [e.nasPath];
+        shown.paths = [e.nasPath];
         syncPreviews();
       }
       sizeQueue.request([e.nasPath, ...framesNeedingSize(scene)]);
@@ -466,25 +554,14 @@
     if (!active && touring) untrack(stopTour);
   });
 
-  /** Shows an object's best frame; `additive` (Shift/Ctrl-click) adds it to the comparison. */
-  function selectGroup(g: ObjectGroup, additive = false) {
+  /** Shows every picture of an object, its newest on top. */
+  function selectGroup(g: ObjectGroup) {
     const top = topFrame(g.frames);
-    if (top) {
-      if (additive) {
-        if (!overlayPaths.includes(top.nasPath)) toggleOverlay(top);
-      } else selectOnly(top);
-    }
+    for (const f of g.frames) prime(f);
+    shown.show(g.frames.map((f) => f.nasPath));
+    spot = null;
+    if (top) pick(top);
     fitTargets(targetsOf(g.frames), { cluster: false, panel: true });
-  }
-
-  /** Overlays every visible frame of an object. */
-  function overlayGroup(g: ObjectGroup) {
-    const shown = new Set(visibleIndex.map((e) => e.nasPath));
-    const frames = g.frames.filter((f) => shown.has(f.nasPath));
-    for (const f of frames) prime(f);
-    overlayPaths = [...new Set([...overlayPaths, ...frames.map((f) => f.nasPath)])];
-    focus = null;
-    fitTargets(targetsOf(frames), { cluster: false, panel: true });
   }
 
   function openGroupMenu(g: ObjectGroup, x: number, y: number) {
@@ -495,11 +572,12 @@
       items: [
         { heading: `${g.name} · ${g.count} image${g.count === 1 ? "" : "s"}` },
         { label: "Show", primary: true, run: () => selectGroup(g) },
-        { label: "Add to comparison", hint: "Shift-click", run: () => selectGroup(g, true) },
         {
-          label: `Overlay all ${g.count} images`,
-          disabledReason: g.count < 2 ? "Only one image of this object" : undefined,
-          run: () => overlayGroup(g),
+          label: "Show only this",
+          run: () => {
+            shown.hideAll();
+            selectGroup(g);
+          },
         },
         { separator: true },
         ...(onshowobject && object
@@ -519,7 +597,7 @@
   // A focus request that arrived before the index finished loading.
   let pendingFocusPath: string | null = null;
 
-  /** Centres on one frame and overlays it (the viewer library's "Show on Sky Atlas"). */
+  /** Centres on one frame and shows it (the viewer library's "Show on Sky Atlas"). */
   export function focusFrame(nasPath: string) {
     const e = atlasEntryFor(index, nasPath);
     if (!e) {
@@ -529,8 +607,9 @@
     pendingFocusPath = null;
     if (!isFinalImage(e)) return; // raw stacks aren't shown
     pendingFit = false;
-    selectOnly(e);
-    fitTargets(targetsOf([e]), { cluster: false, panel: true });
+    spot = null;
+    pick(e);
+    zoomTo(e);
   }
 
   function setFix(path: string, fix: OrientationFix) {
@@ -547,52 +626,74 @@
     cam.wheel(e, ...localXY(e));
   }
 
+  function setHovered(at: app.AtlasIndexEntry[]) {
+    // The same pictures again: nothing to redraw.
+    if (at.length === hovered.length && at.every((e, i) => e === hovered[i])) return;
+    hovered = at;
+  }
+
   function onMouseMove(e: MouseEvent) {
     if (cam.dragTo(e)) {
-      hoveredEntry = null;
+      setHovered([]);
       return;
     }
     if (cam.isPanning) return;
     const [mx, my] = localXY(e);
-    hoveredEntry = touring ? null : hitTest(scene, mx, my);
+    setHovered(touring ? [] : framesAt(scene, mx, my));
     hoverX = mx;
     hoverY = my;
   }
 
   function onMouseUp(e: MouseEvent) {
     if (cam.endDrag() !== "click" || touring) return;
-    const [mx, my] = localXY(e);
-    const hit = hitTest(scene, mx, my);
-    if (!hit) clearSelection();
-    else if (e.shiftKey || e.ctrlKey || e.metaKey) toggleOverlay(hit);
-    else selectOnly(hit);
+    clickAt(...localXY(e), e.shiftKey || e.ctrlKey || e.metaKey);
+  }
+
+  function onDblClick(e: MouseEvent) {
+    if (touring || e.shiftKey || e.ctrlKey || e.metaKey) return;
+    if (panelEntry && framesAt(scene, ...localXY(e)).includes(panelEntry)) zoomTo(panelEntry);
   }
 
   // ── Right-click menu ──────────────────────────────────────────────────────
   let menu = $state<{ x: number; y: number; items: ActionMenuItem[] } | null>(null);
 
-  function frameMenuItems(e: app.AtlasIndexEntry): ActionMenuItem[] {
-    const inOverlay = overlayPaths.includes(e.nasPath);
-    const items: ActionMenuItem[] = [{ heading: e.object || e.name }];
-    if (!(inOverlay && overlayPaths.length === 1)) {
-      items.push({ label: "Preview", primary: true, run: () => selectOnly(e) });
+  /** The menu of `e`; `at` are all the pictures where it was opened. */
+  function frameMenuItems(
+    e: app.AtlasIndexEntry,
+    at: app.AtlasIndexEntry[] = [],
+  ): ActionMenuItem[] {
+    const isShown = shown.has(e.nasPath);
+    const items: ActionMenuItem[] = [];
+    const others = at.filter((o) => o !== e);
+    if (others.length > 0) {
+      items.push(
+        { heading: "Bring to front" },
+        ...others.map((o) => ({
+          label: gallery ? o.object : o.name,
+          hint: o.exposure > 0 ? formatDuration(o.exposure) : undefined,
+          run: () => pick(o),
+        })),
+        { separator: true },
+      );
     }
-    items.push(
-      {
-        label: inOverlay ? "Remove from comparison" : "Add to comparison",
-        hint: "Shift-click",
-        run: () => toggleOverlay(e),
-      },
-      {
-        label: "Zoom to image",
-        run: () => fitTargets(targetsOf([e]), { cluster: false, panel: true }),
-      },
-    );
+    items.push({ heading: e.object || e.name });
+    if (isShown) items.push({ label: "Hide", run: () => togglePath(e.nasPath) });
+    else items.push({ label: "Show", primary: true, run: () => pick(e) });
+    if (!isShown || shown.paths.length > 1) {
+      items.push({ label: "Show only this", run: () => showOnly(e) });
+    }
+    if (isShown && shown.paths.length > 1) {
+      items.push(
+        { label: "Bring to front", run: () => pick(e) },
+        { label: "Send to back", run: () => shown.toBack(e.nasPath) },
+      );
+    }
+    items.push({ label: "Zoom to image", hint: "Double-click", run: () => zoomTo(e) });
     if (tourFrames.some((f) => f.nasPath === e.nasPath)) {
       items.push({
         label: "Start tour from here",
         run: () => {
-          selectOnly(e);
+          pick(e);
           startTour();
         },
       });
@@ -612,7 +713,7 @@
     const items: ActionMenuItem[] = [
       { label: "Fit all images", hint: "0", run: fitAll },
       {
-        label: everythingShown ? "Hide all previews" : "Show everything",
+        label: everythingShown ? "Show what was shown before" : "Show everything",
         disabledReason: visibleIndex.length === 0 ? "No images to show" : undefined,
         run: showEverything,
       },
@@ -623,14 +724,17 @@
         run: startTour,
       },
     ];
-    if (overlayPaths.length > 0 || focus) {
-      items.push({ label: "Clear selection", hint: "Esc", run: clearSelection });
-    }
-    items.push({ separator: true }, ...skyLayers.menuItems(), {
-      label: "Help",
-      hint: "?",
-      run: () => (helpOpen = true),
-    });
+    if (shown.paths.length > 0) items.push({ label: "Hide all images", run: hideAll });
+    items.push(
+      { separator: true },
+      {
+        label: ui.atlasOutlines ? "Hide outlines" : "Show outlines",
+        hint: "O",
+        run: () => (ui.atlasOutlines = !ui.atlasOutlines),
+      },
+      ...skyLayers.menuItems(),
+      { label: "Help", hint: "?", run: () => (helpOpen = true) },
+    );
     return items;
   }
 
@@ -638,12 +742,16 @@
     e.preventDefault();
     if (touring || !hasFinals) return;
     const [mx, my] = localXY(e);
-    const hit = hitTest(scene, mx, my);
-    hoveredEntry = null;
-    menu = { x: e.clientX, y: e.clientY, items: hit ? frameMenuItems(hit) : skyMenuItems() };
+    const at = framesAt(scene, mx, my);
+    hovered = [];
+    menu = {
+      x: e.clientX,
+      y: e.clientY,
+      items: at.length > 0 ? frameMenuItems(at[0], at) : skyMenuItems(),
+    };
   }
 
-  /** The overlay list in the side panel offers the same menu as the canvas. */
+  /** The pictures in the side panel offer the same menu as the canvas. */
   function openFrameMenu(nasPath: string, x: number, y: number) {
     const e = index.find((f) => f.nasPath === nasPath);
     if (e) menu = { x, y, items: frameMenuItems(e) };
@@ -698,7 +806,7 @@
         break;
       case "Escape":
         if (helpOpen) helpOpen = false;
-        else if (overlayPaths.length > 0 || focus) clearSelection();
+        else if (shown.selected || focus) deselect();
         else return;
         break;
       case "t":
@@ -708,6 +816,14 @@
       case "q":
       case "Q":
         ui.highQuality = !ui.highQuality;
+        break;
+      case "o":
+      case "O":
+        ui.atlasOutlines = !ui.atlasOutlines;
+        break;
+      case "n":
+      case "N":
+        nextHere();
         break;
       case "?":
         helpOpen = !helpOpen;
@@ -737,12 +853,8 @@
       const wasEmpty = index.length === 0;
       index = result;
       loadError = "";
-      hoveredEntry = null;
-      // Keep the selection for frames that still exist.
-      const known = new Set(result.map((e) => e.nasPath));
-      if (overlayPaths.some((p) => !known.has(p))) {
-        overlayPaths = overlayPaths.filter((p) => known.has(p));
-      }
+      hovered = [];
+      shown.keep(new Set(result.map((e) => e.nasPath)));
       // Fit on first load, and when a scan populates a previously empty atlas.
       if (fit || wasEmpty) requestFit();
       if (pendingFocusPath) focusFrame(pendingFocusPath);
@@ -771,8 +883,7 @@
       sizeQueue.reset();
       previews.clear();
       deepZoom.clear();
-      overlayPaths = [];
-      focus = null;
+      hideAll();
       fixes = {};
       loading = true;
       loadError = "";
@@ -820,21 +931,23 @@
   const HELP_CONTROLS: [string, string][] = [
     ["Scroll", "Zoom at pointer"],
     ["Drag", "Pan"],
-    ["Click frame", "Preview it and show details"],
-    ["Shift/Ctrl + click", "Add to / remove from overlay"],
-    ["Click empty sky", "Clear selection"],
+    ["Click", "Show all images there, with details"],
+    ["Double-click", "Zoom to the image"],
+    ["Shift/Ctrl + click", "Hide the topmost image"],
+    ["N", "Next image at the same spot"],
+    ["O", "Outlines on / off"],
     ["+  /  −", "Zoom in / out"],
     ["0", "Fit all frames"],
     ["Arrow keys", "Pan"],
     ["/", "Search objects"],
     ["T", "Start / stop the tour (then Space, ← →, F)"],
-    ["Esc", "Clear selection"],
+    ["Esc", "Close the details"],
   ];
   // Colours come from the theme palette's CSS variables on .atlas-root.
   const HELP_LEGEND: ComponentProps<typeof HelpPopover>["legend"] = [
-    { color: "var(--atlas-frame)", label: "Your frames", shape: "box" },
-    { color: "var(--atlas-selected)", label: "Selected / overlaid", shape: "box" },
-    { color: "var(--atlas-hovered)", label: "Hovered", shape: "box" },
+    { color: "var(--atlas-frame)", label: "Your images", shape: "box" },
+    { color: "var(--atlas-hovered)", label: "Shown by a click", shape: "box" },
+    { color: "var(--atlas-selected)", label: "Pointed at in the panel", shape: "box" },
     { color: "var(--atlas-star)", label: "Catalog stars", shape: "dot" },
     { color: "var(--atlas-dso)", label: "Deep-sky objects", shape: "ring" },
   ];
@@ -858,18 +971,19 @@
       ? "none"
       : cam.isPanning && cam.dragMoved
         ? "grabbing"
-        : hoveredEntry
+        : hovered.length > 0
           ? "pointer"
           : "grab"}
     aria-label="Sky atlas: your frames plotted on the sky"
     onwheel={onWheel}
     onmousemove={onMouseMove}
     onmouseup={onMouseUp}
+    ondblclick={onDblClick}
     onmousedown={(e) => cam.beginDrag(e)}
     oncontextmenu={onCanvasContextMenu}
     onmouseleave={() => {
       cam.endDrag();
-      hoveredEntry = null;
+      hovered = [];
     }}
   ></canvas>
 
@@ -905,14 +1019,20 @@
     <SkyBar {cam} bind:extraHeight={barExtra}>
       {#snippet info()}
         <span>
-          {visibleIndex.length} image{visibleIndex.length === 1 ? "" : "s"}
+          {visibleIndex.length} image{visibleIndex.length === 1 ? "" : "s"}{shownEntries.length > 0
+            ? ` · ${shownEntries.length} shown`
+            : ""}
         </span>
       {/snippet}
       {#snippet actions()}
+        <!-- First in the bar, so the others stay put when it comes and goes. -->
+        {#if shownEntries.length > 0}
+          <SkyButton title="Hide all images" onclick={hideAll}>Hide all</SkyButton>
+        {/if}
         <SkyButton
           active={everythingShown}
           disabled={visibleIndex.length === 0}
-          title="Overlay every shown frame and load all their previews"
+          title={everythingShown ? "Back to what was shown before" : "Show all images"}
           onclick={showEverything}>Show everything</SkyButton
         >
         <SkyButton
@@ -924,6 +1044,11 @@
           active={ui.highQuality}
           title="High quality: show the processed FITS (full dynamic range, heavier) instead of the image export (Q)"
           onclick={() => (ui.highQuality = !ui.highQuality)}>HQ</SkyButton
+        >
+        <SkyButton
+          active={ui.atlasOutlines}
+          title="Outline the images that aren't shown (O)"
+          onclick={() => (ui.atlasOutlines = !ui.atlasOutlines)}>Outlines</SkyButton
         >
       {/snippet}
       {#snippet help()}
@@ -952,21 +1077,23 @@
     </div>
   {/if}
 
-  {#if hoveredEntry && !touring && !cam.isPanning && !helpOpen}
-    <AtlasTooltip entry={hoveredEntry} x={hoverX} y={hoverY} boundsW={cam.w} boundsH={cam.h} />
+  {#if hovered.length > 0 && ui.atlasOutlines && !touring && !cam.isPanning && !helpOpen && !menu}
+    <AtlasTooltip entries={hovered} x={hoverX} y={hoverY} boundsW={cam.w} boundsH={cam.h} />
   {/if}
 
   {#if panelEntry && panelShown}
     <AtlasPanel
       entry={panelEntry}
       size={cacheVersion >= 0 ? sizeQueue.get(panelEntry.nasPath) : undefined}
-      {overlay}
+      {here}
+      shown={shownEntries}
       previewLoading={cacheVersion >= 0 && previews.isLoading(panelEntry.nasPath)}
       fix={fixes[panelEntry.nasPath] ?? NO_FIX}
-      onclose={() => panelEntry && removeFromOverlay(panelEntry.nasPath)}
-      onbringtofront={bringToFront}
-      onremove={removeFromOverlay}
-      onclearall={clearSelection}
+      onclose={deselect}
+      onpick={pickPath}
+      ontoggle={togglePath}
+      onhideall={hideAll}
+      onpoint={(path) => (pointed = path)}
       onfixchange={(fix) => panelEntry && setFix(panelEntry.nasPath, fix)}
       onopen={onframeopen}
       {onshowin3d}
@@ -981,9 +1108,13 @@
 
   {#if touring}
     {#if reel.current}
-      {@const scope = telescopeLabel(reel.current.name, reel.current.telescope)}
+      {@const facts = [
+        telescopeLabel(reel.current.name, reel.current.telescope),
+        reel.current.exposure > 0 && formatDuration(reel.current.exposure),
+      ].filter(Boolean)}
       <div class="tour-caption">
-        {objectKey(reel.current)}{#if scope}<span class="tour-scope"> · {scope}</span>{/if}
+        {objectKey(reel.current)}
+        <span class="tour-facts">{facts.join(" · ")}</span>
       </div>
     {/if}
     <ReelControls
@@ -1028,7 +1159,8 @@
     z-index: 20;
   }
 
-  .tour-scope {
+  .tour-facts {
+    margin-left: 6px;
     font-size: var(--fs-lg);
     font-weight: 400;
     color: var(--text-secondary);

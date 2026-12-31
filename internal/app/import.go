@@ -147,6 +147,7 @@ func (a *App) indexImportedFileWithMeta(c ImportCandidate, dirMeta store.DirMeta
 			FrameType:  store.ClassifyFrameType(c.DestPath),
 		}
 		headerPosition(&frame, hdr)
+		headerLivetime(&frame, hdr)
 		if err := a.store().UpsertFrame(c.DestPath, frame); err != nil {
 			slog.Warn("import: upsert", "path", c.DestPath, "err", err)
 		}

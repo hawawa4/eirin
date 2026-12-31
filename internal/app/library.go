@@ -18,6 +18,8 @@ type LibraryFrame struct {
 	Object     string  `json:"object"`
 	Filter     string  `json:"filter"`
 	ExpTime    float64 `json:"expTime"`
+	Livetime   float64 `json:"livetime"`   // a stack's total exposure, seconds; 0 when unknown
+	StackCount int     `json:"stackCount"` // subs in it; 0 when unknown
 	DateObs    string  `json:"dateObs"`
 	Gain       float64 `json:"gain"`
 	CCDTemp    float64 `json:"ccdTemp"`
@@ -140,6 +142,8 @@ func toLibraryFrame(f store.Frame) LibraryFrame {
 		Object:          f.Object,
 		Filter:          f.Filter,
 		ExpTime:         f.ExpTime,
+		Livetime:        f.Livetime,
+		StackCount:      f.StackCount,
 		DateObs:         f.DateObs,
 		Gain:            f.Gain,
 		CCDTemp:         f.CCDTemp,
