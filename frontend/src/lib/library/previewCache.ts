@@ -29,6 +29,8 @@ export interface DecodedPreview {
   stats: ChannelStats[];
   /** Background-balance gains per channel (see lib/stretchPreview.ts). */
   balance: number[];
+  /** The pixels are a finished picture's own values: linear shows them untouched. */
+  stored: boolean;
   /** Filled lazily by the consumer the first time the histogram is needed. */
   hist: HistBins | null;
 }
@@ -62,6 +64,7 @@ interface RawMeta {
   channels: number;
   stats: ChannelStats[] | null;
   balance: number[] | null;
+  stored: boolean;
   header: fits.FITSHeader | null;
 }
 
@@ -102,6 +105,7 @@ function decodeRaw(path: string, buf: ArrayBuffer): DecodedPreview {
     channels,
     stats: meta.stats ?? [],
     balance: meta.balance ?? [],
+    stored: meta.stored,
     hist: null,
   };
 }

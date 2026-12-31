@@ -45,18 +45,21 @@ export function mtf(m: number, x: number): number {
 
 /**
  * Stretch for `level` (0 = linear … 3 = strong) from per-channel stats and
- * the backend's background-balance gains (ignored when linear).
+ * the backend's background-balance gains (ignored when linear). `stored`: the
+ * values are a finished picture's own, which linear leaves untouched.
  */
 export function computeStretch(
   stats: ChannelStats[],
   balance: number[] | null | undefined,
   level: number,
+  stored = false,
 ): StretchParams {
   const lvl = Math.max(0, Math.min(PRESETS.length - 1, Math.round(level)));
   const preset = PRESETS[lvl];
   const gain = (i: number) => (lvl > 0 && balance && balance[i] > 0 ? balance[i] : 1);
   const gains: [number, number, number] = [gain(0), gain(1), gain(2)];
-  if (stats.length === 0) return { gains, shadows: 0, midtone: 0.5, linear: true };
+  if (stats.length === 0 || (stored && lvl === 0))
+    return { gains, shadows: 0, midtone: 0.5, linear: true };
 
   let med = 0;
   let c0 = 0;

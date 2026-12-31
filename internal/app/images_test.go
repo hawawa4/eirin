@@ -210,6 +210,34 @@ func TestServeRawPreview(t *testing.T) {
 	}
 }
 
+// A frame's type decides how its pixels are served, so changing it changes the
+// answer.
+func TestServeRawPreviewFinishedPicture(t *testing.T) {
+	skipInServer(t)
+	a := newTestApp(t)
+	path := writeTestFITS(t, a, 300, 200)
+	if a.isFinishedPicture(path) {
+		t.Error("a stack was taken for a finished picture")
+	}
+	h := AssetMiddleware(a)(http.NotFoundHandler())
+	tag := func() string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", rawURL(path, "&size=150"), nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body)
+		}
+		return rec.Header().Get("ETag")
+	}
+	before := tag()
+	must(t, a.store().SetFrameType(path, store.FrameTypeProcessed))
+	if !a.isFinishedPicture(path) {
+		t.Error("a processed frame isn't a finished picture")
+	}
+	if tag() == before {
+		t.Error("the ETag didn't change with the frame's type")
+	}
+}
+
 func TestServeRawPreviewDropsAbandonedRequests(t *testing.T) {
 	skipInServer(t)
 	a := newTestApp(t)

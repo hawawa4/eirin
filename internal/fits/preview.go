@@ -27,11 +27,12 @@ type previewImage struct {
 	stats    []ChannelStats
 	gains    []float64
 	rng      normRange
+	stored   bool // see Look.Stored
 }
 
 // look returns how this image's values become 8-bit ones.
 func (pi previewImage) look() Look {
-	return Look{Lo: pi.rng.lo, Scale: pi.rng.scale, Stats: pi.stats, Gains: pi.gains}
+	return Look{Lo: pi.rng.lo, Scale: pi.rng.scale, Stats: pi.stats, Gains: pi.gains, Stored: pi.stored}
 }
 
 // isRawSub reports whether ph describes a raw sub: one plane with a Bayer
@@ -45,8 +46,10 @@ func bayerPattern(ph *primaryHeader) string {
 }
 
 // loadPreviewImage reads and prepares path at most maxSize pixels on its
-// longest side (0 = native size, capped at MaxRenderSize).
-func loadPreviewImage(path string, maxSize int) (previewImage, error) {
+// longest side (0 = native size, capped at MaxRenderSize). A finished picture
+// keeps its stored values (see Look.Stored); anything else gets a white point
+// that suits the stretches.
+func loadPreviewImage(path string, maxSize int, finished bool) (previewImage, error) {
 	if maxSize <= 0 || maxSize > MaxRenderSize {
 		maxSize = MaxRenderSize
 	}
@@ -103,7 +106,16 @@ func loadPreviewImage(path string, maxSize int) (previewImage, error) {
 	for c, ch := range channels {
 		raw[c].Median, raw[c].Sigma = channelMedianSigma(ch)
 	}
-	channels, nr := globalNormalize(channels, balanceGains(raw))
+	var nr normRange
+	stored := false
+	if finished && !rawSub {
+		nr, stored = storedRange(ph, channels)
+	}
+	if stored {
+		nr.apply(channels)
+	} else {
+		channels, nr = globalNormalize(channels, balanceGains(raw))
+	}
 	stats := make([]ChannelStats, len(channels))
 	for c := range raw {
 		stats[c] = nr.stats(raw[c])
@@ -116,6 +128,7 @@ func loadPreviewImage(path string, maxSize int) (previewImage, error) {
 		stats:    stats,
 		gains:    balanceGains(stats),
 		rng:      nr,
+		stored:   stored,
 	}, nil
 }
 
@@ -124,14 +137,15 @@ func loadPreviewImage(path string, maxSize int) (previewImage, error) {
 // native size, capped at MaxRenderSize), stretched at stretchLevel:
 // 0=linear, 1=gentle, 2=normal, 3=strong.
 func RenderFITS(path string, maxSize, stretchLevel int) (image.Image, error) {
-	img, _, err := RenderFITSLook(path, maxSize, stretchLevel)
+	img, _, err := RenderFITSLook(path, maxSize, stretchLevel, false)
 	return img, err
 }
 
 // RenderFITSLook is RenderFITS, also returning the look the image was given,
-// so tiles cut from the full-size pixels (OpenRows) match it.
-func RenderFITSLook(path string, maxSize, stretchLevel int) (image.Image, Look, error) {
-	pi, err := loadPreviewImage(path, maxSize)
+// so tiles cut from the full-size pixels (OpenRows) match it. finished is for
+// processed pictures: at level 0 they are shown exactly as stored.
+func RenderFITSLook(path string, maxSize, stretchLevel int, finished bool) (image.Image, Look, error) {
+	pi, err := loadPreviewImage(path, maxSize, finished)
 	if err != nil {
 		return nil, Look{}, err
 	}
@@ -141,7 +155,7 @@ func RenderFITSLook(path string, maxSize, stretchLevel int) (image.Image, Look, 
 // render stretches the prepared image to 8 bits, flipping it to top-down rows
 // (FITS pixel (0,0) is bottom-left; Go image (0,0) is top-left).
 func (pi previewImage) render(stretchLevel int) image.Image {
-	p := linkedStretch(pi.stats, pi.gains, stretchLevel)
+	p := pi.look().stretch(stretchLevel)
 	w, h := pi.w, pi.h
 	// Large images go through a lookup table per channel: far cheaper than
 	// the stretch per pixel, and fine enough to be exact in 8 bits.
@@ -230,8 +244,11 @@ type RawPreviewMeta struct {
 	Stats    []ChannelStats `json:"stats"`
 	// Balance holds per-channel gains that neutralise the sky background
 	// (all 1 for mono). Applied only when stretching.
-	Balance []float64   `json:"balance"`
-	Header  *FITSHeader `json:"header"`
+	Balance []float64 `json:"balance"`
+	// Stored: the samples are the file's own values (see Look.Stored), so the
+	// linear view has no black point.
+	Stored bool        `json:"stored"`
+	Header *FITSHeader `json:"header"`
 }
 
 // EncodeRawPreview returns the normalised, unstretched preview of path (at
@@ -244,9 +261,10 @@ type RawPreviewMeta struct {
 // uint16 LE (v/65535, v in [0,1]), pixel-interleaved, rows top-down. All
 // channels share one normalisation (black at 0), so the camera's raw colour
 // is kept; the client multiplies by Balance and applies the linked stretch
-// from Stats (see stretch.go and frontend/src/lib/stretchPreview.ts).
-func EncodeRawPreview(path string, maxSize int) ([]byte, error) {
-	pi, err := loadPreviewImage(path, maxSize)
+// from Stats (see stretch.go and frontend/src/lib/stretchPreview.ts). A
+// finished picture keeps its stored values instead (RawPreviewMeta.Stored).
+func EncodeRawPreview(path string, maxSize int, finished bool) ([]byte, error) {
+	pi, err := loadPreviewImage(path, maxSize, finished)
 	if err != nil {
 		return nil, err
 	}
@@ -260,6 +278,7 @@ func EncodeRawPreview(path string, maxSize int) ([]byte, error) {
 		Channels: channels,
 		Stats:    pi.stats[:channels],
 		Balance:  pi.gains[:channels],
+		Stored:   pi.stored,
 		Header:   headerOf(pi.ph),
 	})
 	if err != nil {

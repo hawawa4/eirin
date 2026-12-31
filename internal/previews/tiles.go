@@ -259,7 +259,7 @@ func (s *Service) openRows(key string, r Request) (*fits.Rows, error) {
 	if m, ok := s.meta(key); ok && m.Look != nil && m.Look.Valid() {
 		return fits.OpenRows(r.Path, r.Stretch, *m.Look)
 	}
-	look, err := fits.FITSLook(r.Path) // previewed by an older version, or never
+	look, err := fits.FITSLook(r.Path, r.finished()) // previewed by an older version, or never
 	if err != nil {
 		return nil, err
 	}

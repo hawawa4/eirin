@@ -75,8 +75,9 @@ func TestReadShrunkMatchesDownsampleArea(t *testing.T) {
 func TestOpenRowsMatchesRender(t *testing.T) {
 	for _, nch := range []int{1, 3} {
 		path := writeBandsFITS(t, 300, 170, nch)
-		for stretch := range 4 {
-			img, look, err := RenderFITSLook(path, 0, stretch)
+		for i := range 5 {
+			stretch, finished := i%4, i == 4 // the last: a finished picture, as stored
+			img, look, err := RenderFITSLook(path, 0, stretch, finished)
 			if err != nil {
 				t.Fatal(err)
 			}

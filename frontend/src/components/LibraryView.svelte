@@ -994,6 +994,7 @@
       if (select) select.value = frameByPath.get(path)?.frameType ?? select.value;
       return;
     }
+    forgetPreview(path); // finished pictures are rendered differently
     frames = frames.map((f) => (f.nasPath === path ? { ...f, frameType: newType } : f));
   }
 
