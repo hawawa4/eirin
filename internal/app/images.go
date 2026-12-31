@@ -54,6 +54,12 @@ func AssetMiddleware(a *App) application.Middleware {
 			case PreviewRoute:
 				a.servePreview(w, r)
 				return
+			case TilesRoute:
+				a.serveTiles(w, r)
+				return
+			case TileRoute:
+				a.serveTile(w, r)
+				return
 			case RawPreviewRoute:
 				a.serveRawPreview(w, r)
 				return
@@ -108,32 +114,42 @@ func previewRequest(r *http.Request) (previews.Request, bool) {
 	return req, true
 }
 
-func (a *App) servePreview(w http.ResponseWriter, r *http.Request) {
+// displayRequest answers the checks every display image goes through. ok is
+// false when it has already replied.
+func (a *App) displayRequest(w http.ResponseWriter, r *http.Request) (svc *previews.Service, req previews.Request, ok bool) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
+		return nil, req, false
 	}
-	svc := a.images.Load()
+	svc = a.images.Load()
 	if svc == nil || a.store() == nil {
 		http.Error(w, "not ready", http.StatusServiceUnavailable)
-		return
+		return nil, req, false
 	}
-	req, ok := previewRequest(r)
+	req, ok = previewRequest(r)
 	if !ok {
 		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+		return nil, req, false
 	}
 	// The server serves only the gallery's pictures, by their opaque ids. The
 	// desktop's asset server is reachable from its own webview only.
 	real, ok := a.publicToReal(req.Path)
 	if !ok {
 		http.Error(w, "not in the library", http.StatusNotFound)
-		return
+		return nil, req, false
 	}
 	req.Path = real
 	if err := a.checkServable(req.Path); err != nil {
 		http.Error(w, "not in the library", http.StatusNotFound)
+		return nil, req, false
+	}
+	return svc, req, true
+}
+
+func (a *App) servePreview(w http.ResponseWriter, r *http.Request) {
+	svc, req, ok := a.displayRequest(w, r)
+	if !ok {
 		return
 	}
 

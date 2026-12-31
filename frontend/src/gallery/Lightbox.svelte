@@ -4,6 +4,7 @@
   import { levelFor, previewUrl } from "../lib/images";
   import { pictureFile, hasBoth } from "../lib/pictures";
   import { ui } from "../lib/uiState.svelte";
+  import ZoomStage from "../components/ZoomStage.svelte";
   import { describeImage } from "./describe";
   import type { GalleryImage } from "./types";
 
@@ -27,20 +28,17 @@
   let prev = $derived(index > 0 ? images[index - 1] : null);
   let next = $derived(index < images.length - 1 ? images[index + 1] : null);
 
-  const THUMB_LEVEL = levelFor(320);
   let viewportW = $state(window.innerWidth);
   let viewportH = $state(window.innerHeight);
   /** Sharp on this screen: the longest side the picture can be drawn at. */
   let level = $derived(levelFor(Math.max(viewportW, viewportH)));
 
-  let loaded = $state(false);
-  let failed = $state(false);
-  // A new picture starts blurry (its card's thumbnail, already cached) until
-  // the sharp one has been decoded.
-  $effect(() => {
-    void file.path;
-    loaded = false;
-    failed = false;
+  let zoom = $state(1);
+  let stage: ZoomStage;
+  /** Room for the info below the picture and the arrows beside it. */
+  let insets = $derived.by(() => {
+    const side = Math.min(90, Math.max(8, viewportW * 0.07));
+    return { top: 56, right: side, bottom: 150, left: side };
   });
 
   // The neighbours are fetched ahead, so stepping through is instant.
@@ -79,6 +77,17 @@
       case "Q":
         ui.highQuality = !ui.highQuality;
         break;
+      case "+":
+      case "=":
+        stage.zoomBy(1.5);
+        break;
+      case "-":
+      case "_":
+        stage.zoomBy(1 / 1.5);
+        break;
+      case "0":
+        stage.reset();
+        break;
       case "ArrowLeft":
         step(prev);
         break;
@@ -105,18 +114,6 @@
     }
     e.preventDefault();
   }
-
-  // Swipe sideways to step on touch screens.
-  let touchX: number | null = null;
-  function onTouchStart(e: TouchEvent) {
-    touchX = e.touches.length === 1 ? e.touches[0].clientX : null;
-  }
-  function onTouchEnd(e: TouchEvent) {
-    if (touchX === null) return;
-    const dx = e.changedTouches[0].clientX - touchX;
-    touchX = null;
-    if (Math.abs(dx) > 60) step(dx > 0 ? prev : next);
-  }
 </script>
 
 <svelte:window onkeydown={onKeydown} bind:innerWidth={viewportW} bind:innerHeight={viewportH} />
@@ -131,34 +128,19 @@
   transition:fade={{ duration: 140 }}
 >
   <!-- Clicking the dark around the picture closes it. -->
-  <div class="backdrop" onclick={onclose} role="presentation"></div>
-
-  <div
-    class="stage"
-    ontouchstart={onTouchStart}
-    ontouchend={onTouchEnd}
-    onclick={(e) => e.target === e.currentTarget && onclose()}
-    role="presentation"
-  >
-    <img
-      class="thumb"
-      src={previewUrl(img.imgPath || img.hqPath || img.path, THUMB_LEVEL, 0)}
-      alt=""
-      aria-hidden="true"
-      draggable="false"
+  <div class="stage">
+    <ZoomStage
+      bind:this={stage}
+      bind:zoom
+      path={file.path}
+      picture={img.path}
+      thumb={img.imgPath || img.hqPath || img.path}
+      firstLevel={level}
+      {insets}
+      alt={img.title}
+      onbeside={onclose}
+      onswipe={(d) => step(d > 0 ? next : prev)}
     />
-    {#key file.path + level}
-      <img
-        class="full"
-        class:loaded
-        src={previewUrl(file.path, level, 0)}
-        alt={img.title}
-        draggable="false"
-        onload={() => (loaded = true)}
-        onerror={() => (failed = true)}
-      />
-    {/key}
-    {#if failed}<p class="error" role="alert">Couldn't load this picture.</p>{/if}
   </div>
 
   <button class="nav prev" aria-label="Previous picture" disabled={!prev} onclick={() => step(prev)}
@@ -175,7 +157,8 @@
     onclick={onclose}>✕</button
   >
 
-  <div class="info">
+  <!-- Out of the way while the picture fills the screen. -->
+  <div class="info" class:hidden={zoom > 1}>
     <p class="title">{info.title}</p>
     {#if info.rows.length > 0}
       <dl>
@@ -212,41 +195,9 @@
     background: rgb(0 0 0 / 0.96);
     color: #e8e8ea;
   }
-  .backdrop {
-    position: absolute;
-    inset: 0;
-  }
-
   .stage {
     position: absolute;
-    /* Room for the info bar below on short screens, the arrows on the sides. */
-    inset: 56px 0 0 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 clamp(8px, 7vw, 90px) 150px;
-  }
-  .stage img {
-    position: absolute;
-    max-width: calc(100% - 2 * clamp(8px, 7vw, 90px));
-    max-height: calc(100% - 150px);
-    object-fit: contain;
-    user-select: none;
-    -webkit-user-drag: none;
-  }
-  .thumb {
-    filter: blur(3px);
-  }
-  .full {
-    opacity: 0;
-    transition: opacity 0.25s;
-  }
-  .full.loaded {
-    opacity: 1;
-  }
-  .error {
-    position: relative;
-    color: var(--danger);
+    inset: 0;
   }
 
   .nav,
@@ -312,6 +263,9 @@
     background: linear-gradient(to top, rgb(0 0 0 / 0.92) 55%, transparent);
     text-align: center;
     pointer-events: none;
+  }
+  .info.hidden {
+    visibility: hidden;
   }
   .info > * {
     pointer-events: auto;
@@ -390,11 +344,6 @@
       width: 36px;
       height: 52px;
       font-size: 1.6rem;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .full {
-      transition: none;
     }
   }
 </style>

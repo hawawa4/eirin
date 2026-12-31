@@ -1,7 +1,9 @@
 // ── Atlas renderer ──────────────────────────────────────────────────────────
 
 import type * as app from "$models/app";
-import { polygonBounds, polygonOnScreen } from "./footprint";
+import { imageMap, piecesNeeded, polygonBounds, polygonOnScreen, type ImageMap } from "./footprint";
+import type { Viewport } from "./projection";
+import type { Rect } from "../tiles/pyramid";
 import { drawSky } from "./drawSky";
 import { LABEL_FONT, LABEL_FONT_EMPHASIS, LABEL_FONT_SMALL, type LabelPlacer } from "./labels";
 import { rgba, type AtlasPalette } from "./palette";
@@ -104,7 +106,7 @@ function drawFrame(
 
   const img = state === "selected" ? scene.preview(entry.nasPath) : undefined;
   if (img) {
-    drawImageInFootprint(ctx, img, pts);
+    drawPicture(ctx, scene, entry, img, pts);
     tracePoly(ctx, pts);
     ctx.strokeStyle = strokeFor(pal, state);
     ctx.lineWidth = 1.5;
@@ -181,30 +183,86 @@ function drawMarker(
   ctx.stroke();
 }
 
+const WHOLE: Rect = { x: 0, y: 0, w: 1, h: 1 };
+
 /**
- * Draws the preview so its corners land exactly on the footprint corners
- * (TL, TR, BR, BL). Using the projected corners as an affine frame means the
- * image always matches its outline, including the local tilt of North away
- * from the view centre.
+ * Draws a frame's preview in its footprint, and over it the tiles of a very
+ * large picture that is zoomed in (each in its own true place).
  */
-function drawImageInFootprint(
+function drawPicture(
   ctx: CanvasRenderingContext2D,
+  scene: AtlasScene,
+  entry: app.AtlasIndexEntry,
   img: ImageBitmap,
   pts: [number, number][],
 ) {
-  const [tl, tr, , bl] = pts;
+  const { vp } = scene;
+  const size = scene.size(entry.nasPath);
+  if (!size) return;
+  const at = imageMap(vp, entry, size, scene.rotation(entry));
+  const n = piecesNeeded(pts);
   ctx.save();
   // Shrinking a sharper level than needed (just zoomed out) aliases with the
   // default filter; "high" averages like a mipmap.
   ctx.imageSmoothingQuality = "high";
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      drawPiece(ctx, vp, at, img, WHOLE, { x: x / n, y: y / n, w: 1 / n, h: 1 / n });
+    }
+  }
+  scene.tiles(entry.nasPath)?.draw((bmp, part) => drawPiece(ctx, vp, at, bmp, part, part));
+  ctx.restore();
+}
+
+/**
+ * Draws `piece` of a picture from `img`, which holds its part `held` (both in
+ * fractions of the picture). Three projected corners give an affine frame, so
+ * the piece lands where it belongs, including the local tilt of North away
+ * from the view centre.
+ */
+function drawPiece(
+  ctx: CanvasRenderingContext2D,
+  vp: Viewport,
+  at: ImageMap,
+  img: ImageBitmap,
+  held: Rect,
+  piece: Rect,
+) {
+  const tl = at(piece.x, piece.y);
+  const tr = at(piece.x + piece.w, piece.y);
+  const br = at(piece.x + piece.w, piece.y + piece.h);
+  const bl = at(piece.x, piece.y + piece.h);
+  if (!tl || !tr || !br || !bl || !polygonOnScreen([tl, tr, br, bl], vp, 2)) return;
+  // The piece in image pixels.
+  const kx = img.width / held.w;
+  const ky = img.height / held.h;
+  const sx = (piece.x - held.x) * kx;
+  const sy = (piece.y - held.y) * ky;
+  const sw = piece.w * kx;
+  const sh = piece.h * ky;
+  ctx.save();
   ctx.transform(
-    (tr[0] - tl[0]) / img.width,
-    (tr[1] - tl[1]) / img.width,
-    (bl[0] - tl[0]) / img.height,
-    (bl[1] - tl[1]) / img.height,
+    (tr[0] - tl[0]) / sw,
+    (tr[1] - tl[1]) / sw,
+    (bl[0] - tl[0]) / sh,
+    (bl[1] - tl[1]) / sh,
     tl[0],
     tl[1],
   );
-  ctx.drawImage(img, 0, 0);
+  const width = Math.max(1, Math.hypot(tr[0] - tl[0], tr[1] - tl[1]));
+  if (piece === held) {
+    // A tile: half a pixel larger all round, or its soft edges would let a
+    // line of the preview below through where two of them meet.
+    const over = (0.5 * sw) / width;
+    ctx.drawImage(img, -over, -over, sw + 2 * over, sh + 2 * over);
+  } else if (sw >= img.width) {
+    ctx.drawImage(img, 0, 0);
+  } else {
+    // Each piece runs a little under the next, so no line of sky shows between.
+    const over = 1 + (1.5 * sw) / width;
+    const w = Math.min(sw + over, img.width - sx);
+    const h = Math.min(sh + over, img.height - sy);
+    ctx.drawImage(img, sx, sy, w, h, 0, 0, w, h);
+  }
   ctx.restore();
 }

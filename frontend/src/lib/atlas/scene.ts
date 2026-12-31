@@ -11,6 +11,7 @@ import {
 } from "./footprint";
 import type { SkyScene } from "./drawSky";
 import { project } from "./projection";
+import type { TileSet } from "../tiles/tileSet";
 
 /** Footprints smaller than this (canvas px, long side) are drawn as markers instead. */
 export const MIN_FOOTPRINT_PX = 6;
@@ -29,6 +30,8 @@ export interface AtlasScene extends SkyScene {
   size(path: string): FrameSize | undefined;
   preview(path: string): ImageBitmap | undefined;
   previewLoading(path: string): boolean;
+  /** The tiles of a frame zoomed in past what its preview can show. */
+  tiles(path: string): TileSet | undefined;
   /** Effective rotation (stored rotation + any user orientation fix). */
   rotation(entry: app.AtlasIndexEntry): number;
 }

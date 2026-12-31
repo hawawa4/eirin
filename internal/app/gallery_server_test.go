@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/hawawa4/eirin/internal/gallery"
+	"github.com/hawawa4/eirin/internal/indexer"
 	"github.com/hawawa4/eirin/internal/store"
 )
 
@@ -17,6 +18,9 @@ import (
 // by its opaque id. It publishes a gallery containing that one file.
 func publicPath(a *App, real string) string {
 	frame := store.Frame{NasPath: real, FrameType: store.FrameTypeImage, Public: true}
+	if indexer.IsFitsFile(real) {
+		frame.FrameType = store.FrameTypeProcessed
+	}
 	a.snapshots.gallery.state.Store(buildGallery(gallery.Default(), []store.Frame{frame}, nil, nil))
 	return gallery.PublicPath(real)
 }

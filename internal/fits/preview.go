@@ -26,6 +26,22 @@ type previewImage struct {
 	w, h     int
 	stats    []ChannelStats
 	gains    []float64
+	rng      normRange
+}
+
+// look returns how this image's values become 8-bit ones.
+func (pi previewImage) look() Look {
+	return Look{Lo: pi.rng.lo, Scale: pi.rng.scale, Stats: pi.stats, Gains: pi.gains}
+}
+
+// isRawSub reports whether ph describes a raw sub: one plane with a Bayer
+// pattern, shown debayered at half its size.
+func isRawSub(ph *primaryHeader) bool {
+	return bayerPattern(ph) != "" && (len(ph.axes) < 3 || ph.axes[2] <= 1)
+}
+
+func bayerPattern(ph *primaryHeader) string {
+	return strings.ToUpper(strings.TrimSpace(cardStr(ph.hdr, "BAYERPAT", "COLORTYP")))
 }
 
 // loadPreviewImage reads and prepares path at most maxSize pixels on its
@@ -34,40 +50,47 @@ func loadPreviewImage(path string, maxSize int) (previewImage, error) {
 	if maxSize <= 0 || maxSize > MaxRenderSize {
 		maxSize = MaxRenderSize
 	}
-	ph, pixels, err := readPixels(path)
+	ph, err := readPrimaryHeader(path)
 	if err != nil {
 		return previewImage{}, err
 	}
 	if len(ph.axes) < 2 {
 		return previewImage{}, fmt.Errorf("not a 2D image")
 	}
-
 	w, h := ph.axes[0], ph.axes[1]
-	nch := 1
-	if len(ph.axes) >= 3 {
-		nch = max(1, ph.axes[2])
-	}
+	outW, outH := fitSize(w, h, maxSize)
+	rawSub := isRawSub(ph)
 
 	var channels [][]float32
-	bayerpat := strings.ToUpper(strings.TrimSpace(cardStr(ph.hdr, "BAYERPAT", "COLORTYP")))
-	isRawSub := bayerpat != "" && nch == 1
-	if isRawSub {
-		r, g, b, dw, dh := debayerBlocks(pixels, w, h, bayerpat)
-		w, h = dw, dh
-		channels = [][]float32{r, g, b}
+	if !rawSub && max(w, h) > MaxRenderSize {
+		// Too big to hold: shrunk while it is read.
+		channels, err = readShrunk(path, ph, outW, outH)
+		if err != nil {
+			return previewImage{}, err
+		}
 	} else {
-		planeSize := w * h
-		channels = make([][]float32, nch)
-		for c := range nch {
-			channels[c] = pixels[c*planeSize : (c+1)*planeSize]
+		var pixels []float32
+		ph, pixels, err = readPixels(path)
+		if err != nil {
+			return previewImage{}, err
+		}
+		if rawSub {
+			r, g, b, dw, dh := debayerBlocks(pixels, w, h, bayerPattern(ph))
+			w, h = dw, dh
+			outW, outH = fitSize(w, h, maxSize)
+			channels = [][]float32{r, g, b}
+		} else {
+			planeSize := w * h
+			channels = make([][]float32, ph.planes())
+			for c := range channels {
+				channels[c] = pixels[c*planeSize : (c+1)*planeSize]
+			}
+		}
+		for c := range channels {
+			channels[c] = downsampleArea(channels[c], w, h, outW, outH)
 		}
 	}
-
-	outW, outH := fitSize(w, h, maxSize)
-	for c := range channels {
-		channels[c] = downsampleArea(channels[c], w, h, outW, outH)
-	}
-	if isRawSub {
+	if rawSub {
 		// Smoothing after downscaling is ~4× cheaper; scale the radius so it
 		// covers the same patch of sky.
 		radius := max(1, int(math.Round(float64(chromaRadius)*float64(outW)/float64(w))))
@@ -92,6 +115,7 @@ func loadPreviewImage(path string, maxSize int) (previewImage, error) {
 		h:        outH,
 		stats:    stats,
 		gains:    balanceGains(stats),
+		rng:      nr,
 	}, nil
 }
 
@@ -100,11 +124,18 @@ func loadPreviewImage(path string, maxSize int) (previewImage, error) {
 // native size, capped at MaxRenderSize), stretched at stretchLevel:
 // 0=linear, 1=gentle, 2=normal, 3=strong.
 func RenderFITS(path string, maxSize, stretchLevel int) (image.Image, error) {
+	img, _, err := RenderFITSLook(path, maxSize, stretchLevel)
+	return img, err
+}
+
+// RenderFITSLook is RenderFITS, also returning the look the image was given,
+// so tiles cut from the full-size pixels (OpenRows) match it.
+func RenderFITSLook(path string, maxSize, stretchLevel int) (image.Image, Look, error) {
 	pi, err := loadPreviewImage(path, maxSize)
 	if err != nil {
-		return nil, err
+		return nil, Look{}, err
 	}
-	return pi.render(stretchLevel), nil
+	return pi.render(stretchLevel), pi.look(), nil
 }
 
 // render stretches the prepared image to 8 bits, flipping it to top-down rows

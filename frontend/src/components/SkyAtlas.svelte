@@ -7,7 +7,7 @@
   import { isModalOpen, isTypingTarget } from "../lib/keys";
   import { fromTangent } from "../lib/atlas/projection";
   import { SkyCamera } from "../lib/atlas/camera.svelte";
-  import { frameExtentDeg, polygonOnScreen } from "../lib/atlas/footprint";
+  import { frameExtentDeg, imageInView, polygonOnScreen } from "../lib/atlas/footprint";
   import { fitView, type FitTarget } from "../lib/atlas/fit";
   import { drawScene } from "../lib/atlas/draw";
   import { frameShape, framesNeedingSize, hitTest, type AtlasScene } from "../lib/atlas/scene";
@@ -18,7 +18,9 @@
   import { atlasPalette, paletteCssVars } from "../lib/atlas/palette";
   import type { Theme } from "../lib/types";
   import { PreviewCache, type PreviewTarget } from "../lib/atlas/previews";
-  import { levelFor } from "../lib/images";
+  import { DeepZoom, type DeepTarget } from "../lib/atlas/deepZoom";
+  import { LEVELS, NATIVE, levelFor } from "../lib/images";
+  import { pictureFile } from "../lib/pictures";
   import {
     atlasEntryFor,
     buildObjectGroups,
@@ -164,6 +166,7 @@
     (entry, err) => toast.error(`Couldn't load preview for ${entry.name}: ${String(err)}`),
     () => ui.highQuality,
   );
+  const deepZoom = new DeepZoom(() => cacheVersion++);
   let sizesBusy = $derived(cacheVersion >= 0 ? sizeQueue.busy : 0);
   let previewsBusy = $derived(cacheVersion >= 0 ? previews.loadingCount : 0);
 
@@ -183,6 +186,7 @@
       size: (p) => sizeQueue.get(p),
       preview: (p) => previews.get(p),
       previewLoading: (p) => previews.isLoading(p),
+      tiles: (p) => deepZoom.get(p),
       rotation: (e) => effectiveRotation(e, f[e.nasPath]),
     };
   });
@@ -211,9 +215,11 @@
   /**
    * What each overlaid frame should show: the preview level matching its
    * longest side on screen (sharper as the user zooms in), on-screen frames
-   * nearest the centre first. Off-screen frames keep a small level.
+   * nearest the centre first. Off-screen frames keep a small level. Past the
+   * largest level a very large picture gets tiles over it.
    */
-  function previewTargets(): PreviewTarget[] {
+  function syncPreviews() {
+    const deep: DeepTarget[] = [];
     const ranked = overlay.map((entry) => {
       const shape = frameShape(scene, entry);
       if (shape?.kind !== "poly" || !polygonOnScreen(shape.pts, vp, 0)) {
@@ -231,10 +237,32 @@
       };
     });
     ranked.sort((a, b) => a.rank - b.rank);
-    return ranked.map(({ entry, level }) => ({ entry, level }));
+    const targets = ranked.map(({ entry, level }): PreviewTarget => {
+      const size = sizeQueue.get(entry.nasPath);
+      if (level !== NATIVE || !size) return { entry, level };
+      const file = pictureFile(entry, ui.highQuality).path || entry.nasPath;
+      deep.push({
+        frame: entry.nasPath,
+        file,
+        view: imageInView(vp, entry, size, scene.rotation(entry)),
+        width: ((size.width * entry.pixelScale) / 3600) * vp.ppd * dpr,
+      });
+      return {
+        entry,
+        level: deepZoom.untiled(entry.nasPath, file) ? NATIVE : LEVELS[LEVELS.length - 1],
+      };
+    });
+    syncedPpd = vp.ppd;
+    lastSync = performance.now();
+    previews.sync(targets);
+    deepZoom.sync(deep);
   }
 
-  // Previews follow the overlay at once, and the camera once it settles.
+  // Previews follow the overlay at once, and the camera once its zoom settles;
+  // while it only pans, now and then, so tiles keep coming in.
+  const SETTLE_MS = 150;
+  let syncedPpd = 0;
+  let lastSync = 0;
   let previewTimer: ReturnType<typeof setTimeout> | null = null;
   let syncedOverlay: app.AtlasIndexEntry[] | null = null;
   $effect(() => {
@@ -245,11 +273,12 @@
     if (previewTimer) clearTimeout(previewTimer);
     if (o !== syncedOverlay) {
       syncedOverlay = o;
-      untrack(() => previews.sync(previewTargets()));
+      untrack(syncPreviews);
       return;
     }
     if (!active) return;
-    previewTimer = setTimeout(() => previews.sync(previewTargets()), 150);
+    const wait = vp.ppd === syncedPpd ? lastSync + SETTLE_MS - performance.now() : SETTLE_MS;
+    previewTimer = setTimeout(syncPreviews, Math.max(0, wait));
   });
 
   // The high quality switch: each picture swaps to its other file once that has loaded.
@@ -260,7 +289,7 @@
     syncedHq = hq;
     untrack(() => {
       previews.refile();
-      previews.sync(previewTargets());
+      syncPreviews();
     });
   });
 
@@ -410,7 +439,7 @@
       previews.retry(e.nasPath);
       if (!everythingShown) {
         overlayPaths = [e.nasPath];
-        previews.sync(previewTargets());
+        syncPreviews();
       }
       sizeQueue.request([e.nasPath, ...framesNeedingSize(scene)]);
     });
@@ -741,6 +770,7 @@
     untrack(() => {
       sizeQueue.reset();
       previews.clear();
+      deepZoom.clear();
       overlayPaths = [];
       focus = null;
       fixes = {};
