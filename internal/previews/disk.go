@@ -3,17 +3,22 @@ package previews
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/hawawa4/eirin/internal/fits"
 )
 
 // diskCache keeps rendered levels under dir/<key>/, one directory per source
-// version (path, size, mtime, stretch): meta.json plus <level>.jpg files.
+// version (path, size, mtime, stretch): meta.json plus <level>.jpg files, and
+// for a very large picture its tiles (tiles.go).
 // Whole directories are evicted, least recently used first, once the total
 // exceeds maxBytes.
 type diskCache struct {
@@ -35,12 +40,21 @@ type diskEntry struct {
 type meta struct {
 	Width  int `json:"width"`
 	Height int `json:"height"`
+	// Look is how the FITS was stretched, for its tiles (see tiles.go).
+	Look *fits.Look `json:"look,omitempty"`
 }
 
 func (m meta) long() int { return max(m.Width, m.Height) }
 
 // touchEvery limits how often a hit rewrites a directory's mtime (its LRU stamp).
 const touchEvery = time.Hour
+
+// Files being written carry tmpPrefix; one untouched for tmpStale was left
+// behind.
+const (
+	tmpPrefix = ".tmp-"
+	tmpStale  = time.Hour
+)
 
 func openDiskCache(dir string, maxBytes int64) (*diskCache, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -62,9 +76,16 @@ func openDiskCache(dir string, maxBytes int64) (*diskCache, error) {
 		e := &diskEntry{used: info.ModTime()}
 		files, _ := os.ReadDir(filepath.Join(dir, d.Name()))
 		for _, f := range files {
-			if fi, err := f.Info(); err == nil {
-				e.bytes += fi.Size()
+			fi, err := f.Info()
+			if err != nil {
+				continue
 			}
+			// A file still being written when Eirin was stopped.
+			if strings.HasPrefix(f.Name(), tmpPrefix) && time.Since(fi.ModTime()) > tmpStale {
+				os.Remove(filepath.Join(dir, d.Name(), f.Name()))
+				continue
+			}
+			e.bytes += fi.Size()
 		}
 		c.entries[d.Name()] = e
 		c.total += e.bytes
@@ -123,15 +144,28 @@ func (c *diskCache) touch(key string) {
 
 // write stores one file of key's directory atomically (temp file + rename).
 func (c *diskCache) write(key, name string, data []byte) error {
+	return c.writeFrom(key, name, func(w io.Writer) error {
+		_, err := w.Write(data)
+		return err
+	})
+}
+
+// writeFrom is write for a file that is produced bit by bit.
+func (c *diskCache) writeFrom(key, name string, fill func(io.Writer) error) error {
 	dir := filepath.Join(c.dir, key)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	tmp, err := os.CreateTemp(dir, tmpPrefix+"*")
 	if err != nil {
 		return err
 	}
-	if _, err := tmp.Write(data); err != nil {
+	err = fill(tmp)
+	var size int64
+	if err == nil {
+		size, err = tmp.Seek(0, io.SeekCurrent)
+	}
+	if err != nil {
 		tmp.Close()
 		os.Remove(tmp.Name())
 		return err
@@ -150,9 +184,9 @@ func (c *diskCache) write(key, name string, data []byte) error {
 		e = &diskEntry{}
 		c.entries[key] = e
 	}
-	e.bytes += int64(len(data))
+	e.bytes += size
 	e.used = time.Now()
-	c.total += int64(len(data))
+	c.total += size
 	c.mu.Unlock()
 	return nil
 }
@@ -180,11 +214,12 @@ func (c *diskCache) unpin(key string) {
 	c.mu.Unlock()
 }
 
-// fuller reports whether the cache holds more than share of its budget.
-func (c *diskCache) fuller(share float64) bool {
+// fuller reports whether the cache would hold more than share of its budget
+// with extra bytes added.
+func (c *diskCache) fuller(share float64, extra int64) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.maxBytes > 0 && float64(c.total) > share*float64(c.maxBytes)
+	return c.maxBytes > 0 && float64(c.total+extra) > share*float64(c.maxBytes)
 }
 
 // prune removes least recently used directories until the cache is back

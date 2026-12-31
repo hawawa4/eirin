@@ -67,6 +67,10 @@ type Service struct {
 	jobs  map[string]*job
 	metas map[string]meta
 
+	tileJobs map[string]*tileJob
+	tiles    map[string]*tileIndex
+	sizes    map[string]meta // uncapped
+
 	userJobs atomic.Int32 // renders started by requests, not by Warm
 	running  sync.WaitGroup // jobs, which outlive the request that started them
 }
@@ -79,6 +83,10 @@ func New(dir string, maxBytes int64) *Service {
 		sem:   make(chan struct{}, renderSlots),
 		jobs:  map[string]*job{},
 		metas: map[string]meta{},
+
+		tileJobs: map[string]*tileJob{},
+		tiles:    map[string]*tileIndex{},
+		sizes:    map[string]meta{},
 	}
 	if dir != "" {
 		d, err := openDiskCache(dir, maxBytes)
@@ -178,8 +186,8 @@ func (s *Service) cached(key string, level int) ([]byte, bool) {
 	return b, ok
 }
 
-// Warm renders every level of each request that isn't on disk yet, one at a
-// time and only while no viewer is waiting for a render, until ctx is done.
+// Warm renders every level of each request that isn't on disk yet, and the
+// tiles of the very large ones, one at a time and only while no viewer is waiting for a render, until ctx is done.
 // It stops early rather than fill the disk cache past warmShare of its
 // budget, so warming never evicts what it (or a viewer) cached before.
 func (s *Service) Warm(ctx context.Context, reqs []Request) {
@@ -188,7 +196,7 @@ func (s *Service) Warm(ctx context.Context, reqs []Request) {
 	}
 	done, failed := 0, 0
 	for _, r := range reqs {
-		if s.disk.fuller(warmShare) {
+		if s.disk.fuller(warmShare, 0) {
 			slog.Info("previews: warm-up stopped, the cache is nearly full",
 				"cache", s.disk.String(), "hint", "raise EIRIN_PREVIEW_CACHE_MB to keep more")
 			break
@@ -204,24 +212,58 @@ func (s *Service) Warm(ctx context.Context, reqs []Request) {
 			return
 		}
 		key, _, err := source(r)
-		if err != nil || s.complete(key) {
+		if err != nil {
 			continue
 		}
-		j := s.startJob(key, r, false)
-		select {
-		case <-ctx.Done():
-			return
-		case <-j.done:
-		}
-		if j.err != nil {
-			failed++
-		} else {
+		if !s.complete(key) {
+			j := s.startJob(key, r, false)
+			select {
+			case <-ctx.Done():
+				return
+			case <-j.done:
+			}
+			if j.err != nil {
+				failed++
+				continue
+			}
 			done++
+		}
+		if !s.warmTiles(ctx, key, r) {
+			return
 		}
 	}
 	if done+failed > 0 {
 		slog.Info("previews: warmed", "rendered", done, "failed", failed, "cache", s.disk.String())
 	}
+}
+
+// warmTiles makes the tiles of a rendered picture that should have some, if
+// they fit in Warm's share of the cache. It returns false when ctx is done.
+func (s *Service) warmTiles(ctx context.Context, key string, r Request) bool {
+	if m, ok := s.meta(key); !ok || m.long() < fits.MaxRenderSize {
+		return true // shown at its full size already
+	}
+	m, err := s.fullSize(key, r)
+	if err != nil {
+		return true
+	}
+	size := s.tileBytes(m)
+	if size == 0 || s.disk.fuller(warmShare, size) {
+		return true
+	}
+	if _, ok := s.tileIndex(key); ok {
+		return true
+	}
+	j := s.startTileJob(key, r, false)
+	select {
+	case <-ctx.Done():
+		return false
+	case <-j.done:
+	}
+	if j.err != nil {
+		slog.Warn("previews: tiles", "path", r.Path, "err", j.err)
+	}
+	return true
 }
 
 // complete reports whether every level of key is on disk.
@@ -349,17 +391,21 @@ func (s *Service) run(key string, r Request, j *job, user bool) {
 func (s *Service) render(key string, r Request, j *job) error {
 	start := time.Now()
 	var img image.Image
+	var look fits.Look
 	var err error
 	if r.Raster {
 		img, err = fits.RenderRaster(r.Path, Native)
 	} else {
-		img, err = fits.RenderFITS(r.Path, Native, r.Stretch)
+		img, look, err = fits.RenderFITSLook(r.Path, Native, r.Stretch)
 	}
 	if err != nil {
 		return err
 	}
 	b := img.Bounds()
 	m := meta{Width: b.Dx(), Height: b.Dy()}
+	if look.Valid() {
+		m.Look = &look
+	}
 
 	// The whole pyramid is cheap next to the render: each level is shrunk
 	// from the next larger one.

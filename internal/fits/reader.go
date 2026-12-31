@@ -146,6 +146,16 @@ func decodePixels(r io.Reader, bitpix, n int, bscale, bzero float64) ([]float32,
 	if n <= 0 {
 		return nil, fmt.Errorf("image has zero pixels")
 	}
+	out := make([]float32, n)
+	if err := decodePixelsInto(r, bitpix, out, bscale, bzero); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// decodePixelsInto is decodePixels filling out.
+func decodePixelsInto(r io.Reader, bitpix int, out []float32, bscale, bzero float64) error {
+	n := len(out)
 	size := bitpix / 8
 	if size < 0 {
 		size = -size
@@ -165,16 +175,15 @@ func decodePixels(r io.Reader, bitpix, n int, bscale, bzero float64) ([]float32,
 	case -64:
 		conv = func(b []byte) float64 { return math.Float64frombits(binary.BigEndian.Uint64(b)) }
 	default:
-		return nil, fmt.Errorf("unsupported BITPIX %d", bitpix)
+		return fmt.Errorf("unsupported BITPIX %d", bitpix)
 	}
 
-	out := make([]float32, n)
 	identity := bscale == 1 && bzero == 0
-	buf := make([]byte, (1<<20)/size*size)
+	buf := make([]byte, min(1<<20, n*size)/size*size)
 	for i := 0; i < n; {
 		chunk := buf[:min(len(buf), (n-i)*size)]
 		if _, err := io.ReadFull(r, chunk); err != nil {
-			return nil, err
+			return err
 		}
 		if bitpix == -32 && identity {
 			// The common case (stacks, processed images): no float64 detour.
@@ -189,5 +198,5 @@ func decodePixels(r io.Reader, bitpix, n int, bscale, bzero float64) ([]float32,
 			i++
 		}
 	}
-	return out, nil
+	return nil
 }

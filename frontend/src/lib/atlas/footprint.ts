@@ -11,7 +11,8 @@
 // On our East-left / North-up canvas that is exactly ctx.rotate(+R).
 
 import type * as app from "$models/app";
-import { DEG, fromTangent, project, type Viewport } from "./projection";
+import type { Rect } from "../tiles/pyramid";
+import { DEG, fromTangent, project, toTangent, unproject, type Viewport } from "./projection";
 
 export interface FrameSize {
   width: number;
@@ -35,6 +36,88 @@ export function pixelToSky(
   const xi = s * (-Math.cos(r) * u + Math.sin(r) * v);
   const eta = s * (-Math.sin(r) * u - Math.cos(r) * v);
   return fromTangent(entry.ra, entry.dec, xi, eta);
+}
+
+/** Image pixel offset (u, v) from the frame centre of a sky position; the inverse of pixelToSky. */
+export function skyToPixel(
+  entry: app.AtlasIndexEntry,
+  rotationDeg: number,
+  ra: number,
+  dec: number,
+): [number, number] | null {
+  const t = toTangent(entry.ra, entry.dec, ra, dec);
+  if (!t) return null;
+  const s = entry.pixelScale / 3600;
+  const r = rotationDeg * DEG;
+  return [
+    (-Math.cos(r) * t[0] - Math.sin(r) * t[1]) / s,
+    (Math.sin(r) * t[0] - Math.cos(r) * t[1]) / s,
+  ];
+}
+
+/**
+ * Canvas position of any point of the image, given in fractions of its size
+ * from the top left; null when it falls behind the projection plane.
+ */
+export type ImageMap = (fx: number, fy: number) => [number, number] | null;
+
+export function imageMap(
+  vp: Viewport,
+  entry: app.AtlasIndexEntry,
+  sz: FrameSize,
+  rotationDeg: number,
+): ImageMap {
+  return (fx, fy) => {
+    const [ra, dec] = pixelToSky(entry, rotationDeg, (fx - 0.5) * sz.width, (fy - 0.5) * sz.height);
+    return project(vp, ra, dec);
+  };
+}
+
+/** The part of the image in view, in fractions of its size (the whole when it can't be told). */
+export function imageInView(
+  vp: Viewport,
+  entry: app.AtlasIndexEntry,
+  sz: FrameSize,
+  rotationDeg: number,
+): Rect {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  // Straight lines stay straight between the two planes, so the view's
+  // corners are the extremes.
+  for (const [x, y] of [
+    [0, 0],
+    [vp.w, 0],
+    [vp.w, vp.h],
+    [0, vp.h],
+  ]) {
+    const p = skyToPixel(entry, rotationDeg, ...unproject(vp, x, y));
+    if (!p) return { x: 0, y: 0, w: 1, h: 1 };
+    xs.push(p[0] / sz.width + 0.5);
+    ys.push(p[1] / sz.height + 0.5);
+  }
+  const x0 = Math.max(0, Math.min(...xs));
+  const y0 = Math.max(0, Math.min(...ys));
+  return {
+    x: x0,
+    y: y0,
+    w: Math.max(0, Math.min(1, Math.max(...xs)) - x0),
+    h: Math.max(0, Math.min(1, Math.max(...ys)) - y0),
+  };
+}
+
+/** Most pieces per side a picture is drawn in. */
+const MAX_PIECES = 64;
+
+/**
+ * How many pieces per side a picture must be drawn in for each to be placed
+ * to within half a pixel. A flat drawing only fits the sky near the middle of
+ * the view: a 15°×20° mosaic is off by 1° at its far corner. `pts` are the
+ * footprint corners (TL, TR, BR, BL).
+ */
+export function piecesNeeded(pts: [number, number][]): number {
+  const [tl, tr, br, bl] = pts;
+  const off = Math.hypot(tr[0] + bl[0] - tl[0] - br[0], tr[1] + bl[1] - tl[1] - br[1]);
+  return Math.min(MAX_PIECES, Math.max(1, Math.ceil(Math.sqrt(off / 0.5))));
 }
 
 /**
