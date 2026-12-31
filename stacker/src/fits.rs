@@ -524,6 +524,12 @@ fn build_header_bytes(
                 }
             }
         }
+        // Without these, Siril 1.4.4 writes a pixel size of 1e-9 µm when it solves and saves the
+        // stack, and runs out of memory on the next solve.
+        for key in ["XBINNING", "YBINNING"] {
+            let binning = rh.get_f64(key).filter(|b| *b >= 1.0).unwrap_or(1.0);
+            push_card(&mut hdr, &fmt_int_card(key, binning.round() as usize));
+        }
         for h in &rh.history {
             push_card(&mut hdr, &format!("HISTORY {h}"));
         }
@@ -686,6 +692,8 @@ mod tests {
         assert_eq!(img.header.get_str("TELESCOP"), None);
         assert_eq!(img.header.get_f64("STACKCNT"), Some(10.0));
         assert_eq!(img.header.get_f64("LIVETIME"), Some(300.0));
+        assert_eq!(img.header.get_f64("XBINNING"), Some(1.0));
+        assert_eq!(img.header.get_f64("YBINNING"), Some(1.0));
         assert!((img.data[0] - 0.1).abs() < 1e-6);
         assert!((img.data[11] - 0.6).abs() < 1e-6);
         let _ = fs::remove_dir_all(&dir);

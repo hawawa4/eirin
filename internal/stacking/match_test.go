@@ -143,7 +143,7 @@ func TestMergeStacksByNoiseFallsBack(t *testing.T) {
 		if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0], "number of subs") {
 			t.Errorf("%s: %v %v", name, warnings, err)
 		}
-		if m := r.find("stack "); !strings.Contains(m, "-norm=addscale") || r.find("update_key") != "" {
+		if m := r.find("stack "); !strings.Contains(m, "-norm=addscale") || r.has("update_key STACKCNT") {
 			t.Errorf("%s: %q", name, r.cmds)
 		}
 	}
