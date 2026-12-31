@@ -36,6 +36,10 @@ export interface FrameState {
   fov: number;
   camPos: Vec3;
   focus: Vec3;
+  /** Light years a second, while the user moves (else zero). */
+  velocity: Vec3;
+  /** 0 while the view keeps its own centre … 1 once the user has flown off. */
+  adrift: number;
   camera: THREE.PerspectiveCamera;
   layers: LayerToggles;
 }

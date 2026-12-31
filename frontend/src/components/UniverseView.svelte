@@ -3,7 +3,7 @@
   // step outside to see a globe, then zoom out until every target sits at its
   // true distance from the Sun. The engine (three.js) lives in
   // lib/universe/renderer.ts and is loaded only when this view first opens.
-  import { onMount, untrack } from "svelte";
+  import { onMount, untrack, type ComponentProps } from "svelte";
   import { Events } from "@wailsio/runtime";
   import type * as app from "$models/app";
   import { GetUniverse, SetObjectDistance } from "$app";
@@ -11,7 +11,9 @@
   import { toast } from "../lib/toast.svelte";
   import { ui } from "../lib/uiState.svelte";
   import type { Theme } from "../lib/types";
-  import { formatLy, type Vec3 } from "../lib/universe/coords";
+  import { GC, SUN, dist3, formatLy } from "../lib/universe/coords";
+  import { MoveKeys } from "../lib/universe/moveKeys";
+  import { CATEGORY_LABEL, categoryCss, type Category } from "../lib/universe/palette";
   import { STOPS, type StopName } from "../lib/universe/zoom";
   import { DEFAULT_LAYERS, type LayerToggles } from "../lib/universe/layers/types";
   import type { Cloud } from "../lib/universe/layers/disc";
@@ -21,6 +23,7 @@
   import LayersMenu from "./universe/LayersMenu.svelte";
   import Minimap from "./universe/Minimap.svelte";
   import PictureViewer from "./universe/PictureViewer.svelte";
+  import HelpPopover from "./atlas/HelpPopover.svelte";
 
   interface Props {
     rootPath: string;
@@ -74,8 +77,10 @@
     half: 0,
     stop: "sky",
     focusKey: null,
-    focus: [0, 0, 0] as Vec3,
+    focus: SUN,
     yaw: 0,
+    away: false,
+    speed: 0,
   });
   let layers = $state<LayerToggles>({ ...DEFAULT_LAYERS, ...(ui.universe?.layers ?? {}) });
 
@@ -108,7 +113,8 @@
 
   function saveView() {
     if (!engine) return;
-    ui.universe = { ...engine.getView(), layers: { ...layers } };
+    const v = engine.getView();
+    ui.universe = { ...v, at: v.at ? [...v.at] : null, layers: { ...layers } };
   }
 
   // Keep the engine in step with props and state.
@@ -217,9 +223,7 @@
     }
     pendingPicture = null;
     selectedKey = t.key;
-    // Unfold first when the target has a distance, so the flight makes sense.
-    if (t.distanceLy > 0 && info.t < 0.5) engine.goToStop("universe");
-    setTimeout(() => engine?.focusTarget(t.key), info.t < 0.5 && t.distanceLy > 0 ? 900 : 0);
+    engine.focusTarget(t.key, true);
   }
 
   function goTo(stop: StopName) {
@@ -242,10 +246,24 @@
     group: string | null;
     chip: boolean;
     photo: boolean;
+    /** The right button slides the view instead of turning it. */
+    pan: boolean;
   } | null = null;
   let moved = false;
   let lastClick = { key: "", time: 0 };
-  let pinchDist = 0;
+  /** Two fingers: how far apart they are, and their middle. */
+  let pinch = { d: 0, x: 0, y: 0 };
+
+  function pinchOf() {
+    const [a, b] = [...pointers.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  }
+
+  /** A point of the window in the canvas's own pixels. */
+  function local(x: number, y: number) {
+    const r = root.getBoundingClientRect();
+    return { x: x - r.left, y: y - r.top };
+  }
 
   function hitOf(target: EventTarget | null) {
     const el = target instanceof Element ? target : null;
@@ -260,16 +278,15 @@
   }
 
   function onpointerdown(e: PointerEvent) {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
+    if (e.button !== 0 && e.button !== 2 && e.pointerType === "mouse") return;
     if (viewing || (e.target as Element).closest(".chrome")) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     root.setPointerCapture(e.pointerId);
     if (pointers.size === 1) {
-      downAt = { x: e.clientX, y: e.clientY, ...hitOf(e.target) };
+      downAt = { x: e.clientX, y: e.clientY, ...hitOf(e.target), pan: e.button === 2 };
       moved = false;
     } else if (pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      pinch = pinchOf();
       moved = true;
     }
   }
@@ -282,15 +299,17 @@
     p.x = e.clientX;
     p.y = e.clientY;
     if (pointers.size === 2) {
-      const [a, b] = [...pointers.values()];
-      const d = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinchDist > 0 && d > 0) engine?.zoomBy(-Math.log2(d / pinchDist) * 0.9);
-      pinchDist = d;
+      const now = pinchOf();
+      engine?.pan(now.x - pinch.x, now.y - pinch.y);
+      if (pinch.d > 0 && now.d > 0)
+        engine?.zoomBy(-Math.log10(now.d / pinch.d), local(now.x, now.y));
+      pinch = now;
       return;
     }
     if (downAt && !moved && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 4) return;
     moved = true;
-    engine?.drag(dx, dy);
+    if (downAt?.pan) engine?.pan(dx, dy);
+    else engine?.drag(dx, dy);
   }
 
   function onpointerup(e: PointerEvent) {
@@ -298,7 +317,7 @@
     if (pointers.size > 0) return;
     const d = downAt;
     downAt = null;
-    if (!d || moved) return;
+    if (!d || moved || d.pan) return;
     if (d.group) {
       engine?.openGroup(d.group as "mw" | "lg");
       return;
@@ -342,29 +361,57 @@
   function onwheel(e: WheelEvent) {
     if (viewing || (e.target as Element).closest(".chrome")) return;
     e.preventDefault();
-    const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
-    engine?.zoomBy(px * 0.0014);
+    // With Shift held (warp) the browser reports the wheel as sideways.
+    const d = e.deltaY || e.deltaX;
+    const px = e.deltaMode === 1 ? d * 16 : e.deltaMode === 2 ? d * 400 : d;
+    engine?.zoomBy(px * 0.0014, local(e.clientX, e.clientY));
   }
 
   // ── Keyboard ──────────────────────────────────────────────────────────────
-  const TURN = (8 * Math.PI) / 180;
+  const keys = new MoveKeys();
+  let helpOpen = $state(false);
+
+  function steer() {
+    engine?.setControls(keys.steer, keys.turn);
+  }
+
+  /** Nothing stays held while the view can't hear the key go up. */
+  function letGo() {
+    keys.clear();
+    steer();
+  }
+
+  $effect(() => {
+    if (!active || viewTarget) untrack(letGo);
+  });
+
+  function onkeyup(e: KeyboardEvent) {
+    if (keys.lift(e.code, e.shiftKey)) steer();
+  }
 
   function onkeydown(e: KeyboardEvent) {
     if (!active || !engine || isTypingTarget(e) || isModalOpen()) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (keys.press(e.code, e.shiftKey)) {
+      if (!e.repeat) steer();
+      e.preventDefault();
+      return;
+    }
+    if (e.key === "Shift") {
+      if (!e.repeat) steer();
+      return;
+    }
     const stops: Record<string, StopName> = { "1": "sky", "2": "globe", "3": "universe" };
     let handled = true;
     if (stops[e.key]) goTo(stops[e.key]);
     else if (e.key === "+" || e.key === "=") engine.zoomBy(-0.25);
     else if (e.key === "-" || e.key === "_") engine.zoomBy(0.25);
-    else if (e.key === "ArrowLeft") engine.turn(TURN, 0);
-    else if (e.key === "ArrowRight") engine.turn(-TURN, 0);
-    else if (e.key === "ArrowUp") engine.turn(0, TURN);
-    else if (e.key === "ArrowDown") engine.turn(0, -TURN);
     else if (e.key === "q" || e.key === "Q") ui.highQuality = !ui.highQuality;
+    else if (e.key === "?") helpOpen = !helpOpen;
     else if (e.key === "Enter" && selectedKey) openViewer(selectedKey, 0);
     else if (e.key === "Escape") {
-      if (engine.focused) engine.unfocus();
+      if (helpOpen) helpOpen = false;
+      else if (engine.focused) engine.unfocus();
       else if (selectedKey) select(null);
       else handled = false;
     } else handled = false;
@@ -377,10 +424,48 @@
     { stop: "universe", label: "Universe", key: "3", hint: "Every target at its true distance" },
   ];
 
-  let showMinimap = $derived(info.t > 0.9 && info.half > 1_500 && info.half < 900_000);
+  const HELP_CONTROLS: [string, string][] = [
+    ["W A S D", "Fly forward, left, back, right"],
+    ["R  /  F", "Fly up / down"],
+    ["Shift", "Warp while flying: faster and faster"],
+    ["Drag, arrow keys", "Look around"],
+    ["Right-drag", "Slide the view"],
+    ["Scroll", "Zoom at pointer; flying speed follows"],
+    ["+  /  −", "Zoom in / out"],
+    ["Click", "Details of a target"],
+    ["Double-click", "Fly to a target"],
+    ["1  2  3", "Back to Sky, Globe, Universe"],
+    ["Enter", "Picture of the selected target"],
+    ["Q", "High quality on / off"],
+    ["Esc", "Let go of the target, then close its details"],
+  ];
+  let helpLegend = $derived<ComponentProps<typeof HelpPopover>["legend"]>(
+    (Object.keys(CATEGORY_LABEL) as Category[]).map((c) => ({
+      color: categoryCss(c, theme),
+      label: CATEGORY_LABEL[c],
+      shape: "ring" as const,
+    })),
+  );
+
+  // The map helps from a few thousand light years up; and at any scale once
+  // the user is flying about in the Milky Way.
+  let showMinimap = $derived(
+    info.t > 0.9 &&
+      info.half < 900_000 &&
+      (info.half > 1_500 || info.away) &&
+      dist3(info.focus, GC) < 100_000 + info.half,
+  );
+  /** Where the camera is and how fast it goes. */
+  let readout = $derived.by(() => {
+    const out = [`${formatLy(info.half * 2)} across`];
+    const d = dist3(info.focus, SUN);
+    if (info.away) out.push(d < 1 ? "at the Sun" : `${formatLy(d)} from the Sun`);
+    if (info.speed > 0) out.push(`${formatLy(info.speed)}/s`);
+    return out.join(" · ");
+  });
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onkeyup} onblur={letGo} />
 
 <div
   class="universe"
@@ -392,9 +477,11 @@
   {onpointerup}
   onpointercancel={onpointerup}
   {onwheel}
+  oncontextmenu={(e) => e.preventDefault()}
 >
   <canvas bind:this={canvas} class="u-canvas"></canvas>
   <div class="u-overlay" bind:this={overlayEl}></div>
+  <div class="u-reticle" class:on={info.speed > 0} aria-hidden="true"></div>
 
   {#if engineError}
     <div class="u-status" role="alert">
@@ -434,7 +521,7 @@
     </div>
     <span class="u-readout" aria-live="off">
       {#if info.t > 0.5}
-        {formatLy(info.half * 2)} across
+        {readout}
       {:else if info.z <= 0}
         The sky from the Sun
       {:else}
@@ -451,6 +538,13 @@
       onclick={() => (ui.highQuality = !ui.highQuality)}>HQ</button
     >
     <LayersMenu {layers} onchange={(l) => (layers = l)} />
+    <HelpPopover
+      bind:open={helpOpen}
+      view="Universe"
+      controls={HELP_CONTROLS}
+      legend={helpLegend}
+      note="Rings are your targets: the more hours, the bigger."
+    />
   </div>
 
   {#if selected}
@@ -474,7 +568,15 @@
   <div class="u-bottom chrome" bind:this={bottomBar}>
     {#if showMinimap && galaxy}
       <div class="u-minimap">
-        <Minimap {galaxy} focus={info.focus} half={info.half} {targets} {theme} />
+        <Minimap
+          {galaxy}
+          focus={info.focus}
+          half={info.half}
+          yaw={info.yaw}
+          {targets}
+          {theme}
+          onfly={(p) => engine?.flyTo(p)}
+        />
       </div>
     {/if}
     <DistanceLadder
@@ -532,6 +634,31 @@
     pointer-events: none;
     overflow: hidden;
     font-size: 14px;
+  }
+
+  /* The point the camera flies and turns around, while moving. */
+  .u-reticle {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    margin: -11px 0 0 -11px;
+    border: 1px solid rgba(200, 220, 255, 0.55);
+    border-radius: 50%;
+    opacity: 0;
+    transition: opacity 0.35s;
+    pointer-events: none;
+  }
+  .u-reticle::after {
+    content: "";
+    position: absolute;
+    inset: 9px;
+    border-radius: 50%;
+    background: rgba(200, 220, 255, 0.8);
+  }
+  .u-reticle.on {
+    opacity: 1;
   }
 
   /* Targets (built by lib/universe/overlay.ts). */

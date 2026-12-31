@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Milky Way face-on, with the Sun, the targets in it, and the area the
-  // view currently covers. Up is toward the Galactic Center's far side, the
-  // Sun sits below the centre, as on most maps of the Galaxy.
+  // view currently covers, with an arrow the way the camera looks. Clicking the
+  // map flies there. Seen from the galactic north, the Sun above the centre.
   import { onMount } from "svelte";
   import type * as app from "$models/app";
   import type { Cloud } from "../../lib/universe/layers/disc";
@@ -13,18 +13,22 @@
     galaxy: Cloud;
     focus: Vec3;
     half: number;
+    /** Which way the camera looks (its yaw, radians). */
+    yaw: number;
     targets: readonly app.UniverseTarget[];
     theme: Theme;
+    /** Fly to a point in the galactic plane. */
+    onfly: (p: Vec3) => void;
   }
 
-  let { galaxy, focus, half, targets, theme }: Props = $props();
+  let { galaxy, focus, half, yaw, targets, theme, onfly }: Props = $props();
 
   const SIZE = 190;
   /** Light years from the Galactic Center to the map's edge. */
   const EXTENT = 62_000;
   const S = SIZE / 2 / EXTENT;
 
-  // Map: +X (toward the Galactic Center) is up, −Z (l = 90°) is right.
+  // Map, seen from the galactic north: +X (away from the Sun) is down, −Z (l = 90°) is right.
   const mx = (p: readonly number[]) => SIZE / 2 - (p[2] - GC[2]) * S;
   const my = (p: readonly number[]) => SIZE / 2 + (p[0] - GC[0]) * S;
 
@@ -77,16 +81,37 @@
     g.arc(mx([0, 0, 0]), my([0, 0, 0]), 2.4, 0, Math.PI * 2);
     g.fill();
 
-    // The area in view.
+    // The area in view, and where the camera looks.
     const r = Math.max(2, half * S);
-    g.strokeStyle = theme === "red" ? "rgba(255,120,100,0.9)" : "rgba(200,220,255,0.9)";
+    const color = theme === "red" ? "rgba(255,120,100,0.9)" : "rgba(200,220,255,0.9)";
+    g.strokeStyle = g.fillStyle = color;
     g.lineWidth = 1;
     g.strokeRect(mx(focus) - r, my(focus) - r, 2 * r, 2 * r);
+    g.save();
+    g.translate(mx(focus), my(focus));
+    // Yaw 0 looks along −Z, the map's right; it turns the same way on the map.
+    g.rotate(-yaw);
+    g.beginPath();
+    g.moveTo(8, 0);
+    g.lineTo(-4, 4.5);
+    g.lineTo(-1.5, 0);
+    g.lineTo(-4, -4.5);
+    g.closePath();
+    g.fill();
+    g.restore();
+  }
+
+  function onclick(e: MouseEvent) {
+    if (e.detail === 0) return; // from the keyboard: no place was picked
+    const b = canvas.getBoundingClientRect();
+    const px = ((e.clientX - b.left) / b.width) * SIZE;
+    const py = ((e.clientY - b.top) / b.height) * SIZE;
+    onfly([GC[0] + (py - SIZE / 2) / S, 0, GC[2] - (px - SIZE / 2) / S]);
   }
 
   onMount(() => draw());
   $effect(() => {
-    void [focus, half, targets, theme];
+    void [focus, half, yaw, targets, theme];
     draw();
   });
   $effect(() => {
@@ -96,17 +121,31 @@
   });
 </script>
 
-<canvas
-  bind:this={canvas}
-  class="minimap"
-  width={SIZE * dpr}
-  height={SIZE * dpr}
-  style:width="{SIZE}px"
-  style:height="{SIZE}px"
+<button
+  class="map"
+  type="button"
+  title="Fly to a place in the Milky Way"
   aria-label="Map of the Milky Way with the area in view"
-></canvas>
+  {onclick}
+>
+  <canvas
+    bind:this={canvas}
+    class="minimap"
+    width={SIZE * dpr}
+    height={SIZE * dpr}
+    style:width="{SIZE}px"
+    style:height="{SIZE}px"
+  ></canvas>
+</button>
 
 <style>
+  .map {
+    display: block;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: crosshair;
+  }
   .minimap {
     display: block;
     border-radius: 6px;

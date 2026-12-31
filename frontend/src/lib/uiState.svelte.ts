@@ -19,6 +19,8 @@ export interface UniverseUi {
   z: number;
   yaw: number;
   pitch: number;
+  /** Where the user left the camera (light years from the Sun); null = the view's own centre. */
+  at: [number, number, number] | null;
   layers: Record<string, boolean>;
 }
 
@@ -92,7 +94,11 @@ function merge(raw: unknown) {
   ) {
     const layers: Record<string, boolean> = {};
     for (const [k, v] of Object.entries(u.layers)) if (typeof v === "boolean") layers[k] = v;
-    ui.universe = { z: u.z!, yaw: u.yaw!, pitch: u.pitch!, layers };
+    const at =
+      Array.isArray(u.at) && u.at.length === 3 && u.at.every((v) => Number.isFinite(v))
+        ? u.at
+        : null;
+    ui.universe = { z: u.z!, yaw: u.yaw!, pitch: u.pitch!, at, layers };
   }
 }
 

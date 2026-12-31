@@ -6,7 +6,6 @@
   import type * as app from "$models/app";
   import { formatLy } from "../../lib/universe/coords";
   import { categoryCss } from "../../lib/universe/palette";
-  import { MIN_TRUE_HALF } from "../../lib/universe/zoom";
   import type { Theme } from "../../lib/types";
 
   interface Props {
@@ -64,7 +63,7 @@
   function zoomAt(clientX: number) {
     const r = svg.getBoundingClientRect();
     const lg = lgAt(clientX - r.left);
-    onzoom(Math.max(MIN_TRUE_HALF, 10 ** Math.max(LO, Math.min(HI, lg))));
+    onzoom(10 ** Math.max(LO, Math.min(HI, lg)));
   }
 
   function onpointerdown(e: PointerEvent) {

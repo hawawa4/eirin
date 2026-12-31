@@ -28,9 +28,8 @@ import {
   type Rect,
 } from "./sizing";
 
-/** A target as the renderer sees it this frame. */
-export interface ScreenTarget {
-  key: string;
+/** Where something is on screen, or which way to look for it. */
+export interface Placed {
   x: number;
   y: number;
   /** In front of the camera and inside the screen (with a margin). */
@@ -38,6 +37,11 @@ export interface ScreenTarget {
   /** Camera-space x/y: which way to turn to see it (edge chips). */
   camX: number;
   camY: number;
+}
+
+/** A target as the renderer sees it this frame. */
+export interface ScreenTarget extends Placed {
+  key: string;
   /** 0…1: unknown distances fade out as the view unfolds. */
   alpha: number;
   /** 1 on the near side of the globe, lower on its far side. */
@@ -46,12 +50,14 @@ export interface ScreenTarget {
   merged: "mw" | "lg" | null;
 }
 
-export interface GroupLabel {
+export interface GroupLabel extends Placed {
   kind: "mw" | "lg";
-  x: number;
-  y: number;
-  onScreen: boolean;
   count: number;
+}
+
+function groupText(g: GroupLabel): string {
+  const name = g.kind === "mw" ? "Milky Way" : "Local Group";
+  return `${name} · ${g.count} of your target${g.count === 1 ? "" : "s"}`;
 }
 
 export interface Tag {
@@ -119,11 +125,13 @@ export interface OverlayCallbacks {
   onhover: (key: string | null) => void;
 }
 
-/** An edge chip: an off-screen target (and how many more it stands for). */
+/** An edge chip: an off-screen target or group (and how many more it stands for). */
 interface Chip {
+  /** The target's key, or the group's kind. */
   key: string;
-  x: number;
-  y: number;
+  group: boolean;
+  /** What a click flies to. */
+  name: string;
   angle: number;
   text: string;
   extra: number;
@@ -382,8 +390,7 @@ export class Overlay {
         e = { el };
         this.groupEls.set(g.kind, e);
       }
-      const name = g.kind === "mw" ? "Milky Way" : "Local Group";
-      const text = `${name} · ${g.count} of your target${g.count === 1 ? "" : "s"}`;
+      const text = groupText(g);
       if (e.el.textContent !== text) e.el.textContent = text;
       setStyle(e.el, "display", "block");
       setStyle(e.el, "transform", `translate(${g.x.toFixed(1)}px, ${g.y.toFixed(1)}px)`);
@@ -396,34 +403,48 @@ export class Overlay {
   private layoutChips(f: OverlayFrame): Chip[] {
     const chips: Chip[] = [];
     if (f.chips) {
-      const off = f.targets.filter(
+      const off: { key: string; group: boolean; name: string; text: string; at: Placed }[] = [];
+      // The way back to the Milky Way first, then the targets.
+      for (const g of f.groups) {
+        if (g.onScreen || g.count === 0) continue;
+        const text = groupText(g);
+        off.push({ key: g.kind, group: true, name: text.split(" · ")[0], text, at: g });
+      }
+      const targets = f.targets.filter(
         (s) => !s.onScreen && !s.merged && s.alpha > 0.5 && this.nodes.has(s.key),
       );
-      off.sort((a, b) => this.rank(a, b));
+      for (const s of targets.sort((a, b) => this.rank(a, b))) {
+        const { t } = this.nodes.get(s.key)!;
+        const text = `${t.name}${t.distanceLy > 0 ? ` · ${formatLy(t.distanceLy)}` : ""}`;
+        off.push({ key: s.key, group: false, name: t.name, text, at: s });
+      }
       const ins = f.insets;
-      for (const s of off) {
-        const n = this.nodes.get(s.key)!;
+      for (const { key, group, name, text, at } of off) {
         // Screen direction from the centre (camera-space y is up, screen y down).
-        const dx = s.camX;
-        const dy = -s.camY;
+        const dx = at.camX;
+        const dy = -at.camY;
         if (Math.hypot(dx, dy) < 1e-9) continue;
         const box = { w: f.w - ins.left - ins.right, h: f.h - ins.top - ins.bottom };
         const p = edgePoint(box.w, box.h, dx, dy, 14);
         const x = p.x + ins.left;
         const y = p.y + ins.top;
-        const text = `${n.t.name}${n.t.distanceLy > 0 ? ` · ${formatLy(n.t.distanceLy)}` : ""}`;
-        const w = this.textWidth(text) + 30;
+        // Room for a "+N" too, should it stand for more.
+        const w = this.textWidth(text) + 30 + this.textWidth(" +9");
         // Keep the chip on screen, its arrow end at the edge point.
         const rx = Math.min(Math.max(x - w / 2, ins.left), f.w - ins.right - w);
         const ry = Math.min(Math.max(y - CHIP_H / 2, ins.top), f.h - ins.bottom - CHIP_H);
         const rect = { x: rx, y: ry, w, h: CHIP_H };
+        // The minimap sits in a corner: chips go above it.
+        const under = f.reserved.find((r) => overlaps(r, rect));
+        if (under) rect.y = Math.max(ins.top, under.y - CHIP_H - 6);
         const hit = chips.find((c) => overlaps(c.rect, rect, 4));
         if (hit) {
           hit.extra++;
           continue;
         }
         if (chips.length >= 10) break;
-        chips.push({ key: s.key, x: rx, y: ry, angle: Math.atan2(dy, dx), text, extra: 0, rect });
+        const angle = Math.atan2(dy, dx);
+        chips.push({ key, group, name, angle, text, extra: 0, rect });
       }
     }
     return chips;
@@ -449,10 +470,20 @@ export class Overlay {
       }
       const text = chip.extra > 0 ? `${chip.text} +${chip.extra}` : chip.text;
       if (c.text.textContent !== text) c.text.textContent = text;
-      c.el.dataset.key = chip.key;
-      c.el.title = `Fly to ${this.nodes.get(chip.key)?.t.name ?? ""}`;
+      if (chip.group) {
+        c.el.dataset.group = chip.key;
+        delete c.el.dataset.key;
+      } else {
+        c.el.dataset.key = chip.key;
+        delete c.el.dataset.group;
+      }
+      c.el.title = `Fly to ${chip.name}`;
       setStyle(c.el, "display", "flex");
-      setStyle(c.el, "transform", `translate(${chip.x.toFixed(1)}px, ${chip.y.toFixed(1)}px)`);
+      setStyle(
+        c.el,
+        "transform",
+        `translate(${chip.rect.x.toFixed(1)}px, ${chip.rect.y.toFixed(1)}px)`,
+      );
       setStyle(c.arrow, "transform", `rotate(${((chip.angle * 180) / Math.PI).toFixed(1)}deg)`);
     });
   }
