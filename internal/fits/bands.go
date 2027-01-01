@@ -113,10 +113,10 @@ func (l Look) Valid() bool {
 		len(l.Stats) > 0 && len(l.Stats) == len(l.Gains)
 }
 
-// FITSLook works out the look of the FITS image at path (finished: see
-// RenderFITSLook).
-func FITSLook(path string, finished bool) (Look, error) {
-	pi, err := loadPreviewImage(path, 0, finished)
+// FITSLook works out the look of the FITS image at path, as a preview at most
+// maxSize pixels on its longest side gets it (finished: see RenderFITSLook).
+func FITSLook(path string, maxSize int, finished bool) (Look, error) {
+	pi, err := loadPreviewImage(path, maxSize, finished)
 	if err != nil {
 		return Look{}, err
 	}

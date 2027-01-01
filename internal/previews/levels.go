@@ -1,8 +1,8 @@
 // Package previews serves display images of library files (FITS stretched to
 // 8 bits, PNG/JPEG/TIFF as they are) as JPEGs at a few fixed resolutions.
 //
-// A file is rendered once at its native size; every level is then shrunk
-// from that render, so all levels look the same and zooming in only swaps in
+// A file is rendered once at its native size (capped: see Request.maxSize);
+// every level is then shrunk from that render, so all levels look the same and zooming in only swaps in
 // sharper pixels. Results are kept on disk (surviving restarts, shared by
 // every viewer of the server) and the most recent ones in memory.
 package previews
@@ -13,7 +13,7 @@ package previews
 var Levels = []int{512, 1024, 2048, 4096}
 
 // Native is the level of the image at its own size (capped at
-// fits.MaxRenderSize).
+// Request.maxSize).
 const Native = 0
 
 // SnapLevel returns the level serving a request for size pixels on the

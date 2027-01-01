@@ -20,21 +20,22 @@ import (
 
 // pipelineVersion is part of every cache key: bump it when rendering changes
 // so stale images on disk are never served.
-const pipelineVersion = 2
+const pipelineVersion = 3
 
 // jpegQuality for every level: visually lossless for astro images while
 // keeping a 2048 px level around 1 MB.
 const jpegQuality = 90
 
-// renderSlots bounds concurrent renders: a native render of a large mosaic
-// holds several hundred MB until it is encoded.
+// renderSlots bounds concurrent renders: each holds up to a few hundred MB
+// until it is encoded.
 const renderSlots = 2
 
 // warmShare is how much of the disk cache Warm may fill.
 const warmShare = 0.8
 
-// memCacheBytes bounds the in-memory LRU of encoded levels.
-const memCacheBytes = 192 << 20
+// memCacheBytes bounds the in-memory LRU of encoded levels. It only spares a
+// read of the disk cache, so it is small.
+const memCacheBytes = 64 << 20
 
 // Request names one preview.
 type Request struct {
@@ -47,6 +48,17 @@ type Request struct {
 	// Size is the wanted longest side in pixels, snapped up to a level
 	// (0 = native).
 	Size int
+}
+
+// maxSize is the longest side r's preview is rendered at; a larger picture
+// also has tiles. A FITS is never rendered past the largest level: it is read
+// as a stream, so a mosaic of any size takes the same memory. A raster can only
+// be decoded whole, so shrinking it further would save little.
+func (r Request) maxSize() int {
+	if r.Raster {
+		return fits.MaxRenderSize
+	}
+	return Levels[len(Levels)-1]
 }
 
 // finished reports whether r shows a FITS as it is stored.
@@ -244,14 +256,14 @@ func (s *Service) Warm(ctx context.Context, reqs []Request) {
 // warmTiles makes the tiles of a rendered picture that should have some, if
 // they fit in Warm's share of the cache. It returns false when ctx is done.
 func (s *Service) warmTiles(ctx context.Context, key string, r Request) bool {
-	if m, ok := s.meta(key); !ok || m.long() < fits.MaxRenderSize {
+	if m, ok := s.meta(key); !ok || m.long() < r.maxSize() {
 		return true // shown at its full size already
 	}
 	m, err := s.fullSize(key, r)
 	if err != nil {
 		return true
 	}
-	size := s.tileBytes(m)
+	size := s.tileBytes(r, m)
 	if size == 0 || s.disk.fuller(warmShare, size) {
 		return true
 	}
@@ -400,7 +412,7 @@ func (s *Service) render(key string, r Request, j *job) error {
 	if r.Raster {
 		img, err = fits.RenderRaster(r.Path, Native)
 	} else {
-		img, look, err = fits.RenderFITSLook(r.Path, Native, r.Stretch, r.finished())
+		img, look, err = fits.RenderFITSLook(r.Path, r.maxSize(), r.Stretch, r.finished())
 	}
 	if err != nil {
 		return err

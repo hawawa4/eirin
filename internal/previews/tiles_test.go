@@ -75,7 +75,7 @@ func TestTilesMatchThePreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	native, err := fits.RenderFITS(path, Native, 2)
+	native, err := fits.RenderFITS(path, r.maxSize(), 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +97,8 @@ func TestTilesMatchThePreview(t *testing.T) {
 func TestTilesOnlyForVeryLargePictures(t *testing.T) {
 	small := Request{Path: writeFITS(t, t.TempDir(), 900, 300)}
 	big := Request{Path: writeFITS(t, t.TempDir(), 8400, 300)}
+	// Over the largest level, so its preview no longer shows it all.
+	medium := Request{Path: writeFITS(t, t.TempDir(), 4600, 300)}
 	cases := []struct {
 		name  string
 		s     *Service
@@ -104,6 +106,7 @@ func TestTilesOnlyForVeryLargePictures(t *testing.T) {
 		tiled bool
 	}{
 		{"small", newService(t, t.TempDir(), 1<<30), small, false},
+		{"medium", newService(t, t.TempDir(), 1<<30), medium, true},
 		{"big", newService(t, t.TempDir(), 1<<30), big, true},
 		{"no disk cache", newService(t, "", 0), big, false},
 		{"cache too small", newService(t, t.TempDir(), 1<<20), big, false},
@@ -115,6 +118,23 @@ func TestTilesOnlyForVeryLargePictures(t *testing.T) {
 		}
 		if info.Width == 0 {
 			t.Errorf("%s: no size", c.name)
+		}
+	}
+}
+
+// A large FITS is previewed at the largest level at most, whatever is asked
+// for: rendering it bigger would hold hundreds of MB.
+func TestPreviewOfALargeFITSIsCapped(t *testing.T) {
+	s := newService(t, t.TempDir(), 1<<30)
+	r := Request{Path: writeFITS(t, t.TempDir(), 8400, 600)}
+	for _, size := range []int{Native, 4096, 8000} {
+		r.Size = size
+		img, err := s.Get(context.Background(), r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := decode(t, img.Data).Bounds().Dx(); got != 4096 {
+			t.Errorf("size %d: %d px wide, want 4096", size, got)
 		}
 	}
 }

@@ -13,7 +13,7 @@ import (
 
 // ── Tile pyramid ─────────────────────────────────────────────────────────────
 //
-// Pictures larger than a preview can be (fits.MaxRenderSize) are also cut into
+// Pictures larger than their preview (Request.maxSize) are also cut into
 // tiles, so a viewer zoomed in fetches only what is on screen. Zoom level 0 is
 // the full size and each next one half of it, down to the last that is still
 // sharper than the largest shrunk preview. All tiles go into one file, with an

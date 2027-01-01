@@ -1,5 +1,5 @@
 // ── Tile pyramid ────────────────────────────────────────────────────────────
-// Pictures larger than a preview can be (8192 px) also come cut into tiles
+// Pictures larger than their preview (FITS 4096 px, rasters 8192) come cut into tiles
 // (internal/previews/tiles.go), so zooming in fetches only what is on screen.
 // Level 0 is the full size, each next one half of it. Rectangles here are in
 // full-size picture pixels, whatever the level.

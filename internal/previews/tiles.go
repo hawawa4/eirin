@@ -69,10 +69,11 @@ func (s *Service) fullSize(key string, r Request) (meta, error) {
 }
 
 // tileBytes estimates the tile file of a picture of size m; 0 when it gets
-// none. A picture whose tiles would fill the cache on their own has none, or
-// they would be evicted and made again without end.
-func (s *Service) tileBytes(m meta) int64 {
-	if s.disk == nil || m.long() <= fits.MaxRenderSize {
+// none: its preview is at full size. A picture whose tiles would fill the cache
+// on their own has none either, or they would be evicted and made again without
+// end.
+func (s *Service) tileBytes(r Request, m meta) int64 {
+	if s.disk == nil || m.long() <= r.maxSize() {
 		return 0
 	}
 	n := int64(float64(m.Width) * float64(m.Height) * tileBytesPerPixel)
@@ -95,7 +96,7 @@ func (s *Service) Tiles(ctx context.Context, r Request) (TileInfo, error) {
 		return TileInfo{}, err
 	}
 	info := TileInfo{Width: m.Width, Height: m.Height, Version: key}
-	if s.tileBytes(m) == 0 {
+	if s.tileBytes(r, m) == 0 {
 		return info, nil
 	}
 	info.Tiled = true
@@ -259,7 +260,7 @@ func (s *Service) openRows(key string, r Request) (*fits.Rows, error) {
 	if m, ok := s.meta(key); ok && m.Look != nil && m.Look.Valid() {
 		return fits.OpenRows(r.Path, r.Stretch, *m.Look)
 	}
-	look, err := fits.FITSLook(r.Path, r.finished()) // previewed by an older version, or never
+	look, err := fits.FITSLook(r.Path, r.maxSize(), r.finished()) // previewed by an older version, or never
 	if err != nil {
 		return nil, err
 	}

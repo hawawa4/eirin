@@ -8,7 +8,7 @@
 
 /** Longest-side sizes previews come in, smallest first (internal/previews.Levels). */
 export const LEVELS = [512, 1024, 2048, 4096] as const;
-/** The image at its own size (capped at 8192 px by the backend). */
+/** The image at its own size (capped by the backend: FITS at 4096 px, rasters at 8192). */
 export const NATIVE = 0;
 
 const ROUTE = "/eirin/preview";

@@ -65,8 +65,8 @@ func loadPreviewImage(path string, maxSize int, finished bool) (previewImage, er
 	rawSub := isRawSub(ph)
 
 	var channels [][]float32
-	if !rawSub && max(w, h) > MaxRenderSize {
-		// Too big to hold: shrunk while it is read.
+	if !rawSub && max(w, h) > maxSize {
+		// Shrunk while it is read, so the whole file is never held.
 		channels, err = readShrunk(path, ph, outW, outH)
 		if err != nil {
 			return previewImage{}, err

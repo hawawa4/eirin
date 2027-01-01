@@ -33,6 +33,8 @@ ENV WAILS_SERVER_HOST=0.0.0.0
 ENV WAILS_SERVER_PORT=8080
 ENV EIRIN_ROOT=/library
 ENV EIRIN_DB_PATH=/data/library.db
+# Go doesn't see a container's memory limit: collect garbage before 700 MB.
+ENV GOMEMLIMIT=700MiB
 VOLUME /data
 EXPOSE 8080
 
