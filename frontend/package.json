@@ -21,7 +21,7 @@
     "@sveltejs/vite-plugin-svelte": "^6.0.0",
     "@tsconfig/svelte": "^5.0.4",
     "@types/node": "^24.0.14",
-    "@types/three": "0.187.0",
+    "@types/three": "0.188.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-svelte": "^3.23.1",
@@ -39,6 +39,6 @@
   },
   "dependencies": {
     "@wailsio/runtime": "^3.2.0",
-    "three": "0.187.0"
+    "three": "0.188.0"
   }
 }
