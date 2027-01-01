@@ -9,7 +9,7 @@ require (
 	github.com/wailsapp/wails/v3 v3.2.0
 	golang.org/x/image v0.49.0
 	golang.org/x/sync v0.24.0
-	modernc.org/sqlite v1.63.0
+	modernc.org/sqlite v1.64.0
 )
 
 require (
